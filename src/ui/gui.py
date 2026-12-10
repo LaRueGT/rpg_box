@@ -63,6 +63,12 @@ class GuiRoot:
         self.label_font = base.loader.loadFont(str(font_path))
         if self.label_font is None:
             raise RuntimeError(f"Unable to load UI font: {font_path}")
+        selection_font_path = Filename.fromOsSpecific(
+            str(root / "fonts" / "Caveat-VariableFont_wght.ttf")
+        )
+        self.selection_font = base.loader.loadFont(str(selection_font_path))
+        if self.selection_font is None:
+            raise RuntimeError(f"Unable to load selection font: {selection_font_path}")
         self.base_frame = DirectFrame(
             frameColor=(1, 1, 1, 1), frameSize=self.screen_bounds,
             pos=(0, 0, 0), frameTexture=str(wood_texture),

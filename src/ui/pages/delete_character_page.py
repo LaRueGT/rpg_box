@@ -27,7 +27,7 @@ class DeleteCharacter(DirectObject):
         self.label = DirectLabel(
             parent=self.page_frame,
             text="Select Characters to Delete",
-            text_font=ui.label_font,
+            text_font=ui.selection_font,
             text_scale=(ui.TITLE, ui.TITLE), text_fg=ui.GOLD,
             text_align=2, pos=(0, 0, 0.72),
         )
@@ -46,7 +46,8 @@ class DeleteCharacter(DirectObject):
                 parent=self.list_frame,
                 text=character.name,
                 scale=self.ui.BUTTON,
-                text_font=self.ui.label_font,
+                text_font=self.ui.selection_font,
+                text_fg=(1, 1, 1, 1), relief=None,
                 command=self.handle_check,
                 extraArgs=[character],
             )
