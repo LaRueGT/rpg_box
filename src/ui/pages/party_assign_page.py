@@ -18,7 +18,7 @@ class PartyAssign(DirectObject):
                                              frameSize=ui.SAFE)
         self.label = DirectLabel(parent=self.cover_label_frame,
                                  text="Select up to 6 Characters",
-                                 text_font=ui.label_font, text_scale=(ui.TITLE, ui.TITLE),
+                                 text_font=ui.selection_font, text_scale=(ui.TITLE, ui.TITLE),
                                  text_fg=ui.GOLD, text_align=2, pos=(0, 0, 0.72),
                                  frameColor=(0, 0, 0, 0))
         self.list_frame = DirectGridSizer(
@@ -38,7 +38,8 @@ class PartyAssign(DirectObject):
             cb = DirectCheckButton(
                 parent=self.list_frame,
                 text=char.name,
-                scale=self.ui.BUTTON, text_font=self.ui.label_font,
+                scale=self.ui.BUTTON, text_font=self.ui.selection_font,
+                text_fg=(1, 1, 1, 1), relief=None,
                 indicatorValue=is_in_party,
                 command=self.handle_check,
                 extraArgs=[char],

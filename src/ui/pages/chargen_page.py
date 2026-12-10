@@ -28,7 +28,7 @@ class Chargen(DirectObject):
         self.screen_frame = ui.make_grid_paper_page()
         self.button_frame = ui.make_button_row(frame_color=(0, 0, 0, 0))
         self.roll_button = NodePath()
-        self.label_font = ui.label_font
+        self.label_font = ui.selection_font
         self.races = []
         self.race_buttons = []
         self.selected_race = [None]
@@ -249,7 +249,7 @@ class Chargen(DirectObject):
             text="Roll Stats",
             scale=self.ui.BUTTON,
             command=self.handle_roll_button,
-            text_font=self.label_font,
+            text_font=self.ui.label_font,
             text_align=TextNode.ALeft,
             text_fg=(0, 0, 0, 1),
             text3_fg=(0.6, 0.6, 0.6, 1)  # Color for state 3 (Disabled)
@@ -259,7 +259,7 @@ class Chargen(DirectObject):
             text="Next",
             scale=0.07,
             command=self.handle_first_page_next,
-            text_font=self.label_font,
+            text_font=self.ui.label_font,
             text_align=TextNode.ALeft
         )
         cancel_button = DirectButton(
@@ -267,7 +267,7 @@ class Chargen(DirectObject):
             text="Cancel",
             scale=0.07,
             command=self.handle_cancel_button,
-            text_font=self.label_font,
+            text_font=self.ui.label_font,
             text_align=TextNode.ALeft
         )
         self.button_frame.addItem(self.roll_button)
@@ -290,6 +290,7 @@ class Chargen(DirectObject):
                                     text_font=self.label_font,
                                     text_align=TextNode.ALeft,
                                     boxPlacement='left',
+                                    relief=None,
                                     state=DGG.DISABLED,
                                     command=self.handle_race_button,
                                     extraArgs=[race_index],
@@ -314,6 +315,7 @@ class Chargen(DirectObject):
                                     text_font=self.label_font,
                                     text_align=TextNode.ALeft,
                                     boxPlacement='left',
+                                    relief=None,
                                     state=DGG.DISABLED,
                                     command=self.handle_alignment_button,
                                     extraArgs=[align_index],
@@ -337,6 +339,7 @@ class Chargen(DirectObject):
                                     text_font=self.label_font,
                                     text_align=TextNode.ALeft,
                                     boxPlacement='left',
+                                    relief=None,
                                     state=DGG.DISABLED,
                                     command=self.handle_gender_button,
                                     extraArgs=[g_name],
@@ -356,6 +359,7 @@ class Chargen(DirectObject):
                                     text_font=self.label_font,
                                     text_align=TextNode.ALeft,
                                     boxPlacement='left',
+                                    relief=None,
                                     state=DGG.DISABLED,
                                     command=self.handle_class_button,
                                     extraArgs=[class_option],
@@ -378,13 +382,13 @@ class Chargen(DirectObject):
                         frameColor=(0, 0, 0, 0))
             self.stat_dec_buttons[stat] = DirectButton(parent=self.ability_frame, text="-",
                 scale=self.ui.BUTTON, text_font=self.label_font, pos=(.40, 0, z_pos + .015), command=self.adjust_stat,
-                extraArgs=[stat, -1], text3_fg=(.6, .6, .6, 1))
+                extraArgs=[stat, -1], text3_fg=(.6, .6, .6, 1), relief=None)
             self.stat_value_labels[stat] = DirectLabel(parent=self.ability_frame,
                 text=str(self.base_stats[stat]), text_font=self.label_font, text_scale=self.ui.BODY,
                 pos=(.50, 0, z_pos), frameColor=(0, 0, 0, 0))
             self.stat_inc_buttons[stat] = DirectButton(parent=self.ability_frame, text="+",
                 scale=self.ui.BUTTON, text_font=self.label_font, pos=(.60, 0, z_pos + .015), command=self.adjust_stat,
-                extraArgs=[stat, 1], text3_fg=(.6, .6, .6, 1))
+                extraArgs=[stat, 1], text3_fg=(.6, .6, .6, 1), relief=None)
         self.refresh_ui()
 
     def adjust_stat(self, stat_name, delta):
@@ -422,12 +426,12 @@ class Chargen(DirectObject):
 
     def display_second_page_buttons(self):
         self.done_button = DirectButton(parent=self.button_frame, text="[N] Next", scale=self.ui.BUTTON,
-                                        command=self.handle_next_button, text_font=self.label_font,
+                                        command=self.handle_next_button, text_font=self.ui.label_font,
                                         text_align=TextNode.ALeft, text3_fg=(.6, .6, .6, 1))
         self.reset_button = DirectButton(parent=self.button_frame, text="[R] Reset", scale=self.ui.BUTTON,
-                                         command=self.handle_reset_button, text_font=self.label_font)
+                                         command=self.handle_reset_button, text_font=self.ui.label_font)
         cancel_button = DirectButton(parent=self.button_frame, text="[C] Cancel", scale=self.ui.BUTTON,
-                                     command=self.handle_cancel_button, text_font=self.label_font)
+                                     command=self.handle_cancel_button, text_font=self.ui.label_font)
         for button in (self.done_button, self.reset_button, cancel_button):
             self.button_frame.addItem(button)
         self.refresh_ui()
@@ -477,7 +481,7 @@ class Chargen(DirectObject):
                                       width=15, numLines=1, focus=1, cursorKeys=1,
                                       command=self.handle_name_submit)
         submit = DirectButton(parent=frame, text="[S] Submit", scale=self.ui.BUTTON,
-                              text_font=self.label_font, command=self.handle_name_submit)
+                              text_font=self.ui.label_font, command=self.handle_name_submit, relief=None)
         for item in (self.name_entry, submit):
             frame.addItem(item)
 
