@@ -18,6 +18,8 @@ from ui.pages import matte_menu_page
 from ui.pages import party_assign_page
 from ui.pages import slideshow
 from model import party
+from tools.generate_drawings import ensure_drawings
+from tools.generate_paper import ensure_paper
 
 #NB: Panda3d FSM uses non-snake function naming with (enterState, exitState, filterState)
 
@@ -34,6 +36,7 @@ class MasterFSM(FSM, DirectObject):
 
     #state transition event handlers
     def handle_intro_done(self):
+        self._ensure_sheet_assets()
         self.request('Cover')
 
     def handle_demo_done(self):
@@ -95,12 +98,25 @@ class MasterFSM(FSM, DirectObject):
 
     #state methods
     def enterIntro(self):
+        self._sheet_assets_ready = False
         self.accept('slides_finished', self.handle_intro_done)
         slide_frame = self.ui.make_full_page_frame()
         intro = slideshow.Slideshow(self.base_window, slide_frame)
         intro.display_intro_sequence()
+        self.base_window.taskMgr.doMethodLater(.1, self._generate_sheet_assets, 'generate-sheet-assets')
+
+    def _ensure_sheet_assets(self):
+        if not self._sheet_assets_ready:
+            ensure_drawings()
+            ensure_paper()
+            self._sheet_assets_ready = True
+
+    def _generate_sheet_assets(self, task):
+        self._ensure_sheet_assets()
+        return task.done
 
     def exitIntro(self):
+        self.base_window.taskMgr.remove('generate-sheet-assets')
         self.ignore('escape')
         self.ignore('space')
         self.ignore('slides_finished')

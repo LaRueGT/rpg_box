@@ -3,3 +3,9 @@
 /.ruff_cache
 __pycache__/
 *.py[cod]
+
+/feedback/
+/assets/graph_sheet_*.png
+/assets/hand_box_*.png
+/assets/hand_radio_*.png
+/assets/hand_underline_*.png

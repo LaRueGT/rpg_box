@@ -1,10 +1,9 @@
-from direct.gui.DirectCheckButton import DirectCheckButton
 from direct.gui.DirectGui import DGG, DirectButton, DirectEntry, DirectLabel
+from direct.gui.OnscreenImage import OnscreenImage
 from DirectGuiExtension.DirectBoxSizer import DirectBoxSizer
-from direct.gui.DirectRadioButton import DirectRadioButton
 from direct.showbase.DirectObject import DirectObject
 from direct.showbase.MessengerGlobal import messenger
-from panda3d.core import NodePath, TextNode
+from panda3d.core import NodePath, TextNode, TransparencyAttrib
 
 from model import alignment
 from model import pcclass
@@ -13,6 +12,8 @@ from model.character import Character
 from rules import character_creation
 from rules import combat_rules, leveling_rules
 from direct.task.TaskManagerGlobal import taskMgr
+from ui.gui import HandCheckButton, HandRadioButton, asset_path, drawing_options
+import random
 
 class Chargen(DirectObject):
     """Character creation flow and its page-specific widgets.
@@ -20,12 +21,16 @@ class Chargen(DirectObject):
     this class owns the controls and translates user
     actions into the chargen events consumed by masterFSM.
     """
+    FIRST_PAGE_INDENT = .05
+    FIRST_PAGE_ROW_SPACING = .075
+    DISABLED_TEXT_COLOR = (.6, .6, .6, 1)
+    PICKER_TEXT_POS = (1.25, -.32)
 
     def __init__(self, base, ui, character_obj=None):
         super().__init__()
         self.base = base
         self.ui = ui
-        self.screen_frame = ui.make_grid_paper_page()
+        self.screen_frame = ui.make_grid_paper_page("chargen_2" if character_obj else "chargen_1")
         self.button_frame = ui.make_button_row(frame_color=(0, 0, 0, 0))
         self.roll_button = NodePath()
         self.label_font = ui.selection_font
@@ -50,20 +55,25 @@ class Chargen(DirectObject):
         self.ability_label = DirectLabel(parent=self.screen_frame, text_font=self.label_font,
                                          text_scale=(self.ui.BODY, self.ui.BODY),
                                          text="Roll Ability Scores\n" + "\n".join(
-                                             f"{name.title()}: ROLL READY"
+                                             f"    {name.title()}: ROLL READY"
                                              for name in character_creation.ABILITY_NAMES),
                                          text_align=TextNode.ALeft, text_pos=(-1.12, 0.78),
                                          frameColor=(0, 0, 0, 0))
-        self.race_list_frame = self._picker_frame((-1.12, 0, 0.48), .52, -.62)
-        self.alignment_frame = self._picker_frame((-.48, 0, 0.48), .52, -.30)
-        self.gender_frame = self._picker_frame((-.48, 0, .08), .52, -.24)
-        self.class_list_frame = self._picker_frame((.12, 0, 0.48), 1.03, -.62)
+        self.heading_underlines = {}
+        self.heading_labels = {}
+        self._add_heading_underline(self.screen_frame, self.ability_label, "Roll Ability Scores")
+        self.race_list_frame = self._picker_frame((-1.12, 0, .15), .58, -.80)
+        self.alignment_frame = self._picker_frame((-.48, 0, .50), .52, -.30)
+        self.gender_frame = self._picker_frame((-.48, 0, .05), .52, -.24)
+        self.class_list_frame = self._picker_frame((.12, 0, .50), 1.03, -1.05)
         for frame, title in ((self.race_list_frame, "Choose Race"),
                              (self.alignment_frame, "Choose Alignment"),
                              (self.gender_frame, "Choose Gender"),
                              (self.class_list_frame, "Choose Classes (Max 3)")):
-            DirectLabel(parent=frame, text=title, text_font=self.label_font, text_scale=self.ui.BODY,
-                        text_align=TextNode.ALeft, pos=(0, 0, 0.05), frameColor=(0, 0, 0, 0))
+            heading = DirectLabel(parent=frame, text=title, text_font=self.label_font,
+                                  text_scale=self.ui.BODY, text_align=TextNode.ALeft,
+                                  text_pos=(0, 0), pos=(0, 0, 0.05), frameColor=(0, 0, 0, 0))
+            self._add_heading_underline(frame, heading, title)
         self.button_frame = self._button_frame()
         self.display_chargen_buttons()
         self.display_race_picker()
@@ -77,15 +87,15 @@ class Chargen(DirectObject):
         self.ability_frame = self._picker_frame((-1.12, 0, 0.56), .72, -.70)
         self.modifiers_label = DirectLabel(parent=self.screen_frame, text_font=self.label_font,
                                            text_scale=self.ui.BODY, text="Ability Score Modifiers",
-                                           text_align=TextNode.ALeft, pos=(0.12, 0, 0.72),
+                                           text_align=TextNode.ALeft, pos=(0.12, 0, 0.78),
                                            frameColor=(0, 0, 0, 0))
         self.attacks_label = DirectLabel(parent=self.screen_frame, text_font=self.label_font,
                                          text_scale=self.ui.BODY, text="Attack Values",
-                                         text_align=TextNode.ALeft, pos=(0.12, 0, 0.34),
+                                         text_align=TextNode.ALeft, pos=(0.12, 0, 0.12),
                                          frameColor=(0, 0, 0, 0))
         self.hp_label = DirectLabel(parent=self.screen_frame, text_font=self.label_font,
                                     text_scale=self.ui.BODY, text="HP: ROLL READY",
-                                    text_align=TextNode.ALeft, pos=(0.12, 0, 0.06),
+                                    text_align=TextNode.ALeft, pos=(0.12, 0, -0.22),
                                     frameColor=(0, 0, 0, 0))
         self.button_frame = self._button_frame()
         self.base_stats = character_creation.get_base_stats(self.new_char)
@@ -102,6 +112,31 @@ class Chargen(DirectObject):
         from direct.gui.DirectGui import DirectFrame
         return DirectFrame(parent=self.screen_frame, frameColor=(.25, .25, .25, 0),
                            frameSize=(0, right, bottom, .0), pos=pos)
+
+    def _add_heading_underline(self, parent, heading, text):
+        metrics = TextNode("chargen-heading-metrics")
+        metrics.setFont(self.label_font)
+        metrics.setText(text)
+        scale = heading["text_scale"]
+        scale_x = scale[0] if isinstance(scale, (tuple, list)) else scale
+        scale_z = scale[1] if isinstance(scale, (tuple, list)) else scale
+        text_width = metrics.getWidth() * scale_x
+        image_width = text_width / (232 / 256) * 1.04
+        image_height = image_width * (48 / 256)
+        text_pos = heading["text_pos"]
+        text_x = heading.getX(parent) + text_pos[0]
+        text_z = heading.getZ(parent) + text_pos[1]
+        variant = random.randint(1, 5)
+        underline = OnscreenImage(
+            parent=parent,
+            image=asset_path(f"hand_underline_{variant}.png"),
+            pos=(text_x + image_width * (0.5 - 12 / 256), 0,
+                 text_z - scale_z * .45),
+            scale=(image_width / 2, 1, image_height / 2),
+        )
+        underline.setTransparency(TransparencyAttrib.MAlpha)
+        self.heading_underlines[text] = underline
+        self.heading_labels[text] = heading
 
     def _button_frame(self):
         return self.button_frame or DirectBoxSizer(
@@ -130,7 +165,9 @@ class Chargen(DirectObject):
             self.new_char,
             self.base_stats,
         )
-        self.ability_label['text'] = "\n".join(lines)
+        self.ability_label['text'] = "\n".join(
+            [lines[0], *(f"    {line}" for line in lines[1:])]
+        )
 
     def update_class_buttons(self):
         #Enables or disables class buttons based on requirements and the 3-selection limit
@@ -165,10 +202,10 @@ class Chargen(DirectObject):
             btn['text_fg'] = color
             if not meets:
                 btn['state'] = DGG.DISABLED
-                btn['text_fg'] = (0.6, 0.6, 0.6, 1)  # Force gray if requirements not met
+                btn['text_fg'] = self.DISABLED_TEXT_COLOR
             elif num_selected >= 3 and cls not in self.selected_classes:
                 btn['state'] = DGG.DISABLED
-                btn['text_fg'] = (0.6, 0.6, 0.6, 1)  # Force gray if limit reached
+                btn['text_fg'] = self.DISABLED_TEXT_COLOR
             else:
                 btn['state'] = DGG.NORMAL
                 btn['text_fg'] = color
@@ -278,23 +315,25 @@ class Chargen(DirectObject):
         self.race_buttons = []
         for race_index, race_option in enumerate(race.Race):
             self.races.append(race_option)
-            btn = DirectRadioButton(parent=self.race_list_frame,
+            btn = HandRadioButton(parent=self.race_list_frame, **drawing_options("radio"),
                                     text=str(race_option),
-                                    scale=self.ui.SMALL,
-                                    pos=(0.1, 0, -0.05 - (race_index * 0.1)),
+                                    scale=self.ui.BODY,
+                                    pos=(self.FIRST_PAGE_INDENT, 0,
+                                         -0.05 - (race_index * self.FIRST_PAGE_ROW_SPACING)),
                                     frameSize=(0, 5, -.45, .45),
-                                    text_pos=(.65, 0),
+                                    text_pos=self.PICKER_TEXT_POS,
                                     variable=self.selected_race,
                                     value=[race_option.value],
                                     others=self.race_buttons,
                                     text_font=self.label_font,
                                     text_align=TextNode.ALeft,
+                                    text_fg=self.ui.INK,
                                     boxPlacement='left',
                                     relief=None,
                                     state=DGG.DISABLED,
                                     command=self.handle_race_button,
                                     extraArgs=[race_index],
-                                    text3_fg=(0.6, 0.6, 0.6, 1))
+                                    text3_fg=self.DISABLED_TEXT_COLOR)
             btn.setOthers(self.race_buttons)
             self.race_buttons.append(btn)
 
@@ -303,23 +342,25 @@ class Chargen(DirectObject):
         self.alignment_buttons = []
         for align_index, align_name in enumerate(alignments):
             self.alignments.append(align_name)
-            btn = DirectRadioButton(parent=self.alignment_frame,
+            btn = HandRadioButton(parent=self.alignment_frame, **drawing_options("radio"),
                                     text=str(align_name),
-                                    scale=self.ui.SMALL,
-                                    pos=(0.1, 0, -0.05 - (align_index * 0.1)),
+                                    scale=self.ui.BODY,
+                                    pos=(self.FIRST_PAGE_INDENT, 0,
+                                         -0.05 - (align_index * self.FIRST_PAGE_ROW_SPACING)),
                                     frameSize=(0, 4.5, -.45, .45),
-                                    text_pos=(.65, 0),
+                                    text_pos=self.PICKER_TEXT_POS,
                                     variable=self.selected_alignment,
                                     value=[align_name],
                                     others=self.alignment_buttons,
                                     text_font=self.label_font,
                                     text_align=TextNode.ALeft,
+                                    text_fg=self.ui.INK,
                                     boxPlacement='left',
                                     relief=None,
                                     state=DGG.DISABLED,
                                     command=self.handle_alignment_button,
                                     extraArgs=[align_index],
-                                    text3_fg=(0.6, 0.6, 0.6, 1))
+                                    text3_fg=self.DISABLED_TEXT_COLOR)
             btn.setOthers(self.alignment_buttons)
             self.alignment_buttons.append(btn)
 
@@ -327,43 +368,47 @@ class Chargen(DirectObject):
         genders = ["Male", "Female"]
         self.gender_buttons = []
         for g_index, g_name in enumerate(genders):
-            btn = DirectRadioButton(parent=self.gender_frame,
+            btn = HandRadioButton(parent=self.gender_frame, **drawing_options("radio"),
                                     text=g_name,
-                                    scale=self.ui.SMALL,
-                                    pos=(0.1, 0, -0.05 - (g_index * 0.1)),
+                                    scale=self.ui.BODY,
+                                    pos=(self.FIRST_PAGE_INDENT, 0,
+                                         -0.05 - (g_index * self.FIRST_PAGE_ROW_SPACING)),
                                     frameSize=(0, 4.5, -.45, .45),
-                                    text_pos=(.65, 0),
+                                    text_pos=self.PICKER_TEXT_POS,
                                     variable=self.selected_gender,
                                     value=[g_name],
                                     others=self.gender_buttons,
                                     text_font=self.label_font,
                                     text_align=TextNode.ALeft,
+                                    text_fg=self.ui.INK,
                                     boxPlacement='left',
                                     relief=None,
                                     state=DGG.DISABLED,
                                     command=self.handle_gender_button,
                                     extraArgs=[g_name],
-                                    text3_fg=(0.6, 0.6, 0.6, 1))
+                                    text3_fg=self.DISABLED_TEXT_COLOR)
             btn.setOthers(self.gender_buttons)
             self.gender_buttons.append(btn)
 
     def display_class_picker(self):
         self.class_buttons = []
         for class_index, class_option in enumerate(pcclass.PCClass):
-            btn = DirectCheckButton(parent=self.class_list_frame,
+            btn = HandCheckButton(parent=self.class_list_frame, **drawing_options("box"),
                                     text=str(class_option),
-                                    scale=self.ui.SMALL,
-                                    pos=(0.1, 0, -0.05 - (class_index * 0.1)),
+                                    scale=self.ui.BODY,
+                                    pos=(self.FIRST_PAGE_INDENT, 0,
+                                         -0.05 - (class_index * self.FIRST_PAGE_ROW_SPACING)),
                                     frameSize=(0, 6.5, -.45, .45),
-                                    text_pos=(.65, 0),
+                                    text_pos=self.PICKER_TEXT_POS,
                                     text_font=self.label_font,
                                     text_align=TextNode.ALeft,
+                                    text_fg=self.ui.INK,
                                     boxPlacement='left',
                                     relief=None,
                                     state=DGG.DISABLED,
                                     command=self.handle_class_button,
                                     extraArgs=[class_option],
-                                    text3_fg=(0.6, 0.6, 0.6, 1))
+                                    text3_fg=self.DISABLED_TEXT_COLOR)
             self.class_buttons.append(btn)
 
     # --- second chargen stage -------------------------------------------------
@@ -381,13 +426,13 @@ class Chargen(DirectObject):
                         text_scale=self.ui.SMALL, text_align=TextNode.ALeft, pos=(0, 0, z_pos),
                         frameColor=(0, 0, 0, 0))
             self.stat_dec_buttons[stat] = DirectButton(parent=self.ability_frame, text="-",
-                scale=self.ui.BUTTON, text_font=self.label_font, pos=(.40, 0, z_pos + .015), command=self.adjust_stat,
+                scale=.075, text_font=self.label_font, pos=(.38, 0, z_pos + .015), command=self.adjust_stat,
                 extraArgs=[stat, -1], text3_fg=(.6, .6, .6, 1), relief=None)
             self.stat_value_labels[stat] = DirectLabel(parent=self.ability_frame,
                 text=str(self.base_stats[stat]), text_font=self.label_font, text_scale=self.ui.BODY,
-                pos=(.50, 0, z_pos), frameColor=(0, 0, 0, 0))
+                pos=(.52, 0, z_pos), frameColor=(0, 0, 0, 0))
             self.stat_inc_buttons[stat] = DirectButton(parent=self.ability_frame, text="+",
-                scale=self.ui.BUTTON, text_font=self.label_font, pos=(.60, 0, z_pos + .015), command=self.adjust_stat,
+                scale=.075, text_font=self.label_font, pos=(.68, 0, z_pos + .015), command=self.adjust_stat,
                 extraArgs=[stat, 1], text3_fg=(.6, .6, .6, 1), relief=None)
         self.refresh_ui()
 
@@ -474,12 +519,15 @@ class Chargen(DirectObject):
 
     def reveal_name_entry(self):
         frame = DirectBoxSizer(orientation=DGG.HORIZONTAL, parent=self.screen_frame,
-                               frameColor=(0, 0, 0, 0), pos=(-.55, 0, -.74))
+                               frameColor=(0, 0, 0, 0), pos=(-.55, 0, -.67))
         DirectLabel(parent=frame, text="Character Name: ", text_font=self.label_font,
                     text_scale=self.ui.BODY, frameColor=(0, 0, 0, 0))
         self.name_entry = DirectEntry(parent=frame, text_font=self.label_font, scale=self.ui.BODY,
                                       width=15, numLines=1, focus=1, cursorKeys=1,
+                                      relief=None, image=asset_path(f"hand_underline_{random.randint(1, 5)}.png"),
+                                      image_scale=(7.5, 1, .5), image_pos=(7.5, 0, -.2),
                                       command=self.handle_name_submit)
+        self.name_entry.setTransparency(TransparencyAttrib.MAlpha)
         submit = DirectButton(parent=frame, text="[S] Submit", scale=self.ui.BUTTON,
                               text_font=self.ui.label_font, command=self.handle_name_submit, relief=None)
         for item in (self.name_entry, submit):
