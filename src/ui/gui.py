@@ -1,9 +1,47 @@
 """Shared DirectGUI design system using explicit Aspect2D coordinates."""
 from pathlib import Path
+import random
 
 from direct.gui.DirectGui import DirectButton, DirectFrame, DirectLabel
+from direct.gui.DirectCheckButton import DirectCheckButton
+from direct.gui.DirectRadioButton import DirectRadioButton
 from direct.gui import DirectGuiGlobals as DGG
-from panda3d.core import Filename, NodePath, TextNode, TextureStage
+from panda3d.core import Filename, NodePath, TextNode, TextureStage, TransparencyAttrib
+
+
+def asset_path(name):
+    return str(Filename.fromOsSpecific(str(Path(__file__).resolve().parents[2] / "assets" / name)))
+
+
+def drawing_options(kind):
+    index = random.randint(1, 5)
+    return dict(boxImage=(asset_path(f"hand_{kind}_empty_{index}.png"),
+                          asset_path(f"hand_{kind}_checked_{index}.png"),
+                          asset_path(f"hand_{kind}_checked_{index}.png")),
+                boxImageScale=.5, boxRelief=None)
+
+
+class HandCheckButton(DirectCheckButton):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.indicator.setTransparency(TransparencyAttrib.MAlpha)
+        self.initialiseoptions(HandCheckButton)
+
+    def commandFunc(self, event):
+        super().commandFunc(event)
+        self.setIndicatorValue()
+
+
+class HandRadioButton(DirectRadioButton):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.indicator.setTransparency(TransparencyAttrib.MAlpha)
+        self.indicator['text'] = (' ', ' ')
+        self.initialiseoptions(HandRadioButton)
+
+    def uncheck(self):
+        super().uncheck()
+        self.setIndicatorValue()
 
 
 class ActionBar(DirectFrame):
@@ -103,13 +141,10 @@ class GuiRoot:
         return DirectFrame(parent=self.base_frame, frameColor=self.PANEL,
                            frameSize=self.SAFE, pos=(0, 0, 0))
 
-    def make_grid_paper_page(self) -> NodePath:
-        path = Filename.fromOsSpecific(
-            str(Path(__file__).resolve().parents[2] / "assets" / "gridpaper_tex.png")
-        )
+    def make_grid_paper_page(self, page="character_sheet") -> NodePath:
+        path = asset_path(f"graph_sheet_{page}.png")
         frame = DirectFrame(parent=self.base_frame, frameColor=(1, 1, 1, 1),
                             frameSize=self.SAFE, pos=(0, 0, 0), frameTexture=str(path))
-        frame.guiItem.get_state_def(0).set_tex_scale(TextureStage.getDefault(), 1, 0.53)
         return frame
 
     def make_button_row(self, parent=None, frame_color=(0, 0, 0, 0)) -> NodePath:

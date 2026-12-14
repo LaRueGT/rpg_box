@@ -38,7 +38,7 @@ class ItemManagement(DirectObject):
         self.base_window, self.ui = base, ui
         self.characters = list(characters)
         self.selected_character = self.characters[0] if self.characters else None
-        self.page_frame = ui.make_grid_paper_page()
+        self.page_frame = ui.make_grid_paper_page("item_management")
         self.content = ui.make_content_frame(
             frame_color=ui.PANEL, frame_size=(-1.18, 1.18, -0.70, 0.70)
         )
