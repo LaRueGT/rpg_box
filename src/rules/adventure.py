@@ -8,6 +8,7 @@ from model.game_session import GameSession
 DUNGEON_ENTRANCE_ID = "dungeon_entrance"
 FIRST_ROOM_ID = "first_room"
 ENTER_ROOM_CHOICE = "enter_room"
+# Room positions are one-based; (1, 1) is the bottom-left 10-foot tile.
 FIRST_ROOM_START = (1, 1)
 
 

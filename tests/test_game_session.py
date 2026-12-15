@@ -82,7 +82,7 @@ def test_entering_adventure_again_shows_the_session_room():
     assert "stone room" in scene["pages"][0]["text"]
 
 
-def test_master_fsm_choice_handler_displays_accepted_result_without_window():
+def test_master_fsm_choice_handler_transitions_after_room_entry():
     from master_fsm import MasterFSM
 
     session = GameSession(Party())
@@ -94,9 +94,47 @@ def test_master_fsm_choice_handler_displays_accepted_result_without_window():
             self.scene = scene
 
     page = PageStub()
-    fsm = SimpleNamespace(game_session=session, matte_menu_page=page)
+    requested_states = []
+    fsm = SimpleNamespace(game_session=session, matte_menu_page=page,
+                          request=requested_states.append)
 
     MasterFSM.handle_matte_menu_choice(fsm, adventure.ENTER_ROOM_CHOICE)
 
     assert session.area_id == adventure.FIRST_ROOM_ID
-    assert page.scene == adventure.scene_for_session(session)
+    assert requested_states == ["Exploration"]
+    assert page.scene is None
+
+
+def test_master_fsm_does_not_transition_after_rejected_choice():
+    from master_fsm import MasterFSM
+
+    session = GameSession(Party())
+    requested_states = []
+    page = SimpleNamespace(scene=None, show_scene=lambda scene: setattr(page, "scene", scene))
+    fsm = SimpleNamespace(game_session=session, matte_menu_page=page,
+                          request=requested_states.append)
+
+    MasterFSM.handle_matte_menu_choice(fsm, "unsupported")
+
+    assert session.area_id == adventure.DUNGEON_ENTRANCE_ID
+    assert requested_states == []
+    assert page.scene is None
+
+
+def test_master_fsm_resumes_exploration_when_adventuring_again(monkeypatch):
+    import master_fsm
+    from master_fsm import MasterFSM
+
+    session = GameSession(Party())
+    adventure.apply_choice(session, adventure.ENTER_ROOM_CHOICE)
+    calls = []
+    monkeypatch.setattr(master_fsm, "ensure_textures", lambda: calls.append("textures"))
+    fsm = SimpleNamespace(
+        adventure_party=SimpleNamespace(members=[object()]),
+        game_session=session,
+        request=calls.append,
+    )
+
+    MasterFSM.main_begin_adventuring(fsm)
+
+    assert calls == ["textures", "Exploration"]

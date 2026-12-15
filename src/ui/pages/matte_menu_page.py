@@ -207,3 +207,10 @@ class MatteMenu(DirectObject):
 
     def handle_back(self):
         messenger.send("main_menu_requested")
+
+    def destroy(self):
+        """Release input bindings and page-owned scene art."""
+        self.ignoreAll()
+        if self._art_card is not None:
+            self._art_card.removeNode()
+            self._art_card = None
