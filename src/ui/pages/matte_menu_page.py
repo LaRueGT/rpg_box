@@ -20,9 +20,9 @@ from rules import ability_rules
 class MatteMenu(DirectObject):
     """Display a sequence of art-and-text pages and then scene choices."""
 
-    def __init__(self, base, ui, party, scene=None, art=None, text=None, choices=None):
+    def __init__(self, base, ui, session, scene=None, art=None, text=None, choices=None):
         super().__init__()
-        self.base_window, self.ui, self.party = base, ui, party
+        self.base_window, self.ui, self.session = base, ui, session
         if scene is None and any(value is not None for value in (art, text, choices)):
             scene = {"art": art, "text": text or "", "choices": choices or []}
         self.scene = scene or self.default_scene()
@@ -91,7 +91,7 @@ class MatteMenu(DirectObject):
         self.ui.make_label(self.party_frame, "NAME                 AC   HP",
                            scale=self.ui.SMALL, pos=(-.05, 0, .66), color=self.ui.GOLD)
         rows = []
-        for member in self.party.members:
+        for member in self.session.party.members:
             try:
                 ac = ability_rules.armor_class(member.dexterity)
             except (AttributeError, TypeError, ValueError):
@@ -101,8 +101,15 @@ class MatteMenu(DirectObject):
                            scale=self.ui.SMALL, pos=(-.05, 0, .58), color=self.ui.PAPER)
 
     def _make_status_panel(self):
-        self.ui.make_label(self.status_frame, "N  1,2\nE  9:00 AM\n    READY",
-                           scale=self.ui.SMALL, pos=(-.05, 0, .10), color=self.ui.PAPER)
+        self.status_label = self.ui.make_label(
+            self.status_frame, self._status_text(),
+            scale=self.ui.SMALL, pos=(-.05, 0, .10), color=self.ui.PAPER,
+        )
+
+    def _status_text(self):
+        area = self.session.area_id.replace("_", " ").upper()
+        x, y = self.session.position
+        return f"AREA  {area}\nPOS   {x},{y}\nFACE  {self.session.facing.upper()}\n    READY"
 
     def _set_art(self, art):
         if self._art_card:
@@ -147,6 +154,14 @@ class MatteMenu(DirectObject):
         self.story_frame.verticalScroll["value"] = 0
 
     def display(self):
+        self._show_page()
+
+    def show_scene(self, scene):
+        self.scene = scene
+        self.pages = self._pages_from_scene(scene)
+        self.page_index = 0
+        self._finished_pages = False
+        self.status_label["text"] = self._status_text()
         self._show_page()
 
     def _show_page(self):
