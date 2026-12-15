@@ -20,62 +20,77 @@ testable, or authorable.
 - [x] Initial equipment/inventory model and equipment rules
 - [x] Foundational ability, encumbrance, combat, saving throw, and leveling rules
 - [x] Rules/UI separation is started; model and rules do not depend on Panda3D
-- [x] 50 automated tests pass
-- [~] Matte story screen accepts scene-shaped data, but is still a presentation
-      layer; its first explicit choice now drives a small in-memory session
-- [~] Type/lint hygiene needs a pass (last recorded: Ruff 6 errors; type checker:
-      19 diagnostics)
+- [x] In-memory session and entrance choice leading to a basic 3D room viewport
+- [x] Placeholder brick and cobblestone textures generated on adventure entry
+- [~] The viewport's room and camera are hardcoded rather than driven by session
+      and area data; grid movement and encounters remain
+- [~] Some rules and state mutation still live in UI pages; page cleanup is
+      inconsistent across FSM transitions
 - [ ] Persistent character/game saves
-- [~] Initial runtime session and entrance-to-room transition; grid movement,
-      encounters, and exploration view remain
 
 ## Near-term milestone: one playable dungeon room
 
-This is the next meaningful milestone. It should be possible to create or use
-a party, enter one small dungeon, move on a grid, inspect a feature, trigger a
-simple encounter, resolve it, and return to the dungeon with state preserved.
+This is the next meaningful milestone: create or select a party, enter the
+dungeon, navigate one small room, find and resolve a pile-of-treasure event,
+and return to exploration with the result preserved in the running session.
+Disk saves, combat, and a general-purpose encounter framework are not required.
 
-### Immediate priorities: establish the game loop seam, then a room
+### 1. Make page transitions reliable
 
-- [x] Replace the `MasterFSM`'s scene-choice `pass` with an explicit application
-      command/result boundary for the first room choice.
-- [x] Introduce a small `GameSession` containing the party, current area,
-      position, facing, and independent event flags.
-- [ ] Keep UI pages as views/controllers: they send commands and render state;
-      they should not own world rules or mutate map data directly.
-- [x] Add tests for session transitions without starting Panda3D; next add
-      movement and collision tests at the same boundary.
-- [ ] Define and test the smallest in-memory grid, including movement, turning,
-      facing, and wall collision, before building the exploration viewport.
-- [ ] Build a plain exploration view for the room and add one inspectable
-      feature; only then add a small deterministic encounter.
-- [ ] Clean up the six Ruff errors and either fix or consciously scope the type
-      checker diagnostics. Do not let static-analysis work become a rewrite.
+- [ ] Give every page explicit, idempotent cleanup for its own listeners, tasks,
+      widgets, and rendering resources; have the FSM invoke it on every exit.
+- [ ] Test repeated page transitions and shutdown, including the exploration
+      viewport, so old input handlers and resources do not accumulate.
 
-### Build the smallest area exploration slice
+### 2. Establish authoritative room and session state
 
-- [ ] Define an area as a stable ID, display name, dimensions, cells, start
-      position, exits, and keyed points of interest.
-- [ ] Define cell properties separately from runtime state: blocked/open,
-      terrain, elevation, wall/door edges, and optional art/description IDs.
-- [ ] Define runtime state separately: party position/facing, opened doors,
-      searched features, defeated encounters, and area flags.
-- [ ] Implement grid movement, collision, facing/turning, and a simple action
-      log first; add 3D floor/wall presentation after these rules are tested.
-- [ ] Build a deliberately plain 3D grid-walker viewport for one room. Keep
-      party/status/action UI in the existing 2D DirectGUI layer.
-- [ ] Add inspect/search/open actions and one deterministic transition to a
-      text encounter.
+- [x] Introduce `GameSession` with party, area, position, facing, and event flags;
+      route the entrance choice through a tested command/result boundary.
+- [ ] Define the smallest presentation-independent area needed for the existing
+      2-by-2 room: stable ID, 10-foot cells, boundaries, start, and a keyed
+      treasure location. Keep authored area data separate from runtime state.
+- [ ] Render the room and camera from area data and session position/facing,
+      rather than duplicating them in the exploration page. Keep the existing
+      2D party/status/action panels and sky-backed 3D viewport.
+- [ ] Test room layout, starting position and facing, and viewport updates from
+      session state, including returning to an existing room.
 
-### Add the first encounter, not the whole combat system
+### 3. Keep game behavior independent of the GUI
 
-- [ ] Create an encounter interface with `can_trigger`, `start`, available
-      actions, `resolve`, and an outcome applied to `GameSession`.
-- [ ] Implement one non-combat scene and one very small combat: one enemy type,
-      attack/defend, damage, victory/defeat, and return to exploration.
-- [ ] Route encounter outcomes through rules/services, not UI callbacks.
-- [ ] Add tests for movement, trigger conditions, combat outcome, and persistence
-      of a defeated encounter.
+- [ ] Make pages translate inputs into commands and render results; move game
+      decisions and state mutation into rules or small application services.
+      Extract character-creation ability adjustments and stop the character
+      sheet from mutating saving throws during rendering.
+- [ ] Return presentation-neutral character-creation data from rules and keep
+      Panda-specific color formatting in the UI. Keep the model and rules usable
+      by a replacement GUI; avoid a large framework or wholesale rewrite.
+- [ ] Add headless tests for extracted behavior and domain boundaries, plus
+      focused UI integration tests where needed.
+
+### 4. Navigate the room
+
+- [ ] Implement and test movement, turning, facing, and wall collision against
+      the room definition, including rejected moves without state mutation.
+- [ ] Connect exploration controls and a simple action log to those commands;
+      update the viewport from the resulting session state.
+
+### 5. Find and resolve treasure
+
+- [ ] Add a deterministic treasure pile at a room location and an inspect or
+      search action that opens a simple non-combat scene with an explicit choice.
+- [ ] Resolve the choice in rules or a service, record the reward and event
+      outcome in session state, and return to exploration. Revisiting or repeating
+      the action must not award the same treasure twice.
+- [ ] Test trigger conditions, accepted and rejected choices, reward application,
+      return to the room, and one-time resolution without Panda3D. Exercise the
+      complete create/select party-to-treasure flow in a focused integration test.
+
+### 6. Playtest and polish the slice
+
+- [ ] Play through party creation or selection, entrance, movement, treasure, and
+      return to exploration; address blockers and confusing feedback.
+- [ ] Clean up or consciously scope lint and type diagnostics without turning
+      static-analysis work into a rewrite.
 
 ## Content and data architecture
 
@@ -90,14 +105,14 @@ distinct:
 
 SQLite is reasonable for a future editor and for larger authored content, but
 it should sit behind repositories rather than become the game's domain model.
-Start with a tiny in-memory repository (and optionally JSON fixtures) so the
-dungeon slice remains easy to test. Move to SQLite when there are enough
-entities to benefit from querying or when the editor has a concrete workflow.
+Start with in-memory definitions (and optionally JSON fixtures), adding a small
+repository only when useful. Move to SQLite when there are enough entities to
+benefit from querying or when the editor has a concrete workflow.
 At that point, use migrations, stable string IDs, a schema version, and an
 import/export path; do not store Panda3D objects or arbitrary Python code in
 the database.
 
-Likely initial repository interfaces:
+Possible repository interfaces when justified by content or persistence needs:
 
 - `AreaRepository.get(area_id)`
 - `EncounterRepository.get(encounter_id)`
@@ -106,15 +121,28 @@ Likely initial repository interfaces:
 
 ## After the dungeon slice
 
-- [ ] Complete equipment/wealth/shop flow, armor presentation, languages,
+- [ ] Fix and test atomic inventory moves/transfers and the broken party
+      add/remove methods; reconcile legacy and current inventory item handling.
+- [ ] Make armor display use the authoritative equipment-aware calculation.
+- [ ] Extend the minimal area model with exits, terrain, elevation, doors, and
+      other cell properties only as needed; add durable runtime state for them.
+- [ ] Introduce a broader encounter interface when a second encounter needs it;
+      add a small combat with attack/defend, damage, victory/defeat, and tests.
+- [ ] Complete equipment/wealth/shop flow, languages,
       race/class abilities, and leveling beyond level 1 as needed by playtests
 - [ ] Generalize encounter types: combat, story, shop, treasure, travel, and
       skill/check outcomes
 - [ ] Add save/load for `GameSession`; then add campaign/world progression
 - [ ] Add a country/wilderness map using the same area/transition contracts
 - [ ] Add town/camp screens and travel procedures
-- [ ] Improve UI abstraction where repetition is demonstrated by real screens;
-      avoid building a UI framework in advance
+- [ ] Extract repeated character-selection grids and character-creation pickers,
+      and consider a shared encounter layout with interchangeable art and 3D
+      components; prefer composition and avoid building a UI framework in advance
+- [ ] Review the two-way model/rules dependencies and introduce application
+      services where they clarify ownership rather than add indirection.
+- [ ] Improve startup paths, asset preparation and shutdown as needed for
+      reliable distribution and testing; preserve selected-character context
+      when navigating from the character sheet to item management.
 - [ ] Build an editor only after authoring the first adventure exposes the
       actual editing pain points
 
