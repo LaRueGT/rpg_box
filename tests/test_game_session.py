@@ -1,0 +1,102 @@
+"""Tests for adventure session state and the first scene transition."""
+
+from types import SimpleNamespace
+
+from model.game_session import GameSession
+from model.party import Party
+from rules import adventure
+
+
+def test_game_session_keeps_party_location_direction_and_independent_flags():
+    party = Party()
+    session = GameSession(party)
+
+    assert session.party is party
+    assert session.area_id == adventure.DUNGEON_ENTRANCE_ID
+    assert session.position == (0, 0)
+    assert session.facing == "north"
+    assert session.event_flags == {}
+
+    session.event_flags["door_open"] = True
+    another_session = GameSession(party)
+    assert another_session.event_flags == {}
+
+
+def test_enter_room_choice_updates_session_and_returns_room_scene():
+    session = GameSession(Party())
+
+    result = adventure.apply_choice(session, adventure.ENTER_ROOM_CHOICE)
+
+    assert result.accepted is True
+    assert session.area_id == adventure.FIRST_ROOM_ID
+    assert session.position == adventure.FIRST_ROOM_START
+    assert session.facing == "north"
+    assert session.event_flags["first_room_entered"] is True
+    assert result.scene == adventure.scene_for_session(session)
+    assert result.scene["choices"] == []
+
+
+def test_unknown_or_repeated_choice_does_not_change_session():
+    session = GameSession(Party())
+    original_state = (
+        session.area_id,
+        session.position,
+        session.facing,
+        session.event_flags.copy(),
+    )
+
+    unknown_result = adventure.apply_choice(session, "unrecognized")
+    assert unknown_result.accepted is False
+    assert unknown_result.scene is None
+    assert (
+        session.area_id,
+        session.position,
+        session.facing,
+        session.event_flags,
+    ) == original_state
+
+    adventure.apply_choice(session, adventure.ENTER_ROOM_CHOICE)
+    room_state = (
+        session.area_id,
+        session.position,
+        session.facing,
+        session.event_flags.copy(),
+    )
+    repeated_result = adventure.apply_choice(session, adventure.ENTER_ROOM_CHOICE)
+    assert repeated_result.accepted is False
+    assert (
+        session.area_id,
+        session.position,
+        session.facing,
+        session.event_flags,
+    ) == room_state
+
+
+def test_entering_adventure_again_shows_the_session_room():
+    session = GameSession(Party())
+    adventure.apply_choice(session, adventure.ENTER_ROOM_CHOICE)
+
+    scene = adventure.scene_for_session(session)
+
+    assert scene["choices"] == []
+    assert "stone room" in scene["pages"][0]["text"]
+
+
+def test_master_fsm_choice_handler_displays_accepted_result_without_window():
+    from master_fsm import MasterFSM
+
+    session = GameSession(Party())
+
+    class PageStub:
+        scene = None
+
+        def show_scene(self, scene):
+            self.scene = scene
+
+    page = PageStub()
+    fsm = SimpleNamespace(game_session=session, matte_menu_page=page)
+
+    MasterFSM.handle_matte_menu_choice(fsm, adventure.ENTER_ROOM_CHOICE)
+
+    assert session.area_id == adventure.FIRST_ROOM_ID
+    assert page.scene == adventure.scene_for_session(session)

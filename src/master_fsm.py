@@ -18,6 +18,8 @@ from ui.pages import matte_menu_page
 from ui.pages import party_assign_page
 from ui.pages import slideshow
 from model import party
+from model.game_session import GameSession
+from rules import adventure
 from tools.generate_drawings import ensure_drawings
 from tools.generate_paper import ensure_paper
 
@@ -32,6 +34,8 @@ class MasterFSM(FSM, DirectObject):
         self.main_menu = None
         self.character_list = []
         self.adventure_party = party.Party()
+        self.game_session = GameSession(self.adventure_party)
+        self.matte_menu_page = None
         self.request('Intro')
 
     #state transition event handlers
@@ -172,13 +176,18 @@ class MasterFSM(FSM, DirectObject):
     def enterMatteMenu(self):
         self.accept('main_menu_requested', self.handle_party_done)
         self.accept('matte_menu_choice', self.handle_matte_menu_choice)
-        page = matte_menu_page.MatteMenu(self.base_window, self.ui, self.adventure_party)
-        page.display()
+        self.matte_menu_page = matte_menu_page.MatteMenu(
+            self.base_window,
+            self.ui,
+            self.game_session,
+            scene=adventure.scene_for_session(self.game_session),
+        )
+        self.matte_menu_page.display()
 
     def handle_matte_menu_choice(self, choice):
-        # Scene/world systems can subscribe to this event later.  Keeping the
-        # page open lets a choice lead to another data-driven scene page.
-        pass
+        result = adventure.apply_choice(self.game_session, choice)
+        if result.accepted and result.scene is not None and self.matte_menu_page is not None:
+            self.matte_menu_page.show_scene(result.scene)
 
     def exitMatteMenu(self):
         self.ignore('main_menu_requested')
@@ -187,6 +196,7 @@ class MasterFSM(FSM, DirectObject):
         self.ignore('space')
         self.ignore('escape')
         self.ui.clear_gui()
+        self.matte_menu_page = None
 
     def enterChargen(self):
         self.accept('chargen_continue', self.handle_chargen_continue)

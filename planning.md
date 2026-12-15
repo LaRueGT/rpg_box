@@ -12,7 +12,7 @@ The guiding rule is: prove one complete play loop before expanding the world.
 Every feature should be judged by whether it makes that loop more playable,
 testable, or authorable.
 
-## Current state (2026-09-03)
+## Current state (2026-12-14)
 
 - [x] Cover, intro/demo, main menu, party assignment, deletion, character sheet
 - [x] Character creation flow: race, alignment, class, stats, adjustments, HP
@@ -20,12 +20,14 @@ testable, or authorable.
 - [x] Initial equipment/inventory model and equipment rules
 - [x] Foundational ability, encumbrance, combat, saving throw, and leveling rules
 - [x] Rules/UI separation is started; model and rules do not depend on Panda3D
-- [x] 42 automated tests pass
+- [x] 50 automated tests pass
 - [~] Matte story screen accepts scene-shaped data, but is still a presentation
-      stub and does not yet drive game state
-- [~] Type/lint hygiene needs a pass (Ruff: 6 errors; type checker: 19 diagnostics)
+      layer; its first explicit choice now drives a small in-memory session
+- [~] Type/lint hygiene needs a pass (last recorded: Ruff 6 errors; type checker:
+      19 diagnostics)
 - [ ] Persistent character/game saves
-- [ ] Runtime world/area state, map transitions, encounters, and exploration view
+- [~] Initial runtime session and entrance-to-room transition; grid movement,
+      encounters, and exploration view remain
 
 ## Near-term milestone: one playable dungeon room
 
@@ -33,15 +35,20 @@ This is the next meaningful milestone. It should be possible to create or use
 a party, enter one small dungeon, move on a grid, inspect a feature, trigger a
 simple encounter, resolve it, and return to the dungeon with state preserved.
 
-### Stabilize the seam before building the viewport
+### Immediate priorities: establish the game loop seam, then a room
 
-- [ ] Replace the `MasterFSM`'s scene-choice `pass` with an explicit application
-      command/result boundary.
-- [ ] Introduce a small `GameSession` (or `AdventureState`) containing party,
-      current area, position, facing, time, flags, and active encounter.
+- [x] Replace the `MasterFSM`'s scene-choice `pass` with an explicit application
+      command/result boundary for the first room choice.
+- [x] Introduce a small `GameSession` containing the party, current area,
+      position, facing, and independent event flags.
 - [ ] Keep UI pages as views/controllers: they send commands and render state;
       they should not own world rules or mutate map data directly.
-- [ ] Add tests for session transitions and movement without starting Panda3D.
+- [x] Add tests for session transitions without starting Panda3D; next add
+      movement and collision tests at the same boundary.
+- [ ] Define and test the smallest in-memory grid, including movement, turning,
+      facing, and wall collision, before building the exploration viewport.
+- [ ] Build a plain exploration view for the room and add one inspectable
+      feature; only then add a small deterministic encounter.
 - [ ] Clean up the six Ruff errors and either fix or consciously scope the type
       checker diagnostics. Do not let static-analysis work become a rewrite.
 
