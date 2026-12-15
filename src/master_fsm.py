@@ -22,6 +22,7 @@ from model.game_session import GameSession
 from rules import adventure
 from tools.generate_drawings import ensure_drawings
 from tools.generate_paper import ensure_paper
+from tools.generate_textures import ensure_textures
 
 #NB: Panda3d FSM uses non-snake function naming with (enterState, exitState, filterState)
 
@@ -80,6 +81,7 @@ class MasterFSM(FSM, DirectObject):
 
     def main_begin_adventuring(self):
         if self.adventure_party.members:
+            ensure_textures()
             self.request('MatteMenu')
 
     def handle_party_done(self):
