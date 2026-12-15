@@ -15,6 +15,7 @@ from ui.pages import delete_character_page
 from ui.pages import main_menu_page
 from ui.pages import narrative_page
 from ui.pages import matte_menu_page
+from ui.pages import exploration_page
 from ui.pages import party_assign_page
 from ui.pages import slideshow
 from model import party
@@ -82,7 +83,9 @@ class MasterFSM(FSM, DirectObject):
     def main_begin_adventuring(self):
         if self.adventure_party.members:
             ensure_textures()
-            self.request('MatteMenu')
+            state = ('Exploration' if self.game_session.area_id == adventure.FIRST_ROOM_ID
+                     else 'MatteMenu')
+            self.request(state)
 
     def handle_party_done(self):
         self.request('Main')
@@ -188,8 +191,11 @@ class MasterFSM(FSM, DirectObject):
 
     def handle_matte_menu_choice(self, choice):
         result = adventure.apply_choice(self.game_session, choice)
-        if result.accepted and result.scene is not None and self.matte_menu_page is not None:
-            self.matte_menu_page.show_scene(result.scene)
+        if result.accepted and result.scene is not None:
+            if self.game_session.area_id == adventure.FIRST_ROOM_ID:
+                self.request('Exploration')
+            elif self.matte_menu_page is not None:
+                self.matte_menu_page.show_scene(result.scene)
 
     def exitMatteMenu(self):
         self.ignore('main_menu_requested')
@@ -197,8 +203,30 @@ class MasterFSM(FSM, DirectObject):
         self.ignore('enter')
         self.ignore('space')
         self.ignore('escape')
+        if self.matte_menu_page is not None:
+            self.matte_menu_page.destroy()
         self.ui.clear_gui()
         self.matte_menu_page = None
+
+    def enterExploration(self):
+        self.accept('main_menu_requested', self.handle_party_done)
+        self.exploration_page = exploration_page.ExplorationPage(
+            self.base_window,
+            self.ui,
+            self.game_session,
+            scene=adventure.scene_for_session(self.game_session),
+        )
+        self.exploration_page.display()
+
+    def exitExploration(self):
+        self.ignore('main_menu_requested')
+        self.ignore('enter')
+        self.ignore('space')
+        self.ignore('escape')
+        if self.exploration_page is not None:
+            self.exploration_page.destroy()
+            self.exploration_page = None
+        self.ui.clear_gui()
 
     def enterChargen(self):
         self.accept('chargen_continue', self.handle_chargen_continue)
