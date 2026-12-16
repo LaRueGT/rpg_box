@@ -23,6 +23,7 @@ from model.game_session import GameSession
 from rules import adventure
 from tools.generate_drawings import ensure_drawings
 from tools.generate_paper import ensure_paper
+from tools.generate_stone_doorway import ensure_stone_doorway
 from tools.generate_textures import ensure_textures
 
 #NB: Panda3d FSM uses non-snake function naming with (enterState, exitState, filterState)
@@ -181,6 +182,7 @@ class MasterFSM(FSM, DirectObject):
     def enterMatteMenu(self):
         self.accept('main_menu_requested', self.handle_party_done)
         self.accept('matte_menu_choice', self.handle_matte_menu_choice)
+        ensure_stone_doorway()
         self.matte_menu_page = matte_menu_page.MatteMenu(
             self.base_window,
             self.ui,

@@ -91,7 +91,7 @@ class ExplorationPage(MatteMenu):
             )
 
     def _build_viewport(self):
-        frame = (self.page_left + .12, self.divider - .10, -.12, .64)
+        frame = tuple(self.art_frame["frameSize"])
         viewport_width = round(
             VIEW_HEIGHT * (frame[1] - frame[0]) / (frame[3] - frame[2])
         )
@@ -106,12 +106,22 @@ class ExplorationPage(MatteMenu):
         self._camera = self.base_window.makeCamera(self._buffer, scene=self._room)
         self._camera.setPos(-TILE_SIZE / 2, -TILE_SIZE / 2, EYE_HEIGHT)
         self._camera.setHpr(0, 0, 0)
-        self._camera.node().getLens().setFov(75)
+        lens = self._camera.node().getLens()
+        lens.setFov(75)
+        lens.setAspectRatio(viewport_width / VIEW_HEIGHT)
 
-        card = CardMaker("exploration-viewport-card")
-        card.setFrame(*frame)
-        self._art_card = self.art_frame.attachNewNode(card.generate())
-        self._art_card.setTexture(self._viewport_texture)
+        self._art_card = self._buffer.getTextureCard()
+        self._art_card.reparentTo(self.art_frame)
+        self._art_card.setScale(
+            (frame[1] - frame[0]) / 2,
+            1,
+            (frame[3] - frame[2]) / 2,
+        )
+        self._art_card.setPos(
+            (frame[0] + frame[1]) / 2,
+            0,
+            (frame[2] + frame[3]) / 2,
+        )
 
     def _set_art(self, art):
         """Keep the live 3D viewport in place instead of showing page art."""

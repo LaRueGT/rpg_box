@@ -162,3 +162,9 @@ kept to one test area. It is not ready for a full world architecture or editor
 because runtime state, persistence, encounter contracts, and map transitions
 have not yet been exercised. The next success criterion is a 10–15 minute
 vertical slice, not a finished 3D engine.
+
+
+## Character Creation and View refinements
+- bottom navigation buttons need styling/resizing/positioning
+- ass character sketches corresponding to races and classes (likely 2d)
+- prevent page 2 button before page 1 is finished
