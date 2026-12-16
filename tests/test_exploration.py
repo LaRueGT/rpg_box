@@ -1,5 +1,6 @@
 from direct.showbase.ShowBase import ShowBase
-from panda3d.core import loadPrcFileData
+import pytest
+from panda3d.core import GeomVertexReader, PNMImage, loadPrcFileData
 
 from model.game_session import GameSession
 from model.party import Party
@@ -33,6 +34,16 @@ def test_exploration_page_renders_room_and_releases_viewport(tmp_path):
         page.display()
         base.graphicsEngine.renderFrame()
 
+        rendered = PNMImage()
+        assert page._buffer.getScreenshot(rendered)
+        sample_x = page._buffer.getXSize() - 12
+        sample_y = page._buffer.getYSize() // 2
+        right_edge_pixel = tuple(rendered.getXel(sample_x, sample_y)) + (
+            rendered.getAlpha(sample_x, sample_y),
+        )
+        assert max(abs(actual - expected) for actual, expected in
+                   zip(right_edge_pixel, SKY_BLUE)) > .03
+
         surfaces = list(page._room.getChildren())
         assert len(surfaces) == 8
         floor_positions = {
@@ -57,9 +68,27 @@ def test_exploration_page_renders_room_and_releases_viewport(tmp_path):
         }
         assert page._buffer.getXSize() > 0
         assert page._buffer.getYSize() == 480
+        assert page._buffer.getXSize() & (page._buffer.getXSize() - 1)
         viewport_ratio = page._buffer.getXSize() / page._buffer.getYSize()
-        panel_ratio = ((page.divider - .10 - page.page_left - .12) / .76)
+        art_left, art_right, art_bottom, art_top = page.art_frame["frameSize"]
+        panel_ratio = (art_right - art_left) / (art_top - art_bottom)
         assert abs(viewport_ratio - panel_ratio) < .01
+        assert page._camera.node().getLens().getAspectRatio() == pytest.approx(viewport_ratio)
+        assert page._viewport_texture.getXSize() >= page._buffer.getXSize()
+        geom = page._art_card.find("**/+GeomNode").node().getGeom(0)
+        texcoords = GeomVertexReader(geom.getVertexData(), "texcoord")
+        u_values = []
+        while not texcoords.isAtEnd():
+            u_values.append(texcoords.getData2f().x)
+        assert max(u_values) == pytest.approx(
+            page._buffer.getXSize() / page._viewport_texture.getXSize()
+        )
+        assert tuple(round(value, 3) for value in page._art_card.getTightBounds()[0]) == (
+            round(art_left, 3), 0.0, round(art_bottom, 3),
+        )
+        assert tuple(round(value, 3) for value in page._art_card.getTightBounds()[1]) == (
+            round(art_right, 3), 0.0, round(art_top, 3),
+        )
         assert all(abs(actual - expected) < .001 for actual, expected in
                    zip(page._buffer.getClearColor(), SKY_BLUE))
         assert page._art_card.getTexture() == page._viewport_texture

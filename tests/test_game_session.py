@@ -22,6 +22,12 @@ def test_game_session_keeps_party_location_direction_and_independent_flags():
     assert another_session.event_flags == {}
 
 
+def test_dungeon_entrance_scene_uses_doorway_art():
+    scene = adventure.scene_for_session(GameSession(Party()))
+
+    assert scene["pages"][0]["art"] == "assets/stone_doorway.png"
+
+
 def test_enter_room_choice_updates_session_and_returns_room_scene():
     session = GameSession(Party())
 
@@ -138,3 +144,36 @@ def test_master_fsm_resumes_exploration_when_adventuring_again(monkeypatch):
     MasterFSM.main_begin_adventuring(fsm)
 
     assert calls == ["textures", "Exploration"]
+
+
+def test_matte_menu_generates_doorway_asset_before_display(monkeypatch):
+    import master_fsm
+    from master_fsm import MasterFSM
+
+    calls = []
+
+    class PageStub:
+        def __init__(self, base, ui, session, scene):
+            calls.append(("page", scene))
+
+        def display(self):
+            calls.append("display")
+
+    monkeypatch.setattr(master_fsm, "ensure_stone_doorway",
+                        lambda: calls.append("doorway"))
+    monkeypatch.setattr(master_fsm.matte_menu_page, "MatteMenu", PageStub)
+    fsm = SimpleNamespace(
+        accept=lambda event, handler: None,
+        handle_party_done=lambda: None,
+        handle_matte_menu_choice=lambda choice: None,
+        base_window=object(),
+        ui=object(),
+        game_session=GameSession(Party()),
+    )
+
+    MasterFSM.enterMatteMenu(fsm)
+
+    assert [item if isinstance(item, str) else item[0] for item in calls] == [
+        "doorway", "page", "display",
+    ]
+    assert calls[1][1]["pages"][0]["art"] == "assets/stone_doorway.png"
