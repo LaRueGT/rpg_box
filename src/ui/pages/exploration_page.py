@@ -14,6 +14,19 @@ WALL_HEIGHT = 7
 VIEW_HEIGHT = 480
 EYE_HEIGHT = 1.65
 SKY_BLUE = (.48, .72, .92, 1)
+FACING_ORDER = ("north", "east", "south", "west")
+FACING_OFFSETS = {
+    "north": (0, 1),
+    "east": (1, 0),
+    "south": (0, -1),
+    "west": (-1, 0),
+}
+CAMERA_HEADINGS = {
+    "north": 0,
+    "east": -90,
+    "south": 180,
+    "west": 90,
+}
 
 
 class ExplorationPage(MatteMenu):
@@ -35,6 +48,10 @@ class ExplorationPage(MatteMenu):
         ]
         self._build_room()
         self._build_viewport()
+        self.accept("w", self._move_forward)
+        self.accept("a", self._turn_left)
+        self.accept("s", self._turn_around)
+        self.accept("d", self._turn_right)
 
     @staticmethod
     def _texture_path(texture_paths, material, index):
@@ -104,8 +121,7 @@ class ExplorationPage(MatteMenu):
         self._buffer.setClearColorActive(True)
         self._buffer.setClearColor(SKY_BLUE)
         self._camera = self.base_window.makeCamera(self._buffer, scene=self._room)
-        self._camera.setPos(-TILE_SIZE / 2, -TILE_SIZE / 2, EYE_HEIGHT)
-        self._camera.setHpr(0, 0, 0)
+        self._sync_view()
         lens = self._camera.node().getLens()
         lens.setFov(75)
         lens.setAspectRatio(viewport_width / VIEW_HEIGHT)
@@ -122,6 +138,40 @@ class ExplorationPage(MatteMenu):
             0,
             (frame[2] + frame[3]) / 2,
         )
+
+    def _sync_view(self):
+        x, y = self.session.position
+        self._camera.setPos(
+            (x - 1) * TILE_SIZE - TILE_SIZE / 2,
+            (y - 1) * TILE_SIZE - TILE_SIZE / 2,
+            EYE_HEIGHT,
+        )
+        self._camera.setH(CAMERA_HEADINGS[self.session.facing])
+        self.status_label["text"] = self._status_text()
+
+    def _move_forward(self):
+        x, y = self.session.position
+        dx, dy = FACING_OFFSETS[self.session.facing]
+        next_x, next_y = x + dx, y + dy
+        room_tiles = ROOM_SIZE // TILE_SIZE
+        if not (1 <= next_x <= room_tiles and 1 <= next_y <= room_tiles):
+            return
+        self.session.position = (next_x, next_y)
+        self._sync_view()
+
+    def _turn_left(self):
+        self._turn(-1)
+
+    def _turn_right(self):
+        self._turn(1)
+
+    def _turn_around(self):
+        self._turn(2)
+
+    def _turn(self, offset):
+        facing_index = FACING_ORDER.index(self.session.facing)
+        self.session.facing = FACING_ORDER[(facing_index + offset) % len(FACING_ORDER)]
+        self._sync_view()
 
     def _set_art(self, art):
         """Keep the live 3D viewport in place instead of showing page art."""

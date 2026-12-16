@@ -36,7 +36,7 @@ from tools.generate_stone_doorway import ensure_stone_doorway
 from tools.generate_textures import ensure_textures
 
 #NB: Panda3d FSM uses non-snake function naming with (enterState, exitState, filterState)
-ENABLE_TEST_PAGES = False
+ENABLE_TEST_PAGES = True
 
 class MasterFSM(FSM, DirectObject):
     def __init__(self, base):
