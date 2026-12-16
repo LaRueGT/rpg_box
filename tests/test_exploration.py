@@ -1,4 +1,5 @@
 from direct.showbase.ShowBase import ShowBase
+from direct.showbase.MessengerGlobal import messenger
 import pytest
 from panda3d.core import GeomVertexReader, PNMImage, loadPrcFileData
 
@@ -21,6 +22,7 @@ def test_exploration_page_renders_room_and_releases_viewport(tmp_path):
     loadPrcFileData("", "window-type offscreen\naudio-library-name null")
     base = ShowBase()
     page = None
+    pages = []
     try:
         ui = gui.GuiRoot(base)
         session = GameSession(Party())
@@ -30,6 +32,7 @@ def test_exploration_page_renders_room_and_releases_viewport(tmp_path):
             base, ui, session, scene=adventure.scene_for_session(session),
             texture_paths=textures,
         )
+        pages.append(page)
         output_count = base.graphicsEngine.getNumWindows()
         page.display()
         base.graphicsEngine.renderFrame()
@@ -97,11 +100,62 @@ def test_exploration_page_renders_room_and_releases_viewport(tmp_path):
         )
         assert abs(page._camera.getH(base.render)) < .001
         assert output_count == base.graphicsEngine.getNumWindows() - 1
+
+        def send_key(key, position, facing, heading):
+            messenger.send(key)
+            assert session.position == position
+            assert session.facing == facing
+            assert tuple(round(value, 2) for value in
+                         page._camera.getPos(base.render)) == (
+                (position[0] - 1) * TILE_SIZE - TILE_SIZE / 2,
+                (position[1] - 1) * TILE_SIZE - TILE_SIZE / 2,
+                EYE_HEIGHT,
+            )
+            assert page._camera.getH(base.render) == pytest.approx(heading)
+            assert f"POS   {position[0]},{position[1]}" in page.status_label["text"]
+            assert f"FACE  {facing.upper()}" in page.status_label["text"]
+
+        send_key("a", (1, 1), "west", 90)
+        send_key("d", (1, 1), "north", 0)
+        send_key("s", (1, 1), "south", 180)
+        send_key("s", (1, 1), "north", 0)
+        send_key("w", (1, 2), "north", 0)
+        send_key("w", (1, 2), "north", 0)
+        send_key("d", (1, 2), "east", -90)
+        send_key("w", (2, 2), "east", -90)
+        send_key("w", (2, 2), "east", -90)
+        send_key("d", (2, 2), "south", 180)
+        send_key("w", (2, 1), "south", 180)
+        send_key("d", (2, 1), "west", 90)
+        send_key("w", (1, 1), "west", 90)
+        send_key("w", (1, 1), "west", 90)
+        send_key("s", (1, 1), "east", -90)
+        send_key("w", (2, 1), "east", -90)
+
+        page.destroy()
+        ui.clear_gui()
+        page = ExplorationPage(
+            base, ui, session, scene=adventure.scene_for_session(session),
+            texture_paths=textures,
+        )
+        pages.append(page)
+        assert tuple(round(value, 2) for value in
+                    page._camera.getPos(base.render)) == (5, -5, EYE_HEIGHT)
+        assert page._camera.getH(base.render) == pytest.approx(-90)
+        assert "POS   2,1" in page.status_label["text"]
+        assert "FACE  EAST" in page.status_label["text"]
+
+        session.position = (1, 1)
+        session.facing = "north"
+        page.destroy()
+        messenger.send("w")
+        assert session.position == (1, 1)
+        assert session.facing == "north"
     finally:
-        if page is not None:
-            page.destroy()
+        for existing_page in pages:
+            existing_page.destroy()
         base.destroy()
 
-    assert page._buffer is None
-    assert page._camera is None
-    assert page._room.isEmpty()
+    assert all(existing_page._buffer is None for existing_page in pages)
+    assert all(existing_page._camera is None for existing_page in pages)
+    assert all(existing_page._room.isEmpty() for existing_page in pages)
