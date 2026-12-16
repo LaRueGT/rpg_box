@@ -9,11 +9,12 @@ from panda3d.core import TextNode
 
 
 class MainMenu(DirectObject):
-    def __init__(self, base, ui, character_list=None):
+    def __init__(self, base, ui, character_list=None, enable_test_pages=False):
         super().__init__()
         # setup
         self.base_window = base
         self.ui = ui
+        self.enable_test_pages = enable_test_pages
         self.text_frame = ui.make_content_frame(frame_color=ui.PANEL,
                                                 frame_size=(-1.08, 1.08, -.55, .70))
         self.cover_label = DirectLabel(parent=self.text_frame, text_font=ui.label_font,
@@ -32,6 +33,8 @@ class MainMenu(DirectObject):
                                             autoUpdateFrameSize=False)
         self.accept('q', self.handle_quit_button)
         self.accept('escape', self.handle_quit_button)
+        if self.enable_test_pages:
+            self.accept('x', self.handle_test_pages_button)
 
     # button handlers
     def handle_quit_button(self):
@@ -70,6 +73,10 @@ class MainMenu(DirectObject):
     def handle_save_button(self):
         print("save button pressed")
 
+    def handle_test_pages_button(self):
+        if self.enable_test_pages:
+            messenger.send("test_pages_requested")
+
 
     def display_main_menu(self):
         self.update_party_display()
@@ -93,10 +100,20 @@ class MainMenu(DirectObject):
         save_button = DirectButton(parent=self.button_frame, text="[S] Save Game", text_font=self.ui.label_font, scale=self.ui.BUTTON,
                                    command=self.handle_save_button)
         quit_button = DirectButton(parent=self.button_frame, text="[Q] Quit", text_font=self.ui.label_font, scale=self.ui.BUTTON, command=self.handle_quit_button)
+        test_pages_button = None
+        if self.enable_test_pages:
+            test_pages_button = DirectButton(
+                parent=self.button_frame, text="[X] test pages",
+                text_font=self.ui.label_font, scale=self.ui.BUTTON,
+                command=self.handle_test_pages_button,
+            )
         # Fixed cells keep both columns aligned regardless of label length.
-        for button in (create_button, delete_button, modify_button, view_button,
-                       play_button, assign_party_button, load_button, save_button,
-                       quit_button):
+        buttons = (create_button, delete_button, modify_button, view_button,
+                   play_button, assign_party_button, load_button, save_button,
+                   quit_button)
+        if test_pages_button is not None:
+            buttons += (test_pages_button,)
+        for button in buttons:
             button['frameSize'] = (-7.0, 7.0, -1.35, 1.35)
         self.button_frame.addItem(create_button, 0, 0)
         self.button_frame.addItem(delete_button, 1, 0)
@@ -107,6 +124,8 @@ class MainMenu(DirectObject):
         self.button_frame.addItem(load_button, 1, 1)
         self.button_frame.addItem(save_button, 2, 1)
         self.button_frame.addItem(quit_button, 3, 1)
+        if test_pages_button is not None:
+            self.button_frame.addItem(test_pages_button, 4, 1)
 
     def update_party_display(self):
         """Refresh the party summary shown in the main-menu content frame."""
