@@ -1,0 +1,325 @@
+"""Tests for the optional page-testing workflow."""
+
+from types import SimpleNamespace
+
+import pytest
+
+import master_fsm
+from master_fsm import MasterFSM
+from model.game_session import GameSession
+from model.party import Party
+
+
+class FakeWidget(dict):
+    def __init__(self, **kwargs):
+        super().__init__(kwargs)
+        self.command = kwargs.get("command")
+        self.extra_args = kwargs.get("extraArgs", [])
+
+
+class FakeGridSizer:
+    def __init__(self, **kwargs):
+        self.items = []
+
+    def addItem(self, item, *position):
+        self.items.append((item, position))
+
+
+class FakeTaskManager:
+    def __init__(self):
+        self.removed = []
+
+    def remove(self, task_name):
+        self.removed.append(task_name)
+
+
+def make_fsm():
+    fsm = object.__new__(MasterFSM)
+    fsm.base_window = SimpleNamespace(taskMgr=FakeTaskManager())
+    fsm.ui = object()
+    fsm.character_list = []
+    fsm.adventure_party = Party()
+    fsm.game_session = GameSession(fsm.adventure_party)
+    fsm.chargen_screen = None
+    fsm._test_page_original_state = None
+    fsm._test_page_active = False
+    fsm._test_chargen_character = None
+    fsm.requests = []
+    fsm.request = fsm.requests.append
+    fsm.accepted = []
+    fsm.accept = lambda event, handler: fsm.accepted.append((event, handler))
+    fsm.ignored = []
+    fsm.ignore = fsm.ignored.append
+    return fsm
+
+
+@pytest.mark.parametrize(
+    ("enabled", "expected_state", "expected_assets"),
+    [(False, "Intro", []), (True, "Main", ["drawings", "paper"])],
+)
+def test_startup_path_respects_test_flag_and_generates_sheet_assets(
+    monkeypatch, enabled, expected_state, expected_assets
+):
+    calls = []
+    monkeypatch.setattr(master_fsm, "ENABLE_TEST_PAGES", enabled)
+    monkeypatch.setattr(master_fsm.gui, "GuiRoot", lambda base: object())
+    monkeypatch.setattr(master_fsm, "ensure_drawings", lambda: calls.append("drawings"))
+    monkeypatch.setattr(master_fsm, "ensure_paper", lambda: calls.append("paper"))
+    monkeypatch.setattr(MasterFSM, "request", lambda self, state: calls.append(state))
+
+    MasterFSM(object())
+
+    assert calls == expected_assets + [expected_state]
+
+
+@pytest.mark.parametrize("enabled", [False, True])
+def test_main_menu_exposes_test_button_and_x_shortcut_only_when_enabled(
+    monkeypatch, enabled
+):
+    from ui.pages import main_menu_page
+
+    accepted_events = []
+    sent_events = []
+    monkeypatch.setattr(main_menu_page, "DirectButton", FakeWidget)
+    monkeypatch.setattr(main_menu_page, "DirectLabel", FakeWidget)
+    monkeypatch.setattr(main_menu_page, "DirectGridSizer", FakeGridSizer)
+    monkeypatch.setattr(
+        main_menu_page.MainMenu, "accept",
+        lambda self, event, handler: accepted_events.append(event), raising=False,
+    )
+    monkeypatch.setattr(
+        main_menu_page.messenger, "send",
+        lambda event: sent_events.append(event),
+    )
+
+    class FakeUI:
+        base_frame = object()
+        label_font = object()
+        BODY = 0.05
+        BUTTON = 0.05
+        PAPER = (1, 1, 1, 1)
+        PANEL = (0, 0, 0, 1)
+
+        def make_content_frame(self, **kwargs):
+            return object()
+
+    menu = main_menu_page.MainMenu(object(), FakeUI(), enable_test_pages=enabled)
+    menu.display_main_menu()
+    buttons = [item for item, _ in menu.button_frame.items]
+    test_buttons = [button for button in buttons if button.get("text") == "[X] test pages"]
+
+    assert bool(test_buttons) is enabled
+    assert ("x" in accepted_events) is enabled
+    if enabled:
+        test_buttons[0].command()
+        assert sent_events == ["test_pages_requested"]
+    else:
+        assert sent_events == []
+
+
+def test_page_picker_lists_every_planned_screen():
+    from ui.pages.test_pages_page import TestPagesPage
+
+    assert [state for _, state in TestPagesPage.PAGE_OPTIONS] == [
+        "Intro",
+        "Cover",
+        "Demo",
+        "Main",
+        "Chargen",
+        "ChargenP2",
+        "CharacterSheet",
+        "Party",
+        "DeleteCharacter",
+        "ItemManagement",
+        "MatteMenu",
+        "Exploration",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("target", "expected_state"),
+    [
+        ("Intro", "Intro"),
+        ("Cover", "Cover"),
+        ("Demo", "Demo"),
+        ("Main", "Main"),
+        ("Chargen", "Chargen"),
+        ("ChargenP2", "ChargenP2"),
+        ("CharacterSheet", "CharacterSheet"),
+        ("Party", "Party"),
+        ("DeleteCharacter", "DeleteCharacter"),
+        ("ItemManagement", "ItemManagement"),
+        ("MatteMenu", "MatteMenu"),
+        ("Exploration", "Exploration"),
+    ],
+)
+def test_selecting_a_page_starts_a_test_session_and_requests_its_state(
+    monkeypatch, target, expected_state
+):
+    from rules import adventure
+
+    monkeypatch.setattr(master_fsm, "ENABLE_TEST_PAGES", True)
+    fsm = make_fsm()
+
+    MasterFSM.handle_test_page_selected(fsm, target)
+
+    assert fsm.requests == [expected_state]
+    assert fsm._test_page_active is True
+    assert ("f10", fsm.return_to_test_pages) in fsm.accepted
+    assert fsm.character_list
+    assert fsm.adventure_party.members
+    assert fsm.game_session.party is fsm.adventure_party
+    if target == "ChargenP2":
+        assert fsm._test_chargen_character.char_classes
+    if target == "MatteMenu":
+        assert fsm.game_session.area_id == adventure.DUNGEON_ENTRANCE_ID
+    if target == "Exploration":
+        assert fsm.game_session.area_id == adventure.FIRST_ROOM_ID
+        assert fsm.game_session.position == adventure.FIRST_ROOM_START
+
+
+def test_test_session_uses_valid_sample_character_and_does_not_change_live_objects(
+    monkeypatch,
+):
+    from model.character import Character
+    from model.item import Item
+    from model.pcclass import PCClass
+    from model.race import Race
+
+    monkeypatch.setattr(master_fsm, "ENABLE_TEST_PAGES", True)
+    fsm = make_fsm()
+    original_characters = fsm.character_list
+    original_party = fsm.adventure_party
+    original_session = fsm.game_session
+
+    fsm._start_test_page_session()
+    sample = fsm.character_list[0]
+
+    assert isinstance(sample, Character)
+    assert sample.char_race is Race.Human
+    assert sample.char_classes == [PCClass.Fighter]
+    assert sample.max_hp > 0
+    assert sample.strength >= 9
+    assert sample.inventory.owner is sample
+    assert any(isinstance(item, Item) for item in sample.inventory)
+    assert sample.saving_throws["death_poison"] is not None
+    assert fsm.adventure_party.members == [sample]
+    assert any(character not in fsm.adventure_party.members
+               for character in fsm.character_list)
+    assert fsm.game_session.party is fsm.adventure_party
+    assert fsm.character_list is not original_characters
+    assert fsm.adventure_party is not original_party
+    assert fsm.game_session is not original_session
+
+    sample.name = "Changed in test"
+    fsm._restore_test_page_session()
+
+    assert fsm.character_list is original_characters
+    assert fsm.adventure_party is original_party
+    assert fsm.game_session is original_session
+    assert fsm.character_list == []
+    assert fsm.adventure_party.members == []
+    assert fsm._test_page_active is False
+
+
+def test_f10_returns_to_picker_and_restores_original_state(monkeypatch):
+    monkeypatch.setattr(master_fsm, "ENABLE_TEST_PAGES", True)
+    fsm = make_fsm()
+    original_state = (fsm.character_list, fsm.adventure_party, fsm.game_session)
+    fsm._start_test_page_session()
+    fsm.requests.clear()
+
+    MasterFSM.return_to_test_pages(fsm)
+
+    assert fsm.requests == ["TestPages"]
+    assert fsm.ignored == ["f10"]
+    assert (fsm.character_list, fsm.adventure_party, fsm.game_session) == original_state
+
+
+def test_test_main_menu_button_restores_sandbox_before_opening_picker(monkeypatch):
+    monkeypatch.setattr(master_fsm, "ENABLE_TEST_PAGES", True)
+    fsm = make_fsm()
+    original_state = (fsm.character_list, fsm.adventure_party, fsm.game_session)
+    fsm._start_test_page_session()
+    fsm.requests.clear()
+
+    MasterFSM.main_open_test_pages(fsm)
+
+    assert fsm.requests == ["TestPages"]
+    assert fsm.ignored == ["f10"]
+    assert (fsm.character_list, fsm.adventure_party, fsm.game_session) == original_state
+
+
+def test_disabled_test_page_navigation_is_rejected(monkeypatch):
+    monkeypatch.setattr(master_fsm, "ENABLE_TEST_PAGES", False)
+    fsm = make_fsm()
+
+    MasterFSM.handle_test_page_selected(fsm, "Exploration")
+    MasterFSM.main_open_test_pages(fsm)
+
+    assert fsm.requests == []
+    assert fsm._test_page_original_state is None
+    assert fsm.accepted == []
+
+
+def test_all_page_destinations_render_and_return_in_offscreen_fsm(
+    monkeypatch, tmp_path
+):
+    from panda3d.core import Filename, loadPrcFileData
+    from direct.showbase.MessengerGlobal import messenger
+
+    loadPrcFileData("page-testing-test", "window-type offscreen\naudio-library-name null")
+    from direct.showbase.ShowBase import ShowBase
+    from tools.generate_drawings import ensure_drawings
+    from tools.generate_paper import ensure_paper
+    from tools.generate_textures import ensure_textures
+    from ui import gui
+    from ui.pages import chargen_page, exploration_page, test_pages_page
+
+    def asset_path(name):
+        return str(Filename.fromOsSpecific(str(tmp_path / name)))
+    monkeypatch.setattr(master_fsm, "ENABLE_TEST_PAGES", True)
+    monkeypatch.setattr(master_fsm, "ensure_drawings", lambda: ensure_drawings(tmp_path))
+    monkeypatch.setattr(master_fsm, "ensure_paper", lambda: ensure_paper(tmp_path))
+    monkeypatch.setattr(master_fsm, "ensure_textures", lambda: ensure_textures(tmp_path))
+    monkeypatch.setattr(gui, "asset_path", asset_path)
+    monkeypatch.setattr(chargen_page, "asset_path", asset_path)
+    monkeypatch.setattr(exploration_page, "asset_path", asset_path)
+    requested_states = []
+    request_state = MasterFSM.request
+
+    def request_and_record(fsm, state, *args):
+        requested_states.append(state)
+        return request_state(fsm, state, *args)
+
+    monkeypatch.setattr(MasterFSM, "request", request_and_record)
+
+    base = ShowBase()
+    fsm = None
+    try:
+        fsm = MasterFSM(base)
+        assert requested_states[-1] == "Main"
+        fsm.main_open_test_pages()
+        assert requested_states[-1] == "TestPages"
+
+        for _, state in test_pages_page.TestPagesPage.PAGE_OPTIONS:
+            fsm.handle_test_page_selected(state)
+            assert requested_states[-1] == state
+            if state == "Main":
+                messenger.send("x")
+            else:
+                fsm.return_to_test_pages()
+            assert requested_states[-1] == "TestPages"
+
+        fsm.handle_test_page_selected("Chargen")
+        fsm.chargen_screen.new_char = MasterFSM._make_test_character()
+        fsm.handle_chargen_continue()
+        assert requested_states[-1] == "ChargenP2"
+        fsm.return_to_test_pages()
+
+        fsm.handle_test_pages_back()
+        assert requested_states[-1] == "Main"
+    finally:
+        if fsm is not None:
+            fsm.ignoreAll()
+        base.destroy()
