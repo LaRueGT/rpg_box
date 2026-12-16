@@ -12,7 +12,7 @@ The guiding rule is: prove one complete play loop before expanding the world.
 Every feature should be judged by whether it makes that loop more playable,
 testable, or authorable.
 
-## Current state (2026-12-14)
+## Current state (2026-12-16)
 
 - [x] Cover, intro/demo, main menu, party assignment, deletion, character sheet
 - [x] Character creation flow: race, alignment, class, stats, adjustments, HP
@@ -22,11 +22,29 @@ testable, or authorable.
 - [x] Rules/UI separation is started; model and rules do not depend on Panda3D
 - [x] In-memory session and entrance choice leading to a basic 3D room viewport
 - [x] Placeholder brick and cobblestone textures generated on adventure entry
+- [x] Generated stone-doorway art shown in the standard left-hand matte-menu panel
+- [x] Exploration viewport fills the art panel with matching camera aspect and
+      padding-aware texture coordinates
 - [~] The viewport's room and camera are hardcoded rather than driven by session
       and area data; grid movement and encounters remain
 - [~] Some rules and state mutation still live in UI pages; page cleanup is
       inconsistent across FSM transitions
 - [ ] Persistent character/game saves
+
+## Plan assessment and recommended order
+
+The one-room milestone is still the right scope: the doorway presentation and
+viewport fit are complete, but they do not yet make the room navigable or resolve
+the treasure loop. Keep the existing sequence: verify transition cleanup, make
+the room and camera derive from area/session state, add movement, then implement
+the one-time treasure outcome and play the complete flow. The area/session work
+is the key dependency for movement and returning to a room consistently.
+
+Keep GUI-independent behavior work limited to what the room and treasure slice
+needs. The character-creation and character-sheet cleanup listed below is useful
+but does not block this milestone, so it belongs after the playable slice rather
+than expanding the current critical path. Persistence, a general encounter
+framework, and an editor remain appropriately deferred.
 
 ## Near-term milestone: one playable dungeon room
 
@@ -57,13 +75,9 @@ Disk saves, combat, and a general-purpose encounter framework are not required.
 
 ### 3. Keep game behavior independent of the GUI
 
-- [ ] Make pages translate inputs into commands and render results; move game
-      decisions and state mutation into rules or small application services.
-      Extract character-creation ability adjustments and stop the character
-      sheet from mutating saving throws during rendering.
-- [ ] Return presentation-neutral character-creation data from rules and keep
-      Panda-specific color formatting in the UI. Keep the model and rules usable
-      by a replacement GUI; avoid a large framework or wholesale rewrite.
+- [ ] For room and treasure behavior, make pages translate inputs into commands
+      and render results; keep decisions and state mutation in rules or small
+      application services. Avoid a broad framework or wholesale rewrite.
 - [ ] Add headless tests for extracted behavior and domain boundaries, plus
       focused UI integration tests where needed.
 
@@ -123,6 +137,9 @@ Possible repository interfaces when justified by content or persistence needs:
 
 - [ ] Fix and test atomic inventory moves/transfers and the broken party
       add/remove methods; reconcile legacy and current inventory item handling.
+- [ ] Extract character-creation ability adjustments, stop the character sheet
+      from mutating saving throws during rendering, and return presentation-neutral
+      creation data while keeping Panda-specific formatting in the UI.
 - [ ] Make armor display use the authoritative equipment-aware calculation.
 - [ ] Extend the minimal area model with exits, terrain, elevation, doors, and
       other cell properties only as needed; add durable runtime state for them.
@@ -166,5 +183,5 @@ vertical slice, not a finished 3D engine.
 
 ## Character Creation and View refinements
 - bottom navigation buttons need styling/resizing/positioning
-- ass character sketches corresponding to races and classes (likely 2d)
+- add character sketches corresponding to races and classes (likely 2d)
 - prevent page 2 button before page 1 is finished
