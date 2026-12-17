@@ -1,7 +1,24 @@
 from direct.showbase.DirectObject import DirectObject
 from direct.gui.DirectGui import DirectButton, DirectFrame, DirectLabel
 from direct.showbase.MessengerGlobal import messenger
+from datetime import date
+from pathlib import Path
+import subprocess
 import sys
+
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
+
+
+def latest_commit_date():
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(PROJECT_ROOT), "log", "-1", "--format=%cs"],
+            check=True, capture_output=True, text=True,
+        )
+        return date.fromisoformat(result.stdout.strip()).strftime("%m/%d/%Y")
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return None
+
 
 class CoverMenu(DirectObject):
     def __init__(self, base, ui):
@@ -35,7 +52,8 @@ class CoverMenu(DirectObject):
         sys.exit(0)
 
     def display_cover_menu(self):
-        self.cover_label.setText("RPG Box v0 06/20/2026")
+        commit_date = latest_commit_date()
+        self.cover_label.setText(f"RPG Box v0 {commit_date}" if commit_date else "RPG Box v0")
         play_button = self.ui.make_button(self.button_frame, "Play", self.handle_play_button, hotkey=True)
         demo_button = self.ui.make_button(self.button_frame, "Demo", self.handle_demo_button, hotkey=True)
         quit_button = self.ui.make_button(self.button_frame, "Quit", self.handle_quit_button, hotkey=True)
