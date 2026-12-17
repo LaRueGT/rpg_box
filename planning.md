@@ -92,12 +92,32 @@ Disk saves, combat, and a general-purpose encounter framework are not required.
 
 - [ ] Add a deterministic treasure pile at a room location and an inspect or
       search action that opens a simple non-combat scene with an explicit choice.
-- [ ] Resolve the choice in rules or a service, record the reward and event
-      outcome in session state, and return to exploration. Revisiting or repeating
-      the action must not award the same treasure twice.
-- [ ] Test trigger conditions, accepted and rejected choices, reward application,
-      return to the room, and one-time resolution without Panda3D. Exercise the
-      complete create/select party-to-treasure flow in a focused integration test.
+- [ ] Define the reward with explicit item quantity, weight, and value; do not
+      rely on default item weights. Decide whether coins are inventory items or a
+      separate balance that contributes to encumbrance.
+- [ ] Resolve a take/leave choice in a headless command that checks the location
+      and the chosen character's carrying capacity. Apply a taken reward atomically;
+      a rejected pickup must leave the pile, inventory, and event state unchanged.
+      Record the outcome only after successful resolution, return to exploration,
+      and prevent revisits from awarding the same treasure twice.
+- [ ] Decide whether an overloaded character must leave the whole pile intact or
+      may take part and return for the remainder; the whole-pile option is the
+      smaller first slice.
+- [ ] Use an encounter-specific choice screen, reusing the item page's visual
+      styling rather than its test-shop logic. Fix inventory transaction or weight
+      inconsistencies only where the treasure path needs them.
+- [ ] Test trigger conditions, take/leave choices, exact and exceeded capacity,
+      unchanged state on rejection, repeat visits, and return to exploration
+      without Panda3D. Exercise the complete create/select party-to-treasure flow
+      in a focused integration test.
+
+The current item manager is a test picker, not a shop or loot interface: items
+are free, it starts with the first character, and it lacks character, container,
+and quantity controls. Items with unspecified weights use the equipment and
+treasure tables, or share a single 80-coin miscellaneous allowance. Failed
+moves/transfers still have correctness gaps. `data/treasure_table.csv`
+is not loaded at runtime. Keep full containers, trading, and shop economy outside
+this milestone unless the chosen treasure path requires them.
 
 ### 6. Playtest and polish the slice
 

@@ -1,6 +1,10 @@
+import csv
+from pathlib import Path
+
 import pytest
 
 from model.character import Character
+from model.item import Item
 from rules.encumbrance_rules import (
     InventoryItem,
     item_weight,
@@ -46,3 +50,57 @@ def test_character_has_minimal_inventory_and_encumbrance_properties():
 def test_invalid_encumbrance_is_rejected():
     with pytest.raises(ValueError):
         movement_rate(-1)
+
+
+@pytest.mark.parametrize("strength", [0, 1, 10, 18, 200])
+def test_all_characters_have_same_capacity(strength):
+    character = Character()
+    character.strength = strength
+    assert character.carrying_capacity == 1600
+
+
+def test_modern_and_legacy_items_share_table_and_miscellaneous_rules():
+    character = Character()
+    character.inventory.add("gem")
+    character.add_item("gem", quantity=2)
+    character.inventory.add(Item("torch", quantity=1000))
+    character.add_item("rations", quantity=1000)
+    assert character.encumbrance == 83
+    assert total_encumbrance([Item("sword"), InventoryItem("sword")]) == 120
+
+
+def test_explicit_weights_are_per_item_even_for_miscellaneous_items():
+    assert total_encumbrance([Item("torch", weight=80, quantity=2), "rations"]) == 240
+    assert total_encumbrance([Item("gem", weight=0, quantity=3)]) == 0
+
+
+def test_capacity_boundary_with_miscellaneous_allowance():
+    character = Character()
+    character.strength = 3
+    character.inventory.add(Item("coin", quantity=1520))
+    character.inventory.add(Item("torch", quantity=1000))
+    character.inventory.add(Item("rations"))
+    assert character.encumbrance == 1600
+    with pytest.raises(ValueError):
+        character.inventory.add(Item("gem"))
+    assert character.encumbrance == 1600
+
+
+@pytest.mark.parametrize("filename", ["armor_table.csv", "weapons_table.csv", "treasure_table.csv"])
+def test_weight_lookup_matches_authored_tables(filename):
+    with (Path(__file__).parents[1] / "data" / filename).open(newline="") as table:
+        for row in csv.reader(table):
+            if row and row[-1].isdigit():
+                assert item_weight(row[0]) == int(row[-1])
+
+
+def test_container_capacity_uses_shared_miscellaneous_allowance():
+    character = Character()
+    bag = Item("bag", weight=0, container_capacity=81)
+    character.inventory.add(bag)
+    character.inventory.add(Item("torch", quantity=1000), container=bag)
+    character.inventory.add(InventoryItem("rations"), container=bag)
+    character.inventory.add(Item("gem"), container=bag)
+    assert character.inventory.container_weight(bag) == 81
+    with pytest.raises(ValueError):
+        character.inventory.add(Item("gem"), container=bag)

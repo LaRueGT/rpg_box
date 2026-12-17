@@ -27,7 +27,7 @@ class EquipmentSlot(StrEnum):
 @dataclass(eq=False)
 class Item:
     name: str
-    weight: int | float = 80
+    weight: int | float | None = None
     gold_value: int | float = 0
     item_type: ItemType = ItemType.MISC
     stat_modifiers: dict[str, int] = field(default_factory=dict)
@@ -41,7 +41,7 @@ class Item:
             self.item_type = ItemType(self.item_type.upper())
         if self.quantity < 1:
             raise ValueError("item quantity must be positive")
-        if self.weight < 0:
+        if self.weight is not None and self.weight < 0:
             raise ValueError("item weight cannot be negative")
 
     @property
@@ -58,4 +58,6 @@ class Item:
 
     @property
     def total_weight(self):
-        return self.weight * self.quantity
+        from rules.encumbrance_rules import total_encumbrance
+
+        return total_encumbrance([self])
