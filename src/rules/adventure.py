@@ -3,14 +3,16 @@
 from dataclasses import dataclass
 
 from model.game_session import GameSession
+from model.world_map import DIRECTION_OFFSETS, FIRST_ROOM_MAP_PATH, WorldMap, load_world_map
 
 
 DUNGEON_ENTRANCE_ID = "dungeon_entrance"
 FIRST_ROOM_ID = "first_room"
 ENTER_ROOM_CHOICE = "enter_room"
 EXIT_ROOM_CHOICE = "exit_room"
-# Room positions are one-based; (1, 1) is the bottom-left 10-foot tile.
-FIRST_ROOM_START = (1, 1)
+FIRST_ROOM_MAP: WorldMap = load_world_map(FIRST_ROOM_MAP_PATH)
+# Map positions are one-based; (1, 1) is the bottom-left 10-foot tile.
+FIRST_ROOM_START = FIRST_ROOM_MAP.start_position
 
 
 @dataclass(frozen=True)
@@ -19,6 +21,14 @@ class AdventureResult:
 
     accepted: bool
     scene: dict[str, object] | None = None
+
+
+@dataclass(frozen=True)
+class MovementResult:
+    """Report a successful cell move or an available exterior doorway."""
+
+    moved: bool = False
+    exit_area_id: str | None = None
 
 
 def scene_for_session(session: GameSession) -> dict[str, object]:
@@ -32,9 +42,10 @@ def scene_for_session(session: GameSession) -> dict[str, object]:
             "choices": [{"label": "Enter the room", "value": ENTER_ROOM_CHOICE}],
         }
     if session.area_id == FIRST_ROOM_ID:
+        cell = FIRST_ROOM_MAP.cell_at(session.position)
         return {
             "pages": [{
-                "text": "You step into a quiet stone room. Its dark corners wait to be explored.",
+                "text": cell.description if cell is not None else "You are in the first room.",
             }],
             "choices": [],
         }
@@ -47,7 +58,15 @@ def scene_for_session(session: GameSession) -> dict[str, object]:
 def apply_choice(session: GameSession, choice: object) -> AdventureResult:
     """Apply a supported scene choice, leaving state unchanged otherwise."""
     if choice == EXIT_ROOM_CHOICE and session.area_id == FIRST_ROOM_ID:
-        session.area_id = DUNGEON_ENTRANCE_ID
+        exit_area_id = next((
+            boundary.target_area_id
+            for cell in FIRST_ROOM_MAP.cells
+            for boundary in cell.boundaries.values()
+            if boundary.kind == "doorway" and boundary.target_area_id is not None
+        ), None)
+        if exit_area_id is None:
+            return AdventureResult(accepted=False)
+        session.area_id = exit_area_id
         session.position = (0, 0)
         session.facing = "north"
         return AdventureResult(accepted=True, scene=scene_for_session(session))
@@ -62,3 +81,24 @@ def apply_choice(session: GameSession, choice: object) -> AdventureResult:
     session.facing = "north"
     session.event_flags["first_room_entered"] = True
     return AdventureResult(accepted=True, scene=scene_for_session(session))
+
+
+def move_forward(session: GameSession) -> MovementResult:
+    """Move one cell in the facing direction or report a map exit doorway."""
+    if session.area_id != FIRST_ROOM_ID or session.facing not in DIRECTION_OFFSETS:
+        return MovementResult()
+
+    boundary = FIRST_ROOM_MAP.boundary_at(session.position, session.facing)
+    if boundary is None:
+        return MovementResult()
+    dx, dy = DIRECTION_OFFSETS[session.facing]
+    next_position = (session.position[0] + dx, session.position[1] + dy)
+    next_cell = FIRST_ROOM_MAP.cell_at(next_position)
+    if next_cell is not None:
+        if boundary.is_traversable:
+            session.position = next_position
+            return MovementResult(moved=True)
+        return MovementResult()
+    if boundary.kind == "doorway":
+        return MovementResult(exit_area_id=boundary.target_area_id)
+    return MovementResult()

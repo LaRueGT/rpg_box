@@ -1,0 +1,68 @@
+{
+  "id": "first_room",
+  "name": "First Room",
+  "cell_size_feet": 10,
+  "start": {
+    "x": 1,
+    "y": 1,
+    "facing": "north"
+  },
+  "cells": [
+    {
+      "id": 1,
+      "x": 1,
+      "y": 1,
+      "description": "You stand in the south-west corner of a quiet stone room. The doorway back outside is behind you.",
+      "boundaries": {
+        "north": {"type": "open"},
+        "east": {"type": "open"},
+        "south": {"type": "doorway", "id": "room_exit", "target_area_id": "dungeon_entrance"},
+        "west": {"type": "wall"}
+      },
+      "encounter_id": null,
+      "event_ids": []
+    },
+    {
+      "id": 2,
+      "x": 2,
+      "y": 1,
+      "description": "The southern wall is rough and bare; worn flagstones lead north and west.",
+      "boundaries": {
+        "north": {"type": "open"},
+        "east": {"type": "wall"},
+        "south": {"type": "wall"},
+        "west": {"type": "open"}
+      },
+      "encounter_id": null,
+      "event_ids": []
+    },
+    {
+      "id": 3,
+      "x": 1,
+      "y": 2,
+      "description": "The stones beneath your feet are cool, and faint scratches mark the western wall.",
+      "boundaries": {
+        "north": {"type": "wall"},
+        "east": {"type": "open"},
+        "south": {"type": "open"},
+        "west": {"type": "wall"}
+      },
+      "encounter_id": null,
+      "event_ids": []
+    },
+    {
+      "id": 4,
+      "x": 2,
+      "y": 2,
+      "description": "A small wooden chest rests against the northern wall, its contents yet unknown.",
+      "boundaries": {
+        "north": {"type": "wall"},
+        "east": {"type": "wall"},
+        "south": {"type": "open"},
+        "west": {"type": "open"}
+      },
+      "encounter_id": "first_room_treasure",
+      "event_ids": []
+    }
+  ]
+}

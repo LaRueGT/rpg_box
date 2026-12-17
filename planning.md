@@ -115,7 +115,7 @@ The current item manager is a test picker, not a shop or loot interface: items
 are free, it starts with the first character, and it lacks character, container,
 and quantity controls. Items with unspecified weights use the equipment and
 treasure tables, or share a single 80-coin miscellaneous allowance. Failed
-moves/transfers still have correctness gaps. `data/treasure_table.csv`
+moves/transfers still have correctness gaps. `data/tables/treasure_table.csv`
 is not loaded at runtime. Keep full containers, trading, and shop economy outside
 this milestone unless the chosen treasure path requires them.
 
