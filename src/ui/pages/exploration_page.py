@@ -2,8 +2,11 @@
 
 from pathlib import Path
 
+from direct.showbase.MessengerGlobal import messenger
 from panda3d.core import CardMaker, Filename, PandaNode, Texture, TextureStage
 
+from rules import adventure
+from tools.generate_textures import ensure_exit_doorway
 from ui.gui import asset_path
 from ui.pages.matte_menu_page import MatteMenu
 
@@ -42,6 +45,9 @@ class ExplorationPage(MatteMenu):
             self._load_texture(self._texture_path(texture_paths, "gray_brick", index))
             for index in range(2)
         ]
+        self._exit_texture = self._load_texture(ensure_exit_doorway(
+            self._texture_path(texture_paths, "gray_brick", 1)))
+        self._exit_pending = False
         self._floor_textures = [
             self._load_texture(self._texture_path(texture_paths, "cobblestone_road", index))
             for index in range(2)
@@ -103,8 +109,9 @@ class ExplorationPage(MatteMenu):
         )):
             self._make_surface(
                 f"wall-{index}", wall_frame, position,
+                self._exit_texture if index == 1 else
                 self._wall_textures[index % len(self._wall_textures)],
-                heading=heading, texture_scale=(2, 1),
+                heading=heading, texture_scale=(1, 1) if index == 1 else (2, 1),
             )
 
     def _build_viewport(self):
@@ -155,7 +162,14 @@ class ExplorationPage(MatteMenu):
         next_x, next_y = x + dx, y + dy
         room_tiles = ROOM_SIZE // TILE_SIZE
         if not (1 <= next_x <= room_tiles and 1 <= next_y <= room_tiles):
+            if self.session.position == adventure.FIRST_ROOM_START and self.session.facing == "south":
+                self._exit_pending = True
+                self._set_story("The doorway leads back outside. Would you like to exit the room?")
+                self.prompt["text"] = ""
+                self.buttons.clear_items()
+                self._add_button("Exit room", self.handle_choice, adventure.EXIT_ROOM_CHOICE)
             return
+        self._dismiss_exit_prompt()
         self.session.position = (next_x, next_y)
         self._sync_view()
 
@@ -169,9 +183,24 @@ class ExplorationPage(MatteMenu):
         self._turn(2)
 
     def _turn(self, offset):
+        self._dismiss_exit_prompt()
         facing_index = FACING_ORDER.index(self.session.facing)
         self.session.facing = FACING_ORDER[(facing_index + offset) % len(FACING_ORDER)]
         self._sync_view()
+
+    def _dismiss_exit_prompt(self):
+        if self._exit_pending:
+            self._exit_pending = False
+            self._finished_pages = False
+            self._show_page()
+
+    def advance(self):
+        if not self._exit_pending:
+            super().advance()
+
+    def handle_choice(self, choice):
+        if self._exit_pending and choice == adventure.EXIT_ROOM_CHOICE:
+            messenger.send("exploration_choice", [choice])
 
     def _set_art(self, art):
         """Keep the live 3D viewport in place instead of showing page art."""

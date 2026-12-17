@@ -8,6 +8,7 @@ from model.game_session import GameSession
 DUNGEON_ENTRANCE_ID = "dungeon_entrance"
 FIRST_ROOM_ID = "first_room"
 ENTER_ROOM_CHOICE = "enter_room"
+EXIT_ROOM_CHOICE = "exit_room"
 # Room positions are one-based; (1, 1) is the bottom-left 10-foot tile.
 FIRST_ROOM_START = (1, 1)
 
@@ -45,10 +46,14 @@ def scene_for_session(session: GameSession) -> dict[str, object]:
 
 def apply_choice(session: GameSession, choice: object) -> AdventureResult:
     """Apply a supported scene choice, leaving state unchanged otherwise."""
+    if choice == EXIT_ROOM_CHOICE and session.area_id == FIRST_ROOM_ID:
+        session.area_id = DUNGEON_ENTRANCE_ID
+        session.position = (0, 0)
+        session.facing = "north"
+        return AdventureResult(accepted=True, scene=scene_for_session(session))
     if (
         choice != ENTER_ROOM_CHOICE
         or session.area_id != DUNGEON_ENTRANCE_ID
-        or session.event_flags.get("first_room_entered", False)
     ):
         return AdventureResult(accepted=False)
 

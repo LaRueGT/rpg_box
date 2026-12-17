@@ -88,6 +88,32 @@ def test_entering_adventure_again_shows_the_session_room():
     assert "stone room" in scene["pages"][0]["text"]
 
 
+def test_exit_and_reenter_room_preserves_visit_flag():
+    session = GameSession(Party())
+    assert not adventure.apply_choice(session, adventure.EXIT_ROOM_CHOICE).accepted
+    adventure.apply_choice(session, adventure.ENTER_ROOM_CHOICE)
+    result = adventure.apply_choice(session, adventure.EXIT_ROOM_CHOICE)
+    assert result.accepted
+    assert session.area_id == adventure.DUNGEON_ENTRANCE_ID
+    assert result.scene == adventure.scene_for_session(session)
+    assert session.event_flags["first_room_entered"]
+    assert adventure.apply_choice(session, adventure.ENTER_ROOM_CHOICE).accepted
+    assert session.position == adventure.FIRST_ROOM_START
+    assert session.facing == "north"
+
+
+def test_master_fsm_exit_choice_returns_to_matte():
+    from master_fsm import MasterFSM
+
+    session = GameSession(Party())
+    adventure.apply_choice(session, adventure.ENTER_ROOM_CHOICE)
+    requested = []
+    fsm = SimpleNamespace(game_session=session, request=requested.append)
+    MasterFSM.handle_exploration_choice(fsm, adventure.EXIT_ROOM_CHOICE)
+    assert requested == ["MatteMenu"]
+    assert session.area_id == adventure.DUNGEON_ENTRANCE_ID
+
+
 def test_master_fsm_choice_handler_transitions_after_room_entry():
     from master_fsm import MasterFSM
 

@@ -1,4 +1,5 @@
 from direct.showbase.ShowBase import ShowBase
+from direct.showbase.DirectObject import DirectObject
 from direct.showbase.MessengerGlobal import messenger
 import pytest
 from panda3d.core import GeomVertexReader, PNMImage, loadPrcFileData
@@ -118,7 +119,30 @@ def test_exploration_page_renders_room_and_releases_viewport(tmp_path):
         send_key("a", (1, 1), "west", 90)
         send_key("d", (1, 1), "north", 0)
         send_key("s", (1, 1), "south", 180)
+        base.graphicsEngine.renderFrame()
+        doorway_view = PNMImage()
+        assert page._buffer.getScreenshot(doorway_view)
+        center = doorway_view.getXel(doorway_view.getXSize() // 2,
+                                    doorway_view.getYSize() // 2)
+        assert max(center) < .2
+        send_key("w", (1, 1), "south", 180)
+        assert "exit" in page.story_label["text"].lower()
+        assert page._exit_pending
+        assert session.area_id == adventure.FIRST_ROOM_ID
+        assert len(page.buttons._items) == 1
+        button = page.buttons._items[0]
+        assert button["text"] == "Exit room"
+        received = []
+        listener = DirectObject()
+        listener.accept("exploration_choice", received.append)
+        messenger.send("enter")
+        assert page._exit_pending
+        button["command"](*button["extraArgs"])
+        assert received == [adventure.EXIT_ROOM_CHOICE]
+        listener.ignoreAll()
         send_key("s", (1, 1), "north", 0)
+        assert not page._exit_pending
+        assert not page.buttons._items
         send_key("w", (1, 2), "north", 0)
         send_key("w", (1, 2), "north", 0)
         send_key("d", (1, 2), "east", -90)

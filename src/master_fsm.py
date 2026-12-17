@@ -431,6 +431,7 @@ class MasterFSM(FSM, DirectObject):
 
     def enterExploration(self):
         self.accept('main_menu_requested', self.handle_party_done)
+        self.accept('exploration_choice', self.handle_exploration_choice)
         self.exploration_page = exploration_page.ExplorationPage(
             self.base_window,
             self.ui,
@@ -439,8 +440,14 @@ class MasterFSM(FSM, DirectObject):
         )
         self.exploration_page.display()
 
+    def handle_exploration_choice(self, choice):
+        result = adventure.apply_choice(self.game_session, choice)
+        if result.accepted and self.game_session.area_id == adventure.DUNGEON_ENTRANCE_ID:
+            self.request('MatteMenu')
+
     def exitExploration(self):
         self.ignore('main_menu_requested')
+        self.ignore('exploration_choice')
         self.ignore('enter')
         self.ignore('space')
         self.ignore('escape')
