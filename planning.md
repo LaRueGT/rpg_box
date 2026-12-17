@@ -12,7 +12,7 @@ The guiding rule is: prove one complete play loop before expanding the world.
 Every feature should be judged by whether it makes that loop more playable,
 testable, or authorable.
 
-## Current state (2026-12-16)
+## Current state (2026-12-17)
 
 - [x] Cover, intro/demo, main menu, party assignment, deletion, character sheet
 - [x] Character creation flow: race, alignment, class, stats, adjustments, HP
@@ -20,38 +20,61 @@ testable, or authorable.
 - [x] Initial equipment/inventory model and equipment rules
 - [x] Foundational ability, encumbrance, combat, saving throw, and leveling rules
 - [x] Rules/UI separation is started; model and rules do not depend on Panda3D
-- [x] In-memory session and entrance choice leading to a basic 3D room viewport
+- [x] In-memory `GameSession` and entrance choice leading to a basic 3D room viewport
 - [x] Placeholder brick and cobblestone textures generated on adventure entry
 - [x] Generated stone-doorway art shown in the standard left-hand matte-menu panel
 - [x] Exploration viewport fills the art panel with matching camera aspect and
       padding-aware texture coordinates
-- [~] The viewport's room and camera are hardcoded rather than driven by session
-      and area data; grid movement and encounters remain
-- [~] Some rules and state mutation still live in UI pages; page cleanup is
-      inconsistent across FSM transitions
+- [x] Moved CSV/TXT reference tables to `data/tables/` and updated their references
+- [x] Authored the first room in `data/maps/first_room.json` with 10-foot cells,
+      descriptions, coordinates, boundaries, an exit target, and a reserved
+      treasure encounter ID
+- [x] Added a presentation-neutral world-map model and validation for cell IDs,
+      coordinates, boundaries, shared edges, start position, and exterior doors
+- [x] Built room floors and boundaries from map data; movement checks map
+      boundaries and successful moves show the destination cell description
+- [~] The map's `start.facing` is authored but room entry still hardcodes north;
+      exit-choice resolution assumes the map has only one exterior doorway
+- [~] The chest encounter ID is content data only: there is no inspect/search
+      interaction, treasure outcome, or reward yet
+- [~] Rules/UI separation is partial: movement is in adventure rules, while
+      turning and presentation remain UI-owned; page cleanup is still uneven
 - [ ] Persistent character/game saves
 
 ## Plan assessment and recommended order
 
-The one-room milestone is still the right scope: the doorway presentation and
-viewport fit are complete, but they do not yet make the room navigable or resolve
-the treasure loop. Keep the existing sequence: verify transition cleanup, make
-the room and camera derive from area/session state, add movement, then implement
-the one-time treasure outcome and play the complete flow. The area/session work
-is the key dependency for movement and returning to a room consistently.
+The map-backed room, cell descriptions, basic movement, wall collision, and
+viewport updates are now implemented and covered by tests. The remaining gap in
+the one-room milestone is the playable treasure loop: the chest is described and
+has a reserved encounter ID, but that ID does not trigger behavior. Implement
+that narrow vertical slice next, including only the session, transition, and
+inventory work it needs.
 
-Keep GUI-independent behavior work limited to what the room and treasure slice
-needs. The character-creation and character-sheet cleanup listed below is useful
-but does not block this milestone, so it belongs after the playable slice rather
-than expanding the current critical path. Persistence, a general encounter
-framework, and an editor remain appropriately deferred.
+Do not put generalized page cleanup, multiple-door support, or a broad encounter
+framework ahead of the treasure loop unless a concrete failure blocks it. Keep
+the character-creation and character-sheet cleanup below outside this critical
+path. Persistence and an editor remain deferred.
+
+### Recommended next steps
+
+1. Choose the smallest interaction for `first_room_treasure` (inspect/search,
+   then take or leave) and author a concrete reward with explicit quantity,
+   weight, and value.
+2. Resolve that choice in headless rules, with carrying-capacity checks and an
+   all-or-nothing pickup; record the event only after a successful take.
+3. Add the focused choice UI and return to exploration, then test repeat visits,
+   rejected pickups, and the complete party-to-treasure flow.
+4. Play the slice before taking on general inventory fixes, generalized
+   encounters, additional areas, or persistence.
 
 ## Near-term milestone: one playable dungeon room
 
 This is the next meaningful milestone: create or select a party, enter the
-dungeon, navigate one small room, find and resolve a pile-of-treasure event,
-and return to exploration with the result preserved in the running session.
-Disk saves, combat, and a general-purpose encounter framework are not required.
+dungeon, navigate the authored room, inspect or search the chest, resolve a
+take/leave choice, and return to exploration with the outcome preserved in the
+running session. Basic map-backed navigation is already present; the treasure
+interaction and reward resolution are not. Disk saves, combat, and a
+general-purpose encounter framework are not required.
 
 ### 1. Make page transitions reliable
 
@@ -60,38 +83,49 @@ Disk saves, combat, and a general-purpose encounter framework are not required.
 - [ ] Test repeated page transitions and shutdown, including the exploration
       viewport, so old input handlers and resources do not accumulate.
 
+This remains useful hardening, but it is not currently the critical path for the
+treasure slice. Keep it focused on a reproducible leak or transition failure.
+
 ### 2. Establish authoritative room and session state
 
 - [x] Introduce `GameSession` with party, area, position, facing, and event flags;
       route the entrance choice through a tested command/result boundary.
-- [ ] Define the smallest presentation-independent area needed for the existing
-      2-by-2 room: stable ID, 10-foot cells, boundaries, start, and a keyed
-      treasure location. Keep authored area data separate from runtime state.
-- [ ] Render the room and camera from area data and session position/facing,
-      rather than duplicating them in the exploration page. Keep the existing
-      2D party/status/action panels and sky-backed 3D viewport.
-- [ ] Test room layout, starting position and facing, and viewport updates from
-      session state, including returning to an existing room.
+- [x] Define the first room as presentation-independent JSON data with stable
+      cell IDs, 10-foot cells, descriptions, boundaries, start, exit target, and
+      a reserved treasure encounter ID; keep runtime state in `GameSession`.
+- [x] Render floors and boundaries from map data and update the viewport from
+      session position/facing, retaining the existing 2D panels and 3D view.
+- [x] Test map validation, movement/layout, descriptions, transitions, and
+      viewport behavior.
+- [~] Entry uses the authored start position but currently forces north instead
+      of applying `start.facing`; leaving and re-entering resets position to the
+      map start. Decide whether revisits should resume before adding that behavior.
 
 ### 3. Keep game behavior independent of the GUI
 
-- [ ] For room and treasure behavior, make pages translate inputs into commands
-      and render results; keep decisions and state mutation in rules or small
-      application services. Avoid a broad framework or wholesale rewrite.
+- [~] Movement is handled by adventure rules, but turning and presentation stay
+      in the exploration page. For treasure behavior, keep decisions and state
+      mutation in rules or a small service, with the page translating input and
+      rendering results; avoid a broad framework or wholesale rewrite.
 - [ ] Add headless tests for extracted behavior and domain boundaries, plus
       focused UI integration tests where needed.
 
 ### 4. Navigate the room
 
-- [ ] Implement and test movement, turning, facing, and wall collision against
-      the room definition, including rejected moves without state mutation.
-- [ ] Connect exploration controls and a simple action log to those commands;
-      update the viewport from the resulting session state.
+- [x] Implement map-backed forward movement and wall collision; successful moves
+      update session position, facing remains session state, and cell descriptions
+      update on arrival.
+- [~] Turning and key controls work in the exploration UI, but turning is not a
+      rules command and there is no separate action log. Extract only what the
+      treasure interaction needs; add broader action-command handling if another
+      feature demonstrates the need.
 
 ### 5. Find and resolve treasure
 
 - [ ] Add a deterministic treasure pile at a room location and an inspect or
       search action that opens a simple non-combat scene with an explicit choice.
+- [ ] Connect the authored `first_room_treasure` ID to that interaction; today
+      it is inert data, and the chest's cell description is flavor text only.
 - [ ] Define the reward with explicit item quantity, weight, and value; do not
       rely on default item weights. Decide whether coins are inventory items or a
       separate balance that contributes to encumbrance.
@@ -137,11 +171,14 @@ distinct:
    opened/defeated content, and completed objectives.
 3. Presentation: Panda3D nodes, DirectGUI widgets, textures, and input mapping.
 
-SQLite is reasonable for a future editor and for larger authored content, but
-it should sit behind repositories rather than become the game's domain model.
-Start with in-memory definitions (and optionally JSON fixtures), adding a small
-repository only when useful. Move to SQLite when there are enough entities to
-benefit from querying or when the editor has a concrete workflow.
+The first room is now authored in `data/maps/first_room.json`; the
+presentation-neutral `src/model/world_map.py` loads and validates the cell data.
+CSV/TXT reference tables live under `data/tables/`, though not all tables are
+loaded at runtime. Keep using small JSON definitions and typed Python objects
+for this first adventure rather than building a general content pipeline.
+SQLite is reasonable for a future editor and larger authored content, but it
+should sit behind repositories rather than become the game's domain model. Move
+to it only when content querying or a concrete editor workflow justifies it.
 At that point, use migrations, stable string IDs, a schema version, and an
 import/export path; do not store Panda3D objects or arbitrary Python code in
 the database.
@@ -194,11 +231,14 @@ Possible repository interfaces when justified by content or persistence needs:
 
 ## Definition of “ready” for area exploration
 
-The project is ready now for a narrow exploration prototype, provided it is
-kept to one test area. It is not ready for a full world architecture or editor
-because runtime state, persistence, encounter contracts, and map transitions
-have not yet been exercised. The next success criterion is a 10–15 minute
-vertical slice, not a finished 3D engine.
+The project is ready for a narrow exploration prototype in one test area:
+map-backed movement, cell descriptions, wall collision, and the basic entrance
+and exit flow are implemented and covered by tests. It is not yet a playable
+adventure slice because the authored treasure ID is inert and there is no
+resolved encounter/reward flow; only the current single-room transition has been
+exercised. The next success criterion is a 10–15 minute party-to-treasure
+vertical slice, not a full world architecture, editor, save system, or finished
+3D engine.
 
 
 ## Character Creation and View refinements
