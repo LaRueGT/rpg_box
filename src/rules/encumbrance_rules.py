@@ -1,8 +1,7 @@
 """Encumbrance and movement rules.
 
 Weights are expressed in coins, matching the equipment tables in ``data``.
-The image tables are kept as reference material, so the small lookup tables
-below are the executable version of the weights needed by the game.
+The lookup table below is the executable version of those weights.
 """
 
 from dataclasses import dataclass
@@ -15,8 +14,8 @@ from model.inventory import Inventory
 
 MISCELLANEOUS_ITEM_WEIGHT = 80
 
-# Equipment weights from armor_table.png, weapons_table.png, and
-# treasure_table.png.  Keys are normalized before lookup.
+# Equipment weights from armor_table.csv, weapons_table.csv, and
+# treasure_table.csv. Keys are normalized before lookup.
 ITEM_WEIGHTS = {
     "leather": 200,
     "chainmail": 400,
@@ -134,31 +133,23 @@ def total_encumbrance(inventory: Iterable[InventoryItem | str | Mapping[str, obj
     total = 0
     has_miscellaneous_items = False
     for item in inventory:
+        quantity = _quantity(item)
         if _is_miscellaneous(item):
             has_miscellaneous_items = True
         else:
-            total += item_weight(item) * _quantity(item)
+            total += item_weight(item) * quantity
     return total + (MISCELLANEOUS_ITEM_WEIGHT if has_miscellaneous_items else 0)
 
 
 def _inventory_weight(inventory: Inventory) -> Real:
-    total = 0
-    has_legacy_misc = False
-    for item in inventory.items:
-        if _is_miscellaneous(item):
-            has_legacy_misc = True
-        else:
-            total += item_weight(item) * _quantity(item)
-    # New Item records have an explicit weight. Legacy InventoryItems preserve
-    # the old shared miscellaneous allowance for backwards-compatible saves.
-    return total + (MISCELLANEOUS_ITEM_WEIGHT if has_legacy_misc else 0)
+    return total_encumbrance(inventory.items)
 
 
 def carrying_capacity(strength: int) -> int:
-    """Maximum carried coins using the B/X 10 coins per point of STR rule."""
+    """All characters can carry up to 1,600 coins, regardless of strength."""
     if not isinstance(strength, Integral) or strength < 0:
         raise ValueError("strength must be a non-negative integer")
-    return min(1600, strength * 10) if strength else 1600
+    return 1600
 
 
 def encumbrance_state(inventory, strength: int) -> tuple[Real, int, int]:

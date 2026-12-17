@@ -70,8 +70,10 @@ class Inventory:
             raise ValueError("items must be placed in a container the character owns")
         if container is item:
             raise ValueError("a container cannot contain itself")
-        item_weight = getattr(item, "total_weight", 0)
-        if self.container_weight(container) + item_weight > container.container_capacity:
+        from rules.encumbrance_rules import total_encumbrance
+
+        contents = self.container_contents.get(container, ())
+        if total_encumbrance([*contents, item]) > container.container_capacity:
             raise ValueError(f"{container.name} does not have enough capacity")
 
     def move_to_container(self, item, container):
@@ -85,7 +87,9 @@ class Inventory:
         self.item_hands.discard(item)
 
     def container_weight(self, container):
-        return sum(getattr(item, "total_weight", 0) for item in self.container_contents.get(container, ()))
+        from rules.encumbrance_rules import total_encumbrance
+
+        return total_encumbrance(self.container_contents.get(container, ()))
 
     def contents_of(self, container):
         return tuple(self.container_contents.get(container, ()))
