@@ -11,7 +11,6 @@ from tools.generate_textures import ensure_textures
 from ui import gui
 from ui.pages.exploration_page import (
     EYE_HEIGHT,
-    ROOM_SIZE,
     SKY_BLUE,
     TILE_SIZE,
     ExplorationPage,
@@ -49,14 +48,14 @@ def test_exploration_page_renders_room_and_releases_viewport(tmp_path):
                    zip(right_edge_pixel, SKY_BLUE)) > .03
 
         surfaces = list(page._room.getChildren())
-        assert len(surfaces) == 8
+        assert len(surfaces) == 12
         floor_positions = {
             tuple(round(value) for value in surface.getPos(page._room))
             for surface in surfaces if surface.getName().startswith("floor-")
         }
-        wall_positions = {
+        boundary_positions = {
             tuple(round(value) for value in surface.getPos(page._room))
-            for surface in surfaces if surface.getName().startswith("wall-")
+            for surface in surfaces if surface.getName().startswith("boundary-")
         }
         assert floor_positions == {
             (-TILE_SIZE / 2, -TILE_SIZE / 2, 0),
@@ -64,11 +63,15 @@ def test_exploration_page_renders_room_and_releases_viewport(tmp_path):
             (TILE_SIZE / 2, -TILE_SIZE / 2, 0),
             (TILE_SIZE / 2, TILE_SIZE / 2, 0),
         }
-        assert wall_positions == {
-            (0, -ROOM_SIZE / 2, 0),
-            (0, ROOM_SIZE / 2, 0),
-            (-ROOM_SIZE / 2, 0, 0),
-            (ROOM_SIZE / 2, 0, 0),
+        assert boundary_positions == {
+            (-TILE_SIZE, -TILE_SIZE / 2, 0),
+            (-TILE_SIZE / 2, -TILE_SIZE, 0),
+            (TILE_SIZE, -TILE_SIZE / 2, 0),
+            (TILE_SIZE / 2, -TILE_SIZE, 0),
+            (-TILE_SIZE, TILE_SIZE / 2, 0),
+            (-TILE_SIZE / 2, TILE_SIZE, 0),
+            (TILE_SIZE, TILE_SIZE / 2, 0),
+            (TILE_SIZE / 2, TILE_SIZE, 0),
         }
         assert page._buffer.getXSize() > 0
         assert page._buffer.getYSize() == 480
@@ -144,6 +147,7 @@ def test_exploration_page_renders_room_and_releases_viewport(tmp_path):
         assert not page._exit_pending
         assert not page.buttons._items
         send_key("w", (1, 2), "north", 0)
+        assert "faint scratches" in page.story_label["text"].lower()
         send_key("w", (1, 2), "north", 0)
         send_key("d", (1, 2), "east", -90)
         send_key("w", (2, 2), "east", -90)

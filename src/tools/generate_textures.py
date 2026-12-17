@@ -2,6 +2,7 @@ import random
 from pathlib import Path
 
 from PIL import Image, ImageDraw
+from panda3d.core import Filename
 
 
 TEXTURE_SIZE = 512
@@ -76,7 +77,7 @@ def make_gray_brick(filename, seed=0):
 
 def ensure_exit_doorway(brick_path):
     """Draw a doorway on a two-tile wall using its actual brick texture."""
-    brick_path = Path(brick_path)
+    brick_path = Path(Filename(str(brick_path)).toOsSpecific())
     path = brick_path.with_name("room_exit_doorway.png")
     if not path.exists():
         with Image.open(brick_path) as source:

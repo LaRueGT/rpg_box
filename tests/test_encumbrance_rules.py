@@ -88,7 +88,7 @@ def test_capacity_boundary_with_miscellaneous_allowance():
 
 @pytest.mark.parametrize("filename", ["armor_table.csv", "weapons_table.csv", "treasure_table.csv"])
 def test_weight_lookup_matches_authored_tables(filename):
-    with (Path(__file__).parents[1] / "data" / filename).open(newline="") as table:
+    with (Path(__file__).parents[1] / "data" / "tables" / filename).open(newline="") as table:
         for row in csv.reader(table):
             if row and row[-1].isdigit():
                 assert item_weight(row[0]) == int(row[-1])

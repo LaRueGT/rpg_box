@@ -5,25 +5,20 @@ from pathlib import Path
 from direct.showbase.MessengerGlobal import messenger
 from panda3d.core import CardMaker, Filename, PandaNode, Texture, TextureStage
 
+from model.world_map import DIRECTION_OFFSETS
 from rules import adventure
 from tools.generate_textures import ensure_exit_doorway
 from ui.gui import asset_path
 from ui.pages.matte_menu_page import MatteMenu
 
 
-ROOM_SIZE = 20
-TILE_SIZE = 10
+TILE_SIZE = adventure.FIRST_ROOM_MAP.cell_size_feet
 WALL_HEIGHT = 7
 VIEW_HEIGHT = 480
 EYE_HEIGHT = 1.65
 SKY_BLUE = (.48, .72, .92, 1)
 FACING_ORDER = ("north", "east", "south", "west")
-FACING_OFFSETS = {
-    "north": (0, 1),
-    "east": (1, 0),
-    "south": (0, -1),
-    "west": (-1, 0),
-}
+FACING_OFFSETS = DIRECTION_OFFSETS
 CAMERA_HEADINGS = {
     "north": 0,
     "east": -90,
@@ -89,30 +84,48 @@ class ExplorationPage(MatteMenu):
         return surface
 
     def _build_room(self):
-        half_room = ROOM_SIZE / 2
         half_tile = TILE_SIZE / 2
-        for row, y in enumerate((-half_tile, half_tile)):
-            for column, x in enumerate((-half_tile, half_tile)):
-                texture = self._floor_textures[(row + column) % len(self._floor_textures)]
-                self._make_surface(
-                    f"floor-{column}-{row}",
-                    (-half_tile, half_tile, -half_tile, half_tile),
-                    (x, y, 0), texture, pitch=-90,
-                )
-
-        wall_frame = (-half_room, half_room, 0, WALL_HEIGHT)
-        for index, (position, heading) in enumerate((
-            ((0, half_room, 0), 0),
-            ((0, -half_room, 0), 0),
-            ((half_room, 0, 0), 90),
-            ((-half_room, 0, 0), 90),
-        )):
+        world_map = adventure.FIRST_ROOM_MAP
+        for cell in world_map.cells:
+            x = (cell.x - 1) * TILE_SIZE - half_tile
+            y = (cell.y - 1) * TILE_SIZE - half_tile
+            texture = self._floor_textures[(cell.x + cell.y) % len(self._floor_textures)]
             self._make_surface(
-                f"wall-{index}", wall_frame, position,
-                self._exit_texture if index == 1 else
-                self._wall_textures[index % len(self._wall_textures)],
-                heading=heading, texture_scale=(1, 1) if index == 1 else (2, 1),
+                f"floor-{cell.id}",
+                (-half_tile, half_tile, -half_tile, half_tile),
+                (x, y, 0), texture, pitch=-90,
             )
+
+        wall_frame = (-half_tile, half_tile, 0, WALL_HEIGHT)
+        for cell in world_map.cells:
+            center_x = (cell.x - 1) * TILE_SIZE - half_tile
+            center_y = (cell.y - 1) * TILE_SIZE - half_tile
+            for direction, (dx, dy) in FACING_OFFSETS.items():
+                boundary = cell.boundaries[direction]
+                neighbor = world_map.cell_at((cell.x + dx, cell.y + dy))
+                if neighbor is not None:
+                    if boundary.kind != "wall" or direction not in ("north", "east"):
+                        continue
+                elif boundary.kind == "open":
+                    continue
+
+                if direction == "north":
+                    position, heading = (center_x, center_y + half_tile, 0), 0
+                elif direction == "south":
+                    position, heading = (center_x, center_y - half_tile, 0), 0
+                elif direction == "east":
+                    position, heading = (center_x + half_tile, center_y, 0), 90
+                else:
+                    position, heading = (center_x - half_tile, center_y, 0), 90
+
+                is_doorway = boundary.kind == "doorway"
+                texture = self._exit_texture if is_doorway else self._wall_textures[
+                    cell.id % len(self._wall_textures)
+                ]
+                self._make_surface(
+                    f"boundary-{cell.id}-{direction}", wall_frame, position, texture,
+                    heading=heading, texture_scale=(.5, 1) if is_doorway else (1, 1),
+                )
 
     def _build_viewport(self):
         frame = tuple(self.art_frame["frameSize"])
@@ -157,21 +170,19 @@ class ExplorationPage(MatteMenu):
         self.status_label["text"] = self._status_text()
 
     def _move_forward(self):
-        x, y = self.session.position
-        dx, dy = FACING_OFFSETS[self.session.facing]
-        next_x, next_y = x + dx, y + dy
-        room_tiles = ROOM_SIZE // TILE_SIZE
-        if not (1 <= next_x <= room_tiles and 1 <= next_y <= room_tiles):
-            if self.session.position == adventure.FIRST_ROOM_START and self.session.facing == "south":
-                self._exit_pending = True
-                self._set_story("The doorway leads back outside. Would you like to exit the room?")
-                self.prompt["text"] = ""
-                self.buttons.clear_items()
-                self._add_button("Exit room", self.handle_choice, adventure.EXIT_ROOM_CHOICE)
+        movement = adventure.move_forward(self.session)
+        if movement.exit_area_id is not None:
+            self._exit_pending = True
+            self._set_story("The doorway leads back outside. Would you like to exit the room?")
+            self.prompt["text"] = ""
+            self.buttons.clear_items()
+            self._add_button("Exit room", self.handle_choice, adventure.EXIT_ROOM_CHOICE)
+            return
+        if not movement.moved:
             return
         self._dismiss_exit_prompt()
-        self.session.position = (next_x, next_y)
         self._sync_view()
+        self.show_scene(adventure.scene_for_session(self.session))
 
     def _turn_left(self):
         self._turn(-1)

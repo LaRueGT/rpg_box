@@ -1,0 +1,100 @@
+import json
+
+import pytest
+
+from model.game_session import GameSession
+from model.party import Party
+from model.world_map import DIRECTION_OFFSETS, FIRST_ROOM_MAP_PATH, load_world_map
+from rules import adventure
+
+
+def _write_map(tmp_path, update=None):
+    raw_map = json.loads(FIRST_ROOM_MAP_PATH.read_text(encoding="utf-8"))
+    if update is not None:
+        update(raw_map)
+    path = tmp_path / "map.json"
+    path.write_text(json.dumps(raw_map), encoding="utf-8")
+    return load_world_map(path)
+
+
+def test_first_room_map_defines_cells_boundaries_and_reserved_encounter():
+    world_map = load_world_map()
+
+    assert world_map.id == adventure.FIRST_ROOM_ID
+    assert world_map.cell_size_feet == 10
+    assert world_map.start_position == adventure.FIRST_ROOM_START == (1, 1)
+    assert world_map.start_facing == "north"
+    assert world_map.bounds == (1, 2, 1, 2)
+    assert len({cell.id for cell in world_map.cells}) == 4
+    assert len({cell.position for cell in world_map.cells}) == 4
+    assert all(set(cell.boundaries) == set(DIRECTION_OFFSETS) for cell in world_map.cells)
+    assert world_map.cell_at((2, 2)).encounter_id == "first_room_treasure"
+    assert world_map.cell_at((2, 2)).event_ids == ()
+    assert world_map.boundary_at((1, 1), "south").target_area_id == "dungeon_entrance"
+
+
+def test_map_supports_irregular_walkable_shapes(tmp_path):
+    def remove_north_east_cell(raw_map):
+        raw_map["cells"] = raw_map["cells"][:3]
+        raw_map["cells"][1]["boundaries"]["north"] = {"type": "wall"}
+        raw_map["cells"][2]["boundaries"]["east"] = {"type": "wall"}
+
+    world_map = _write_map(tmp_path, remove_north_east_cell)
+
+    assert len(world_map.cells) == 3
+    assert world_map.cell_at((2, 2)) is None
+    assert world_map.cell_at((1, 2)) is not None
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        (lambda data: data["cells"][1].update(id=1), "duplicate cell id"),
+        (lambda data: data["cells"][1].update(x=1, y=1), "duplicate cell coordinates"),
+        (lambda data: data["cells"][0].update(x=0), "one-based positive integers"),
+        (lambda data: data["cells"][0]["boundaries"].pop("north"), "must define north"),
+        (lambda data: data["cells"][1]["boundaries"].update(west={"type": "wall"}),
+         "does not match"),
+        (lambda data: data["cells"][0]["boundaries"].update(west={"type": "open"}),
+         "opens into a missing cell"),
+        (lambda data: data["start"].update(x=9), "start position is not a cell"),
+        (lambda data: data["cells"][0]["boundaries"]["south"].pop("target_area_id"),
+         "needs target_area_id"),
+        (lambda data: data.update(cell_size_feet=5), "must be 10"),
+    ],
+)
+def test_invalid_map_definitions_are_rejected(tmp_path, change, message):
+    with pytest.raises(ValueError, match=message):
+        _write_map(tmp_path, change)
+
+
+def test_adventure_movement_uses_map_edges_and_keeps_encounter_ids_inert():
+    session = GameSession(Party())
+    adventure.apply_choice(session, adventure.ENTER_ROOM_CHOICE)
+
+    movement = adventure.move_forward(session)
+    assert movement.moved
+    assert session.position == (1, 2)
+    assert "faint scratches" in adventure.scene_for_session(session)["pages"][0]["text"]
+
+    session.facing = "north"
+    blocked = adventure.move_forward(session)
+    assert not blocked.moved
+    assert session.position == (1, 2)
+    assert session.event_flags == {"first_room_entered": True}
+
+    session.position = (1, 1)
+    session.facing = "east"
+    assert adventure.move_forward(session).moved
+    session.facing = "north"
+    assert adventure.move_forward(session).moved
+    assert session.position == (2, 2)
+    assert "chest" in adventure.scene_for_session(session)["pages"][0]["text"].lower()
+    assert session.event_flags == {"first_room_entered": True}
+
+    session.position = (1, 1)
+    session.facing = "south"
+    exit_doorway = adventure.move_forward(session)
+    assert not exit_doorway.moved
+    assert exit_doorway.exit_area_id == adventure.DUNGEON_ENTRANCE_ID
+    assert session.position == (1, 1)
