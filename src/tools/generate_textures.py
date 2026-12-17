@@ -74,6 +74,31 @@ def make_gray_brick(filename, seed=0):
     image.save(filename)
 
 
+def ensure_exit_doorway(brick_path):
+    """Draw a doorway on a two-tile wall using its actual brick texture."""
+    brick_path = Path(brick_path)
+    path = brick_path.with_name("room_exit_doorway.png")
+    if not path.exists():
+        with Image.open(brick_path) as source:
+            brick = source.convert("RGB")
+        size = brick.width
+        image = Image.new("RGB", (size * 2, brick.height))
+        image.paste(brick, (0, 0))
+        image.paste(brick, (size, 0))
+        draw = ImageDraw.Draw(image)
+        # A rounded stone surround and a dark opening, flush with the floor.
+        draw.ellipse((size * .24, size * .12, size * .76, size * .64),
+                     fill=(76, 76, 76))
+        draw.rectangle((size * .24, size * .38, size * .76, size), fill=(76, 76, 76))
+        draw.ellipse((size * .29, size * .17, size * .71, size * .59),
+                     fill=(22, 23, 25))
+        draw.rectangle((size * .29, size * .38, size * .71, size), fill=(22, 23, 25))
+        draw.line((size * .29, size * .96, size * .71, size * .96),
+                  fill=(45, 45, 45), width=4)
+        image.save(path)
+    return path
+
+
 def _draw_cobble(draw, x, y, seed):
     rng = random.Random(seed)
     size = 64

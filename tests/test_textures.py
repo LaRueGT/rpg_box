@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 from PIL import Image
 
-from tools.generate_textures import ensure_textures
+from tools.generate_textures import ensure_exit_doorway, ensure_textures
 from master_fsm import MasterFSM
 import master_fsm
 
@@ -52,6 +52,17 @@ def test_generated_assets_are_preserved_and_missing_texture_is_recreated(tmp_pat
 
     assert existing.read_bytes() == b"keep"
     assert Image.open(missing).size == (512, 512)
+
+
+def test_exit_doorway_uses_matching_wall_and_reaches_floor(tmp_path):
+    brick_path = ensure_textures(tmp_path)["gray_brick"][1]
+    path = ensure_exit_doorway(brick_path)
+    with Image.open(brick_path) as brick, Image.open(path) as doorway:
+        assert doorway.size == (1024, 512)
+        assert doorway.getpixel((700, 200)) == brick.getpixel((188, 200))
+        assert doorway.getpixel((256, 511)) == (22, 23, 25)
+        assert doorway.getpixel((512, 200)) == brick.getpixel((0, 200))
+    assert ensure_exit_doorway(brick_path) == path
 
 
 def test_adventuring_generates_textures_before_transition(monkeypatch):
