@@ -24,15 +24,17 @@ The guiding rule is: prove one complete play loop before expanding the world. Ev
 -    Built room floors and boundaries from map data; movement checks map boundaries and successful moves show the destination cell description
 -    Organized assets into textures, UI, models, and scenes; added a wooden treasure chest model in `assets/models/treasure_chest.egg`
 -    Placed the chest on the floor at the center of cell `(2, 2)` using that cell's `objects` entry; model placement and validation are tested and documented in `docs/map_object_placement.md`
--   [~] Map objects are visual only: they have no collision or interaction, and placement has no per-object offset, rotation, or scale; multiple objects in one cell overlap
--    Successful cell entry triggers the one-time guard at `(1, 2)` and chest encounter at `(2, 2)`; the JSON encounter rules also support repeatable and chance-based triggers
+-   [~] Map objects can be searched but have no collision; placement has no per-object offset, rotation, or scale, so multiple objects in one cell overlap
+-    Successful cell entry triggers the one-time guard at `(1, 2)`; searching the chest at `(2, 2)` triggers its encounter. Encounter rules also support repeatable and chance-based triggers
 -    Entrance and exit doors use data-driven encounters and choices; the exit boundary references its encounter. Choices can teleport and set flags; dice branches and encounter subtypes are defined
 -    Opening the chest rolls independent treasure-table entries (a dagger always, a gem on 5–6 on a d6); the item-management page distributes rolled items across party members, checking capacity per item
--    Active encounters, completed encounters, and pending treasure are held in `GameSession` for in-memory resume. Leaving the treasure screen abandons unclaimed items; an empty roll still opens distribution
+-    Active encounters, completed encounters, pending treasure, and remaining chest contents are held in `GameSession` for in-memory resume. Searching the chest again reopens its remaining contents without rerolling; an empty roll still opens distribution
+-    The session clock starts at noon and displays hours and minutes in matte and exploration views. Successful cell movement advances rounded seconds at the slowest party member's turn speed; blocked movement and idle time do not advance it
+-    Exploration offers a reusable action-bar choice prompt for searching the floor, facing wall, or labeled objects. An accepted search takes ten minutes; map-defined discoveries can trigger encounters with a chance and repeat policy. Only the chest is authored as a discovery in the first room
 -   [~] Damage, direct item rewards, recruitment, and combat effects are defined but not executable. Encounter subtypes are descriptive, not separate gameplay implementations
 -   [~] Normal entrance teleport is authored in encounter data, independently of map start; the legacy transition path still forces north and selects the first exterior doorway. Re-entry starts at the entrance destination rather than resuming the prior room position
 -   [~] Rules/UI separation is partial: movement is in adventure rules, while turning and presentation remain UI-owned; page cleanup is still uneven
--   [~] Automated tests cover encounter rules, treasure routing and resume, item distribution, and door transitions; the reported 161-test full-suite run is historical. A complete manual playthrough is not documented
+-   [~] Automated tests cover movement time, search, encounters, treasure routing and resume, item distribution, and door transitions; the latest reported full-suite run passed 176 tests. A complete manual playthrough is not documented
 -   [ ] Persistent character/game saves; session resume does not survive restarting the application
 
 ## Plan assessment and recommended order
@@ -41,14 +43,14 @@ The treasure loop is implemented but not yet established as fun or reliable thro
 
 ### Recommended next steps
 
-1.  Manually play the existing party-to-room loop, including guard, chest, item distribution, exit, revisits, and in-memory resume; record blockers and confusing interactions.
-2.  Harden the exercised path: test partial and rejected pickups, abandonment, empty rolls, repeat visits, and transitions; fix demonstrated inventory or cleanup failures without broad rewrites.
+1.  Manually play the existing party-to-room loop, including movement and clock display, guard, searching the chest, item distribution, exit, revisits, and in-memory resume; record blockers and confusing interactions.
+2.  Harden the exercised path: test partial and rejected pickups, leaving and reopening the chest, empty rolls, repeat visits, search prompts, and transitions; fix demonstrated inventory or cleanup failures without broad rewrites.
 3.  Next, author a small non-combat objective and ending: add one encounter choice that sets a flag, then present a conclusion when the party returns to the entrance. Implement only the minimal flag-dependent routing needed, with tests; no new combat or general quest system.
 4.  Playtest that complete short loop before deciding whether persistence, another area, or a combat slice is the most valuable next investment.
 
 ## Near-term milestone: one playable dungeon room
 
-The implemented prototype supports selecting a party, entering the room, moving into the guard and chest encounters, distributing rolled treasure, and returning to exploration. One-time completion is recorded on encounter resolution, before distribution; taking items is per-item, and leaving discards the remainder rather than preserving a pile to revisit. The chest model itself is visual: the cell entry triggers the encounter, not interaction with the model.
+The implemented prototype supports selecting a party, entering the room, encountering the guard, searching the chest, distributing rolled treasure, and returning to exploration. One-time completion is recorded on encounter resolution, before distribution; taking items is per-item, and remaining chest contents can be revisited by searching again.
 
 This is not yet a verified playable milestone. Manually play through party creation or selection, entrance, movement, chest, distribution, return, exit and resume; check rejected pickups, revisits, partial and empty treasure, and confusing feedback. Fix reproducible blockers and transition/resource leaks rather than requiring a general page-cleanup rewrite. The current item page also supports a separate unlimited test shop; its Give action selects the first other character, and container/quantity controls are limited. Failed container moves and transfers need correctness review. `data/tables/treasure_table.csv` is not the encounter treasure source. Disk saves and combat are not required for this room.
 
@@ -60,7 +62,18 @@ Use stable IDs and typed Python domain objects at runtime. Keep three things dis
 2.  Runtime state: current location, party condition, inventory, flags, time, opened/defeated content, and completed objectives.
 3.  Presentation: Panda3D nodes, DirectGUI widgets, textures, and input mapping.
 
-The first room is now authored in `data/maps/first_room.json`; the presentation-neutral `src/model/world_map.py` loads and validates the cell data. Cell object entries reference model filenames; the exploration renderer centers their bounding boxes in the cell and rests them on the floor. They are separate from encounter IDs and do not themselves define gameplay behavior. CSV/TXT reference tables live under `data/tables/`, though not all tables are loaded at runtime. Keep using small JSON definitions and typed Python objects for this first adventure rather than building a general content pipeline. SQLite is reasonable for a future editor and larger authored content, but it should sit behind repositories rather than become the game's domain model. Move to it only when content querying or a concrete editor workflow justifies it. At that point, use migrations, stable string IDs, a schema version, and an import/export path; do not store Panda3D objects or arbitrary Python code in the database.
+The first room is now authored in `data/maps/first_room.json`; the presentation-neutral `src/model/world_map.py` loads and validates the cell data. Cell object entries reference model filenames; the exploration renderer centers their bounding boxes in the cell and rests them on the floor. Floor, wall, and object search data can reference encounters; a labeled object without a discovery can still be searched fruitlessly. CSV/TXT reference tables live under `data/tables/`, though not all tables are loaded at runtime. Keep using small JSON definitions and typed Python objects for this first adventure rather than building a general content pipeline. SQLite is reasonable for a future editor and larger authored content, but it should sit behind repositories rather than become the game's domain model. Move to it only when content querying or a concrete editor workflow justifies it. At that point, use migrations, stable string IDs, a schema version, and an import/export path; do not store Panda3D objects or arbitrary Python code in the database.
+
+### Architecture follow-ups for time and search
+
+Keep rules and session state independent of Panda3D, and reuse existing map, encounter, and action-bar contracts rather than creating parallel systems. Address these seams when the next feature needs them, with focused tests rather than a speculative framework:
+
+- Before adding more timed actions, define which actions cost time, centralize named time units and advancement/rounding policy, and test both timed and free actions. Movement and search currently mutate `elapsed_seconds` separately; turning and encounter choices currently cost no time.
+- Decide whether `data/tables/movement_table.csv` or the rules code is authoritative, and test their agreement. Encounter speeds are recorded in the table but not yet used by executable movement rules.
+- Move turning policy and facing changes alongside movement rules while keeping camera headings in the UI; use the map's authored start facing instead of a hard-coded direction when the transition path is revised.
+- When a second area or new search target is needed, resolve the map from the session area and share target resolution instead of adding first-room and floor/wall/object special cases. Keep authored definitions separate from mutable discoveries and treasure state.
+- Document and test how discovery chance combines with encounter chance and how search repeat interacts with encounter completion. Decide how to detect mistaken encounter references without breaking the existing reserved-unknown-ID behavior; currently a missing reference can look like an empty search. Extend outcomes beyond encounters only when traps, items, or hidden doors require them.
+- Reuse the action-bar choice helper in other scenes when needed; clarify cancellation, movement while a prompt is open, cleanup, and layout for larger choice sets. Update `docs/map_object_placement.md`, which still calls all objects visual-only, when documenting search authoring.
 
 Possible repository interfaces when justified by content or persistence needs:
 
@@ -99,7 +112,7 @@ These are options, not commitments or prerequisites; choose based on playtest fi
 
 ## Definition of “ready” for area exploration
 
-The narrow exploration prototype has map-backed movement, doors, encounters, and treasure distribution with automated coverage. The model is visual, but entering its cell triggers the chest encounter. A documented end-to-end playtest is still needed before calling the room a polished playable milestone; a short objective and conclusion can then make it an adventure rather than just a room. A full world architecture, editor, save system, and finished 3D engine are not prerequisites.
+The narrow exploration prototype has map-backed movement, a session clock, search, doors, encounters, and treasure distribution with automated coverage. Searching the chest, not entering its cell, triggers its encounter. A documented end-to-end playtest is still needed before calling the room a polished playable milestone; a short objective and conclusion can then make it an adventure rather than just a room. A full world architecture, editor, save system, and finished 3D engine are not prerequisites.
 
 ## Candidate character creation and view refinements
 

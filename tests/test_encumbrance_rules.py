@@ -22,6 +22,14 @@ def test_movement_rate_uses_inclusive_encumbrance_bands(weight, expected):
     assert movement_rate(weight) == expected
 
 
+def test_movement_table_has_separate_turn_and_encounter_speeds():
+    path = Path(__file__).parents[1] / "data" / "tables" / "movement_table.csv"
+    with path.open(newline="") as table:
+        rows = list(csv.DictReader(table))
+    assert [(int(row["Turn Speed (ft/turn)"]), int(row["Encounter Speed (ft/round)"]))
+            for row in rows] == [(120, 40), (90, 30), (60, 20), (30, 10)]
+
+
 def test_table_items_and_miscellaneous_items_have_expected_weights():
     inventory = [InventoryItem("Plate mail"), InventoryItem("Sword"), "bedroll"]
     assert total_encumbrance(inventory) == 500 + 60 + 80

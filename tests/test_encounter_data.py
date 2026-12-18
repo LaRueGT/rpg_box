@@ -11,7 +11,7 @@ from rules import adventure, encounters
 
 def test_mapped_chest_rolls_once_and_completes():
     session = GameSession(Party())
-    chest = adventure.FIRST_ROOM_MAP.cell_at((2, 2)).encounter_id
+    chest = adventure.FIRST_ROOM_MAP.cell_at((2, 2)).objects[0].search.encounter_id
     assert encounters.enter_encounter(session, chest).subtype == "treasure"
     rolls = iter((1, 6))
     assert encounters.resolve_encounter(session, "open", lambda low, high: next(rolls))

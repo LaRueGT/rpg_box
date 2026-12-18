@@ -2,7 +2,9 @@
 
 from types import SimpleNamespace
 
+from model.character import Character
 from model.game_session import GameSession
+from model.item import Item
 from model.party import Party
 from rules import adventure
 
@@ -26,6 +28,61 @@ def test_dungeon_entrance_scene_uses_doorway_art():
     scene = adventure.scene_for_session(GameSession(Party()))
 
     assert scene["pages"][0]["art"] == "assets/scenes/stone_doorway.png"
+
+
+def test_movement_clock_uses_slowest_member_and_only_advances_on_movement():
+    party = Party()
+    fast, slow = Character(), Character()
+    slow.inventory.add(Item("coin", quantity=500))
+    party.members.extend([fast, slow])
+    session = GameSession(party)
+    assert session.elapsed_seconds == 0
+    assert session.time_display == "12:00 PM"
+    adventure.apply_choice(session, adventure.ENTER_ROOM_CHOICE)
+    session.completed_encounters.update({"test_guard", "first_room_treasure"})
+    assert adventure.move_forward(session).moved
+    assert session.elapsed_seconds == 67
+    assert session.time_display == "12:01 PM"
+    assert not adventure.move_forward(session).moved
+    assert session.elapsed_seconds == 67
+    session.facing = "south"
+    assert adventure.move_forward(session).moved
+    assert session.elapsed_seconds == 134
+
+
+def test_clock_wraps_at_midnight_and_over_multiple_days():
+    session = GameSession(Party(), elapsed_seconds=12 * 3600)
+    assert session.time_display == "12:00 AM"
+    session.elapsed_seconds += 25 * 3600 + 59 * 60 + 59
+    assert session.time_display == "1:59 AM"
+
+
+def test_immobile_party_cannot_enter_a_cell():
+    party = Party()
+    party.members.append(SimpleNamespace(movement_rate=0))
+    session = GameSession(party)
+    adventure.apply_choice(session, adventure.ENTER_ROOM_CHOICE)
+    assert not adventure.move_forward(session).moved
+    assert session.position == adventure.FIRST_ROOM_START
+    assert session.elapsed_seconds == 0
+
+
+def test_encounter_cell_advances_time_before_encounter():
+    session = GameSession(Party())
+    adventure.apply_choice(session, adventure.ENTER_ROOM_CHOICE)
+    result = adventure.move_forward(session)
+    assert result.moved and result.encounter_id == "test_guard"
+    assert session.elapsed_seconds == 50
+    assert not adventure.move_forward(session).moved
+    assert session.elapsed_seconds == 50
+
+
+def test_matte_status_includes_session_time():
+    from ui.pages.matte_menu_page import MatteMenu
+
+    session = GameSession(Party(), elapsed_seconds=61)
+    page = SimpleNamespace(session=session)
+    assert "TIME  12:01 PM" in MatteMenu._status_text(page)
 
 
 def test_enter_room_choice_updates_session_and_returns_room_scene():

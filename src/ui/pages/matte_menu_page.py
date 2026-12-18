@@ -109,7 +109,8 @@ class MatteMenu(DirectObject):
     def _status_text(self):
         area = self.session.area_id.replace("_", " ").upper()
         x, y = self.session.position
-        return f"AREA  {area}\nPOS   {x},{y}\nFACE  {self.session.facing.upper()}\n    READY"
+        return (f"AREA  {area}\nPOS   {x},{y}\nFACE  {self.session.facing.upper()}"
+                f"\nTIME  {self.session.time_display}")
 
     def _set_art(self, art):
         if self._art_card:

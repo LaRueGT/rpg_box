@@ -39,6 +39,7 @@ def test_exploration_page_renders_room_and_releases_viewport(tmp_path):
         pages.append(page)
         output_count = base.graphicsEngine.getNumWindows()
         page.display()
+        assert "TIME  12:00 PM" in page.status_label["text"]
         base.graphicsEngine.renderFrame()
 
         rendered = PNMImage()
@@ -148,12 +149,15 @@ def test_exploration_page_renders_room_and_releases_viewport(tmp_path):
         listener.ignoreAll()
         send_key("s", (1, 1), "north", 0)
         assert not page._exit_pending
-        assert not page.buttons._items
+        assert page.buttons._items[0]["text"] == "Search"
         send_key("w", (1, 2), "north", 0)
+        assert session.elapsed_seconds == 50
+        assert "TIME  12:00 PM" in page.status_label["text"]
         assert "faint scratches" in page.story_label["text"].lower()
         send_key("w", (1, 2), "north", 0)
         send_key("d", (1, 2), "east", -90)
         send_key("w", (2, 2), "east", -90)
+        assert "TIME  12:01 PM" in page.status_label["text"]
         send_key("w", (2, 2), "east", -90)
         send_key("d", (2, 2), "south", 180)
         send_key("w", (2, 1), "south", 180)
@@ -190,6 +194,41 @@ def test_exploration_page_renders_room_and_releases_viewport(tmp_path):
     assert all(existing_page._buffer is None for existing_page in pages)
     assert all(existing_page._camera is None for existing_page in pages)
     assert all(existing_page._room.isEmpty() for existing_page in pages)
+
+
+def test_search_choices_update_time_and_start_chest_encounter(tmp_path):
+    textures = ensure_textures(tmp_path)
+    loadPrcFileData("", "window-type offscreen\naudio-library-name null")
+    base = ShowBase()
+    page = None
+    listener = DirectObject()
+    try:
+        ui = gui.GuiRoot(base)
+        session = GameSession(Party(), area_id=adventure.FIRST_ROOM_ID, position=(2, 2))
+        page = ExplorationPage(base, ui, session, texture_paths=textures)
+        page.display()
+        received = []
+        listener.accept("encounter_started", received.append)
+        button = page.buttons._items[0]
+        button["command"](*button["extraArgs"])
+        assert page.buttons._items[0]["text"] == "Search Where?"
+        choices = {button["text"].lower(): button for button in page.buttons._items[1:]}
+        assert "floor" in choices and "wooden chest" in choices
+        choices["floor"]["command"](*choices["floor"]["extraArgs"])
+        assert session.elapsed_seconds == 600
+        assert "TIME  12:10 PM" in page.status_label["text"]
+        assert not received
+        page._show_search_choices()
+        chest = next(button for button in page.buttons._items[1:]
+                     if button["text"].lower() == "wooden chest")
+        chest["command"](*chest["extraArgs"])
+        assert session.elapsed_seconds == 1200
+        assert received == ["first_room_treasure"]
+    finally:
+        listener.ignoreAll()
+        if page is not None:
+            page.destroy()
+        base.destroy()
 
 
 def test_model_placement_follows_map_cell(tmp_path, monkeypatch):

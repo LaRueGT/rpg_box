@@ -312,12 +312,13 @@ def roll_treasure(table_id: str, roll_die: Callable[[int, int], int] = randint) 
 
 
 def enter_encounter(session: GameSession, encounter_id: str | None,
-                    roll: Callable[[], float] | None = None) -> Encounter | None:
+                    roll: Callable[[], float] | None = None, *,
+                    allow_completed: bool = False) -> Encounter | None:
     """Try a cell's encounter on entry; unknown IDs are reserved content."""
     encounter = ENCOUNTERS.get(encounter_id)
     if encounter is None or session.active_encounter_id is not None:
         return None
-    if encounter.once and encounter.id in session.completed_encounters:
+    if encounter.once and encounter.id in session.completed_encounters and not allow_completed:
         return None
     if encounter.chance < 1 and (roll or random)() >= encounter.chance:
         return None
@@ -352,7 +353,10 @@ def resolve_encounter(session: GameSession, choice: object,
     treasure_effects = [effect for effect in effects if isinstance(effect, OpenTreasure)]
     if treasure_effects and session.pending_treasure is not None:
         raise ValueError("Pending treasure must be distributed before opening more")
-    treasure = [item for effect in treasure_effects for item in roll_treasure(effect.table_id, roll_die)]
+    if treasure_effects and encounter.once and encounter.id in session.treasure_contents:
+        treasure = session.treasure_contents[encounter.id]
+    else:
+        treasure = [item for effect in treasure_effects for item in roll_treasure(effect.table_id, roll_die)]
     for effect in effects:
         if isinstance(effect, Teleport):
             session.area_id, session.position, session.facing = effect.area_id, effect.position, effect.facing
@@ -360,6 +364,8 @@ def resolve_encounter(session: GameSession, choice: object,
             session.event_flags[effect.name] = effect.value
     if treasure_effects:
         session.pending_treasure = treasure
+        if encounter.once:
+            session.treasure_contents[encounter.id] = treasure
     session.completed_encounters.add(encounter.id)
     session.active_encounter_id = None
     return True

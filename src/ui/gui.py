@@ -69,6 +69,16 @@ class ActionBar(DirectFrame):
             element.removeNode()
         self._items.clear()
 
+    def show_choices(self, ui, prompt, choices, command):
+        """Replace the bar with a prompt and buttons for arbitrary choices."""
+        self.clear_items()
+        label = DirectLabel(parent=self, text=prompt, text_font=ui.label_font,
+                            text_scale=(ui.BUTTON, ui.BUTTON), text_fg=ui.PAPER,
+                            frameColor=(0, 0, 0, 0))
+        self.addItem(label)
+        for text, value in choices:
+            self.addItem(ui.make_button(self, text, command, [value]))
+
 
 class GuiRoot:
     """Common typography, colors, bounds, and reusable screen components."""

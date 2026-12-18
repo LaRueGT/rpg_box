@@ -61,8 +61,8 @@
         "south": {"type": "open"},
         "west": {"type": "open"}
       },
-      "objects": [{"id": "treasure-chest", "model": "treasure_chest.egg"}],
-      "encounter_id": "first_room_treasure",
+      "objects": [{"id": "treasure-chest", "model": "treasure_chest.egg", "search_label": "Wooden chest", "search": {"encounter_id": "first_room_treasure", "chance": 1.0, "repeat": true}}],
+      "encounter_id": null,
       "event_ids": []
     }
   ]
