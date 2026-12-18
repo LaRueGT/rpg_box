@@ -76,6 +76,24 @@ def test_unimplemented_effect_does_not_partially_resolve(monkeypatch):
     assert not session.completed_encounters
 
 
+@pytest.mark.parametrize("facing, expected", [("east", "east"), (None, "south")])
+def test_teleport_facing_and_legacy_default(monkeypatch, facing, expected):
+    effect = encounters.Teleport("elsewhere", (3, 4), facing)
+    choice = encounters.Choice("Go", "go", (effect,))
+    definition = replace(encounters.ENCOUNTERS["test_guard"], id="portal", choices=(choice,))
+    monkeypatch.setitem(encounters.ENCOUNTERS, definition.id, definition)
+    session = GameSession(Party(), facing="south")
+    encounters.enter_encounter(session, definition.id)
+    assert encounters.resolve_encounter(session, "go")
+    assert (session.area_id, session.position, session.facing) == ("elsewhere", (3, 4), expected)
+
+
+def test_teleport_constructor_validates_facing():
+    assert encounters.Teleport("elsewhere", (1, 2)).facing is None
+    with pytest.raises(ValueError):
+        encounters.Teleport("elsewhere", (1, 2), "up")
+
+
 def test_door_encounter_is_loaded_from_map():
     boundary = adventure.FIRST_ROOM_MAP.boundary_at(adventure.FIRST_ROOM_START, "south")
     assert boundary.encounter_id == "room_exit"

@@ -30,6 +30,28 @@ def test_dungeon_entrance_scene_uses_doorway_art():
     assert scene["pages"][0]["art"] == "assets/scenes/stone_doorway.png"
 
 
+def test_turning_is_free_cardinal_and_blocked_during_encounters():
+    session = GameSession(Party(), area_id=adventure.FIRST_ROOM_ID, elapsed_seconds=17)
+    for offset, expected in ((-1, "west"), (1, "north"), (2, "south"), (1, "west")):
+        assert adventure.turn(session, offset)
+        assert session.facing == expected
+        assert session.elapsed_seconds == 17
+    assert not adventure.turn(session, 3)
+    session.active_encounter_id = "test_guard"
+    assert not adventure.turn(session, 1)
+    assert session.facing == "west"
+    assert session.elapsed_seconds == 17
+
+
+def test_legacy_room_entry_uses_map_start_facing(monkeypatch):
+    from dataclasses import replace
+
+    monkeypatch.setattr(adventure, "FIRST_ROOM_MAP", replace(adventure.FIRST_ROOM_MAP, start_facing="south"))
+    session = GameSession(Party())
+    assert adventure.apply_choice(session, adventure.ENTER_ROOM_CHOICE).accepted
+    assert session.facing == "south"
+
+
 def test_movement_clock_uses_slowest_member_and_only_advances_on_movement():
     party = Party()
     fast, slow = Character(), Character()

@@ -15,7 +15,11 @@ from model.item import Item, ItemType
 class Teleport:
     area_id: str
     position: tuple[int, int]
-    facing: str
+    facing: str | None = None
+
+    def __post_init__(self):
+        if self.facing is not None and self.facing not in ("north", "east", "south", "west"):
+            raise ValueError("invalid facing")
 
 
 @dataclass(frozen=True)
@@ -161,7 +165,7 @@ def _effect(raw):
         raise ValueError("effect must be an object")
     kind = raw.get("type")
     specs = {
-        "teleport": (Teleport, ("area_id", "position", "facing")),
+        "teleport": (Teleport, ("area_id", "position")),
         "set_flag": (SetFlag, ("name",)),
         "damage": (Damage, ("target", "amount")),
         "item_reward": (ItemReward, ("item_id", "target")),
@@ -172,7 +176,7 @@ def _effect(raw):
     if not isinstance(kind, str) or kind not in specs:
         raise ValueError(f"unknown effect type: {kind}")
     cls, required = specs[kind]
-    optional = {"set_flag": ("value",), "item_reward": ("quantity",)}.get(kind, ())
+    optional = {"teleport": ("facing",), "set_flag": ("value",), "item_reward": ("quantity",)}.get(kind, ())
     _object(raw, "effect", ("type", *required, *optional), ("type", *required))
     values = {key: raw[key] for key in (*required, *optional) if key in raw}
     for key, value in values.items():
@@ -188,8 +192,6 @@ def _effect(raw):
                 raise ValueError(f"{key} must be positive")
         else:
             _string(value, key)
-    if kind == "teleport" and values["facing"] not in ("north", "east", "south", "west"):
-        raise ValueError("invalid facing")
     return cls(**values)
 
 
@@ -359,7 +361,9 @@ def resolve_encounter(session: GameSession, choice: object,
         treasure = [item for effect in treasure_effects for item in roll_treasure(effect.table_id, roll_die)]
     for effect in effects:
         if isinstance(effect, Teleport):
-            session.area_id, session.position, session.facing = effect.area_id, effect.position, effect.facing
+            session.area_id, session.position = effect.area_id, effect.position
+            if effect.facing is not None:
+                session.facing = effect.facing
         elif isinstance(effect, SetFlag):
             session.event_flags[effect.name] = effect.value
     if treasure_effects:

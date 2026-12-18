@@ -118,3 +118,18 @@ def test_door_encounters_full_round_trip():
         if fsm is not None:
             fsm.request("Off")
         base.destroy()
+
+
+def test_authored_door_choices_apply_facing_only_when_travelling():
+    session = GameSession(Party(), facing="west")
+    encounters.enter_encounter(session, "entrance_door")
+    assert encounters.resolve_encounter(session, "enter_room")
+    assert (session.area_id, session.position, session.facing) == ("first_room", (1, 1), "north")
+    session.facing = "south"
+    encounters.enter_encounter(session, "room_exit")
+    assert not encounters.resolve_encounter(session, "invalid")
+    assert encounters.resolve_encounter(session, "stay")
+    assert (session.area_id, session.position, session.facing) == ("first_room", (1, 1), "south")
+    encounters.enter_encounter(session, "room_exit")
+    assert encounters.resolve_encounter(session, "exit_room")
+    assert (session.area_id, session.position, session.facing) == ("dungeon_entrance", (0, 0), "north")

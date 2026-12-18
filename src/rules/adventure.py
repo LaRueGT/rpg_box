@@ -16,6 +16,7 @@ EXIT_ROOM_CHOICE = "exit_room"
 FIRST_ROOM_MAP: WorldMap = load_world_map(FIRST_ROOM_MAP_PATH)
 # Map positions are one-based; (1, 1) is the bottom-left 10-foot tile.
 FIRST_ROOM_START = FIRST_ROOM_MAP.start_position
+FACING_ORDER = tuple(DIRECTION_OFFSETS)
 
 
 @dataclass(frozen=True)
@@ -119,9 +120,19 @@ def apply_choice(session: GameSession, choice: object) -> AdventureResult:
 
     session.area_id = FIRST_ROOM_ID
     session.position = FIRST_ROOM_START
-    session.facing = "north"
+    session.facing = FIRST_ROOM_MAP.start_facing
     session.event_flags["first_room_entered"] = True
     return AdventureResult(accepted=True, scene=scene_for_session(session))
+
+
+def turn(session: GameSession, offset: int) -> bool:
+    """Turn freely by a quarter turn left, right, or around during exploration."""
+    if (session.area_id != FIRST_ROOM_ID or session.active_encounter_id is not None
+            or session.facing not in FACING_ORDER or offset not in (-1, 1, 2)):
+        return False
+    index = FACING_ORDER.index(session.facing)
+    session.facing = FACING_ORDER[(index + offset) % len(FACING_ORDER)]
+    return True
 
 
 def move_forward(session: GameSession) -> MovementResult:
