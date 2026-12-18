@@ -43,6 +43,7 @@ class ExplorationPage(MatteMenu):
         self._exit_texture = self._load_texture(ensure_exit_doorway(
             self._texture_path(texture_paths, "gray_brick", 1)))
         self._exit_pending = False
+        self._search_pending = False
         self._floor_textures = [
             self._load_texture(self._texture_path(texture_paths, "cobblestone_road", index))
             for index in range(2)
@@ -211,6 +212,8 @@ class ExplorationPage(MatteMenu):
 
     def _turn(self, offset):
         self._dismiss_exit_prompt()
+        if self._search_pending:
+            self._show_actions()
         facing_index = FACING_ORDER.index(self.session.facing)
         self.session.facing = FACING_ORDER[(facing_index + offset) % len(FACING_ORDER)]
         self._sync_view()
@@ -222,8 +225,36 @@ class ExplorationPage(MatteMenu):
             self._show_page()
 
     def advance(self):
-        if not self._exit_pending:
-            super().advance()
+        pass
+
+    def _show_page(self):
+        super()._show_page()
+        self._show_actions()
+
+    def _show_actions(self):
+        self._search_pending = False
+        self.prompt["text"] = ""
+        self.buttons.clear_items()
+        self._add_button("Search", self._show_search_choices)
+
+    def _show_search_choices(self):
+        if self.session.active_encounter_id is not None:
+            return
+        self._exit_pending = False
+        self._search_pending = True
+        self.buttons.show_choices(self.ui, "Search Where?",
+                                  adventure.search_options(self.session), self._search)
+
+    def _search(self, choice):
+        if not self._search_pending:
+            return
+        result = adventure.search(self.session, choice)
+        self._show_actions()
+        self.status_label["text"] = self._status_text()
+        if result.encounter_id is not None:
+            messenger.send("encounter_started", [result.encounter_id])
+        elif result.accepted:
+            self._set_story("You find nothing.")
 
     def handle_choice(self, choice):
         if self._exit_pending and choice == adventure.EXIT_ROOM_CHOICE:

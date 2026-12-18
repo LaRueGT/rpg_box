@@ -1,6 +1,7 @@
 """Commands and scene data for the first adventure transition."""
 
 from dataclasses import dataclass
+from random import random
 
 from model.game_session import GameSession
 from model.world_map import DIRECTION_OFFSETS, FIRST_ROOM_MAP_PATH, WorldMap, load_world_map
@@ -32,6 +33,43 @@ class MovementResult:
     moved: bool = False
     exit_area_id: str | None = None
     encounter_id: str | None = None
+
+
+@dataclass(frozen=True)
+class SearchResult:
+    accepted: bool
+    encounter_id: str | None = None
+
+
+def search_options(session: GameSession) -> list[tuple[str, str]]:
+    """List search targets in the current cell, including the facing wall."""
+    cell = FIRST_ROOM_MAP.cell_at(session.position) if session.area_id == FIRST_ROOM_ID else None
+    if cell is None:
+        return []
+    options = [("Floor", "floor")]
+    boundary = cell.boundaries.get(session.facing)
+    if boundary is not None and boundary.kind == "wall":
+        options.append(("Wall", "wall"))
+    options.extend((obj.search_label, obj.id) for obj in cell.objects if obj.search_label is not None)
+    return options
+
+
+def search(session: GameSession, value: object) -> SearchResult:
+    """Search an available target, spending ten minutes even when nothing is found."""
+    if session.active_encounter_id is not None or not any(value == option for _, option in search_options(session)):
+        return SearchResult(False)
+    cell = FIRST_ROOM_MAP.cell_at(session.position)
+    if value == "floor":
+        discovery = cell.floor_search
+    elif value == "wall":
+        discovery = cell.boundaries[session.facing].search
+    else:
+        discovery = next(obj.search for obj in cell.objects if obj.id == value)
+    session.elapsed_seconds += 600
+    if discovery is None or discovery.chance <= 0 or (discovery.chance < 1 and random() >= discovery.chance):
+        return SearchResult(True)
+    encounter = encounters.enter_encounter(session, discovery.encounter_id, allow_completed=discovery.repeat)
+    return SearchResult(True, encounter.id if encounter else None)
 
 
 def scene_for_session(session: GameSession) -> dict[str, object]:
@@ -101,6 +139,11 @@ def move_forward(session: GameSession) -> MovementResult:
     next_cell = FIRST_ROOM_MAP.cell_at(next_position)
     if next_cell is not None:
         if boundary.is_traversable:
+            speed = min((member.movement_rate for member in session.party.members), default=120)
+            if speed <= 0:
+                return MovementResult()
+            seconds = FIRST_ROOM_MAP.cell_size_feet * 600
+            session.elapsed_seconds += (2 * seconds + speed) // (2 * speed)
             session.position = next_position
             encounter = encounters.enter_encounter(session, next_cell.encounter_id)
             return MovementResult(moved=True, encounter_id=encounter.id if encounter else None)

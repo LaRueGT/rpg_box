@@ -28,7 +28,7 @@ def test_first_room_map_defines_cells_boundaries_and_reserved_encounter():
     assert len({cell.id for cell in world_map.cells}) == 4
     assert len({cell.position for cell in world_map.cells}) == 4
     assert all(set(cell.boundaries) == set(DIRECTION_OFFSETS) for cell in world_map.cells)
-    assert world_map.cell_at((2, 2)).encounter_id == "first_room_treasure"
+    assert world_map.cell_at((2, 2)).encounter_id is None
     assert world_map.cell_at((2, 2)).event_ids == ()
     assert world_map.cell_at((2, 2)).objects[0].model == "treasure_chest.egg"
     assert world_map.cell_at((1, 1)).objects == ()
@@ -74,7 +74,7 @@ def test_invalid_map_definitions_are_rejected(tmp_path, change, message):
         _write_map(tmp_path, change)
 
 
-def test_adventure_movement_uses_map_edges_and_triggers_chest():
+def test_adventure_movement_uses_map_edges_and_searches_chest():
     session = GameSession(Party())
     adventure.apply_choice(session, adventure.ENTER_ROOM_CHOICE)
 
@@ -97,9 +97,10 @@ def test_adventure_movement_uses_map_edges_and_triggers_chest():
     session.facing = "north"
     assert adventure.move_forward(session).moved
     assert session.position == (2, 2)
-    assert session.active_encounter_id == "first_room_treasure"
+    assert session.active_encounter_id is None
     assert "chest" in adventure.scene_for_session(session)["pages"][0]["text"].lower()
     assert session.event_flags == {"first_room_entered": True}
+    assert adventure.search(session, "treasure-chest").encounter_id == "first_room_treasure"
     assert encounters.resolve_encounter(session, "open", lambda low, high: 1)
 
     session.position = (1, 1)

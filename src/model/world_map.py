@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 import json
+import math
 from pathlib import Path
 
 
@@ -22,6 +23,13 @@ FIRST_ROOM_MAP_PATH = Path(__file__).resolve().parents[2] / "data" / "maps" / "f
 
 
 @dataclass(frozen=True)
+class SearchDiscovery:
+    encounter_id: str
+    chance: float = 1.0
+    repeat: bool = False
+
+
+@dataclass(frozen=True)
 class Boundary:
     """Describe one side of a cell."""
 
@@ -29,6 +37,7 @@ class Boundary:
     id: str | None = None
     target_area_id: str | None = None
     encounter_id: str | None = None
+    search: SearchDiscovery | None = None
 
     @property
     def is_traversable(self) -> bool:
@@ -41,6 +50,8 @@ class MapObject:
 
     id: str
     model: str
+    search_label: str | None = None
+    search: SearchDiscovery | None = None
 
 
 @dataclass(frozen=True)
@@ -55,6 +66,7 @@ class MapCell:
     encounter_id: str | None = None
     event_ids: tuple[str, ...] = ()
     objects: tuple[MapObject, ...] = ()
+    floor_search: SearchDiscovery | None = None
 
     @property
     def position(self) -> tuple[int, int]:
@@ -108,6 +120,21 @@ def _optional_identifier(value, field_name):
     return _required_string(value, field_name)
 
 
+def _parse_search(raw, field_name):
+    if raw is None:
+        return None
+    if not isinstance(raw, dict):
+        raise ValueError(f"{field_name} must be an object")
+    encounter_id = _required_string(raw.get("encounter_id"), f"{field_name}.encounter_id")
+    chance = raw.get("chance", 1.0)
+    if isinstance(chance, bool) or not isinstance(chance, (int, float)) or not math.isfinite(chance) or not 0 <= chance <= 1:
+        raise ValueError(f"{field_name}.chance must be between 0 and 1")
+    repeat = raw.get("repeat", False)
+    if type(repeat) is not bool:
+        raise ValueError(f"{field_name}.repeat must be boolean")
+    return SearchDiscovery(encounter_id, chance, repeat)
+
+
 def _parse_boundary(raw_boundary, field_name):
     if not isinstance(raw_boundary, dict):
         raise ValueError(f"{field_name} must be an object")
@@ -123,7 +150,10 @@ def _parse_boundary(raw_boundary, field_name):
     encounter_id = _optional_identifier(raw_boundary.get("encounter_id"), f"{field_name}.encounter_id")
     if kind != "doorway" and encounter_id is not None:
         raise ValueError(f"{field_name}.encounter_id is only valid for a doorway")
-    return Boundary(kind=kind, id=boundary_id, target_area_id=target_area_id, encounter_id=encounter_id)
+    search = _parse_search(raw_boundary.get("search"), f"{field_name}.search")
+    if search is not None and kind != "wall":
+        raise ValueError(f"{field_name}.search is only valid for a wall")
+    return Boundary(kind=kind, id=boundary_id, target_area_id=target_area_id, encounter_id=encounter_id, search=search)
 
 
 def load_world_map(path=FIRST_ROOM_MAP_PATH) -> WorldMap:
@@ -205,20 +235,28 @@ def load_world_map(path=FIRST_ROOM_MAP_PATH) -> WorldMap:
         if not isinstance(raw_objects, list):
             raise ValueError(f"{field_name}.objects must be a list")
         objects = []
+        object_ids = set()
         for object_index, raw_object in enumerate(raw_objects):
             object_field = f"{field_name}.objects[{object_index}]"
             if not isinstance(raw_object, dict):
                 raise ValueError(f"{object_field} must be an object")
             object_id = _required_string(raw_object.get("id"), f"{object_field}.id")
+            if object_id in object_ids or object_id in ("floor", "wall"):
+                raise ValueError(f"{object_field}.id must be unique and not reserved")
+            object_ids.add(object_id)
             model = _required_string(raw_object.get("model"), f"{object_field}.model")
             if "/" in model or "\\" in model or model in (".", "..") or not model.endswith(".egg"):
                 raise ValueError(f"{object_field}.model must be an .egg filename")
-            objects.append(MapObject(id=object_id, model=model))
+            search_label = _optional_identifier(raw_object.get("search_label"), f"{object_field}.search_label")
+            search = _parse_search(raw_object.get("search"), f"{object_field}.search")
+            if search is not None and search_label is None:
+                raise ValueError(f"{object_field}.search requires search_label")
+            objects.append(MapObject(id=object_id, model=model, search_label=search_label, search=search))
 
         cells.append(MapCell(
             id=cell_id, x=x, y=y, description=description,
             boundaries=boundaries, encounter_id=encounter_id, event_ids=event_ids,
-            objects=tuple(objects),
+            objects=tuple(objects), floor_search=_parse_search(raw_cell.get("floor_search"), f"{field_name}.floor_search"),
         ))
 
     world_map = WorldMap(
