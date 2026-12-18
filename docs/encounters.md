@@ -1,12 +1,51 @@
 # Encounters
 
-Place an encounter by setting a cell's `encounter_id` in a map to a key in
-`ENCOUNTERS` in `src/rules/encounters.py`. Each definition has a stable string ID,
-display name, art path, and text. Set `once=True` to allow one resolution per
-session; otherwise it can recur on each entry. `chance` is the probability of
-triggering on each entry, from `0` to `1` (the default is always). Unknown IDs
-are reserved and do not trigger, such as the unfinished chest encounter.
+Place an encounter by setting a cell's or doorway's `encounter_id` to an ID in
+`data/encounters/encounters.json`. `load_encounters(path)` validates and returns
+the encounter and treasure-table dictionaries; `ENCOUNTERS` and `TREASURE_TABLES`
+are loaded at startup. Each encounter has `id`, `name`, `art`, `text`, optional
+`subtype` (`generic`, `treasure`, `character`, `combat`, or `trap`), `once`,
+`chance`, and `choices`. Subtypes are descriptive; effects determine behavior.
+`once` defaults to false and `chance` defaults to 1. Unknown map IDs do not trigger.
 
 An active encounter remains pending if the player leaves for the main menu.
-Resolving it returns to the same cell and facing. Encounter state is currently
-in memory only, like the rest of the adventure session.
+Resolving it preserves location and facing unless an effect changes them.
+Encounter state is currently in memory only, like the rest of the adventure session.
+
+Doorways can also specify an `encounter_id` on their boundary; the first-room
+exit uses `room_exit`. The initial entrance uses `entrance_door`. These are
+repeatable encounters with choices that teleport the party or leave it in place.
+
+Choices have `label`, `value`, optional `effects`, and optional `roll`. Rolls
+have `sides`, optional `count` (default 1), `modifier` (default 0), and `outcomes`
+with inclusive `minimum`, `maximum`, and optional `effects`; outcomes must cover
+every possible total exactly once. Effects use a `type`: `teleport` (`area_id`,
+`position`, `facing`), `set_flag` (`name`, optional `value`), `open_treasure`
+(`table_id`), `damage` (`target`, `amount`), `item_reward` (`item_id`, `target`,
+optional `quantity`), `recruit` (`character_id`), or `combat` (`combat_id`).
+`choice_effects` evaluates a choice without applying it; direct effects precede
+the selected roll outcome's effects.
+
+Treasure tables have an `id` and `entries`. Each entry has an `item` using the
+`Item` constructor fields and a dice specification (`sides`, optional `count`
+and `modifier`, inclusive `minimum` and `maximum`). Each entry rolls independently;
+matching entries produce fresh `Item` instances. `roll_treasure(table_id, roll_die)`
+evaluates a table without applying it. `choice_effects` returns `OpenTreasure`
+unchanged and does not roll the table.
+
+`resolve_encounter` evaluates the chosen branch, checks all its effects are
+supported, rolls each treasure table once, then applies effects and completes the
+encounter. A treasure effect sets `session.pending_treasure` to the resulting list,
+including an empty list. `None` means no pending distribution. The caller should
+route to distribution whenever the field is not `None`, retain the list during
+resume, and set it to `None` only after distribution. Opening another treasure
+while it is non-`None` raises `ValueError` without changing the session. Invalid
+rolls likewise leave session state unchanged. `Damage`, `ItemReward`, `Recruit`,
+and `Combat` remain unsupported and raise `NotImplementedError` before any effects
+or treasure rolls are applied. A choice branch's own dice must be rolled to select
+the branch before unsupported effects can be detected.
+
+The treasure item-management screen lets the player select party members and take
+items from the rolled list. Leaving that screen abandons any remaining items;
+returning to the main menu before leaving preserves the pending list for resume.
+The ordinary item-management test shop remains separate from encounter treasure.

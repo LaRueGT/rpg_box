@@ -8,7 +8,7 @@ from panda3d.core import GeomVertexReader, PNMImage, loadPrcFileData
 
 from model.game_session import GameSession
 from model.party import Party
-from rules import adventure
+from rules import adventure, encounters
 from tools.generate_textures import ensure_textures
 from ui import gui
 from ui.pages.exploration_page import (
@@ -29,6 +29,7 @@ def test_exploration_page_renders_room_and_releases_viewport(tmp_path):
         ui = gui.GuiRoot(base)
         session = GameSession(Party())
         session.completed_encounters.add("test_guard")
+        session.completed_encounters.add("first_room_treasure")
         session.area_id = adventure.FIRST_ROOM_ID
         session.position = adventure.FIRST_ROOM_START
         page = ExplorationPage(
@@ -137,20 +138,13 @@ def test_exploration_page_renders_room_and_releases_viewport(tmp_path):
         center = doorway_view.getXel(doorway_view.getXSize() // 2,
                                     doorway_view.getYSize() // 2)
         assert max(center) < .2
-        send_key("w", (1, 1), "south", 180)
-        assert "exit" in page.story_label["text"].lower()
-        assert page._exit_pending
-        assert session.area_id == adventure.FIRST_ROOM_ID
-        assert len(page.buttons._items) == 1
-        button = page.buttons._items[0]
-        assert button["text"] == "Exit room"
         received = []
         listener = DirectObject()
-        listener.accept("exploration_choice", received.append)
-        messenger.send("enter")
-        assert page._exit_pending
-        button["command"](*button["extraArgs"])
-        assert received == [adventure.EXIT_ROOM_CHOICE]
+        listener.accept("encounter_started", received.append)
+        send_key("w", (1, 1), "south", 180)
+        assert received == ["room_exit"]
+        assert session.area_id == adventure.FIRST_ROOM_ID
+        assert encounters.resolve_encounter(session, "stay")
         listener.ignoreAll()
         send_key("s", (1, 1), "north", 0)
         assert not page._exit_pending

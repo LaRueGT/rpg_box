@@ -1,0 +1,42 @@
+{
+  "encounters": [
+    {
+      "id": "test_guard", "name": "Test guard",
+      "art": "assets/characters/chainmail_guard.png", "text": "test encounter!", "once": true
+    },
+    {
+      "id": "entrance_door", "name": "Dungeon entrance",
+      "art": "assets/scenes/stone_doorway.png",
+      "text": "A stone doorway stands ahead. The first room waits beyond it.",
+      "choices": [{"label": "Enter the room", "value": "enter_room", "effects": [
+        {"type": "teleport", "area_id": "first_room", "position": [1, 1], "facing": "north"},
+        {"type": "set_flag", "name": "first_room_entered"}
+      ]}]
+    },
+    {
+      "id": "room_exit", "name": "Room exit",
+      "art": "assets/scenes/stone_doorway.png",
+      "text": "The doorway leads back outside. Would you like to exit the room?",
+      "choices": [
+        {"label": "Exit room", "value": "exit_room", "effects": [
+          {"type": "teleport", "area_id": "dungeon_entrance", "position": [0, 0], "facing": "north"}
+        ]},
+        {"label": "Stay", "value": "stay"}
+      ]
+    },
+    {
+      "id": "first_room_treasure", "name": "Wooden chest", "subtype": "treasure",
+      "art": "assets/scenes/stone_doorway.png",
+      "text": "A small wooden chest rests on the floor. Open it?", "once": true,
+      "choices": [
+        {"label": "Open", "value": "open", "effects": [{"type": "open_treasure", "table_id": "first_room_chest"}]}
+      ]
+    }
+  ],
+  "treasure_tables": [
+    {"id": "first_room_chest", "entries": [
+      {"item": {"name": "Dagger", "weight": 10, "gold_value": 3, "item_type": "WEAPON"}, "sides": 6, "minimum": 1, "maximum": 6},
+      {"item": {"name": "Gem", "weight": 1, "gold_value": 25}, "sides": 6, "minimum": 5, "maximum": 6}
+    ]}
+  ]
+}

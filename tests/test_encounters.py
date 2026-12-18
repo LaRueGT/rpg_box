@@ -43,6 +43,44 @@ def test_repeatable_and_chance_encounters(monkeypatch):
         replace(test, chance=1.1)
 
 
+def test_choice_roll_branches_and_invalid_ranges():
+    damage = encounters.Damage("front", 3)
+    reward = encounters.ItemReward("key", "front")
+    roll = encounters.DiceRoll(6, (
+        encounters.RollOutcome(2, 6, (damage,)),
+        encounters.RollOutcome(7, 12, (reward,)),
+    ), count=2)
+    choice = encounters.Choice("Try", "try", (encounters.SetFlag("tried"),), roll)
+    assert encounters.choice_effects(choice, lambda low, high: 1) == (encounters.SetFlag("tried"), damage)
+    assert encounters.choice_effects(choice, lambda low, high: 6) == (encounters.SetFlag("tried"), reward)
+    with pytest.raises(ValueError):
+        encounters.choice_effects(choice, lambda low, high: 7)
+    with pytest.raises(ValueError):
+        encounters.DiceRoll(6, (encounters.RollOutcome(1, 3), encounters.RollOutcome(3, 6)))
+    with pytest.raises(ValueError):
+        encounters.DiceRoll(6, (encounters.RollOutcome(1, 5),))
+
+
+def test_unimplemented_effect_does_not_partially_resolve(monkeypatch):
+    choice = encounters.Choice("Fight", "fight", (
+        encounters.Teleport("elsewhere", (1, 1), "north"), encounters.Combat("ambush"),
+    ))
+    definition = replace(encounters.ENCOUNTERS["test_guard"], id="ambush", choices=(choice,))
+    monkeypatch.setitem(encounters.ENCOUNTERS, definition.id, definition)
+    session = GameSession(Party())
+    encounters.enter_encounter(session, "ambush")
+    with pytest.raises(NotImplementedError):
+        encounters.resolve_encounter(session, "fight")
+    assert session.area_id == "dungeon_entrance"
+    assert session.active_encounter_id == "ambush"
+    assert not session.completed_encounters
+
+
+def test_door_encounter_is_loaded_from_map():
+    boundary = adventure.FIRST_ROOM_MAP.boundary_at(adventure.FIRST_ROOM_START, "south")
+    assert boundary.encounter_id == "room_exit"
+
+
 def test_encounter_exploration_ui_round_trip():
     from master_fsm import MasterFSM
 

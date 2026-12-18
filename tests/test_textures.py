@@ -85,12 +85,12 @@ def test_adventuring_generates_textures_before_transition(monkeypatch):
     fsm = object.__new__(MasterFSM)
     fsm.adventure_party = type("PartyStub", (), {"members": [object()]})()
     fsm.game_session = SimpleNamespace(area_id=master_fsm.adventure.DUNGEON_ENTRANCE_ID,
-                                       active_encounter_id=None)
+                                       active_encounter_id=None, pending_treasure=None)
     fsm.request = lambda state: calls.append(state)
 
     fsm.main_begin_adventuring()
 
-    assert calls == ["textures", "MatteMenu"]
+    assert calls == ["textures", "Encounter"]
 
 
 def test_adventuring_without_party_does_not_generate_textures(monkeypatch):

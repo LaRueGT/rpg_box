@@ -74,7 +74,7 @@ def test_invalid_map_definitions_are_rejected(tmp_path, change, message):
         _write_map(tmp_path, change)
 
 
-def test_adventure_movement_uses_map_edges_and_keeps_reserved_encounters_inert():
+def test_adventure_movement_uses_map_edges_and_triggers_chest():
     session = GameSession(Party())
     adventure.apply_choice(session, adventure.ENTER_ROOM_CHOICE)
 
@@ -97,13 +97,15 @@ def test_adventure_movement_uses_map_edges_and_keeps_reserved_encounters_inert()
     session.facing = "north"
     assert adventure.move_forward(session).moved
     assert session.position == (2, 2)
-    assert session.active_encounter_id is None
+    assert session.active_encounter_id == "first_room_treasure"
     assert "chest" in adventure.scene_for_session(session)["pages"][0]["text"].lower()
     assert session.event_flags == {"first_room_entered": True}
+    assert encounters.resolve_encounter(session, "open", lambda low, high: 1)
 
     session.position = (1, 1)
     session.facing = "south"
     exit_doorway = adventure.move_forward(session)
     assert not exit_doorway.moved
     assert exit_doorway.exit_area_id == adventure.DUNGEON_ENTRANCE_ID
+    assert exit_doorway.encounter_id == "room_exit"
     assert session.position == (1, 1)

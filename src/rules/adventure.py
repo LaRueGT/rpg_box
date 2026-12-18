@@ -9,6 +9,7 @@ from rules import encounters
 
 DUNGEON_ENTRANCE_ID = "dungeon_entrance"
 FIRST_ROOM_ID = "first_room"
+ENTRANCE_DOOR_ENCOUNTER_ID = "entrance_door"
 ENTER_ROOM_CHOICE = "enter_room"
 EXIT_ROOM_CHOICE = "exit_room"
 FIRST_ROOM_MAP: WorldMap = load_world_map(FIRST_ROOM_MAP_PATH)
@@ -105,5 +106,10 @@ def move_forward(session: GameSession) -> MovementResult:
             return MovementResult(moved=True, encounter_id=encounter.id if encounter else None)
         return MovementResult()
     if boundary.kind == "doorway":
+        encounter_id = boundary.encounter_id
+        if encounter_id is not None:
+            encounter = encounters.enter_encounter(session, encounter_id)
+            return MovementResult(exit_area_id=boundary.target_area_id,
+                                  encounter_id=encounter.id) if encounter else MovementResult()
         return MovementResult(exit_area_id=boundary.target_area_id)
     return MovementResult()
