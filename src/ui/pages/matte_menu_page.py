@@ -170,6 +170,10 @@ class MatteMenu(DirectObject):
         self._set_story(page.get("text", "") if isinstance(page, dict) else page)
         self.prompt["text"] = "[ENTER / SPACE] CONTINUE"
         self.buttons.clear_items()
+        if (isinstance(self.scene, dict) and self.scene.get("show_choices_immediately")
+                and self.page_index == len(self.pages) - 1):
+            self._finished_pages = True
+            self._show_choices()
 
     def advance(self):
         if self._finished_pages:

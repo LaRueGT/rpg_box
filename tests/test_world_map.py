@@ -5,7 +5,7 @@ import pytest
 from model.game_session import GameSession
 from model.party import Party
 from model.world_map import DIRECTION_OFFSETS, FIRST_ROOM_MAP_PATH, load_world_map
-from rules import adventure
+from rules import adventure, encounters
 
 
 def _write_map(tmp_path, update=None):
@@ -74,14 +74,16 @@ def test_invalid_map_definitions_are_rejected(tmp_path, change, message):
         _write_map(tmp_path, change)
 
 
-def test_adventure_movement_uses_map_edges_and_keeps_encounter_ids_inert():
+def test_adventure_movement_uses_map_edges_and_keeps_reserved_encounters_inert():
     session = GameSession(Party())
     adventure.apply_choice(session, adventure.ENTER_ROOM_CHOICE)
 
     movement = adventure.move_forward(session)
     assert movement.moved
+    assert movement.encounter_id == "test_guard"
     assert session.position == (1, 2)
     assert "faint scratches" in adventure.scene_for_session(session)["pages"][0]["text"]
+    assert encounters.resolve_encounter(session, "resolve")
 
     session.facing = "north"
     blocked = adventure.move_forward(session)
@@ -95,6 +97,7 @@ def test_adventure_movement_uses_map_edges_and_keeps_encounter_ids_inert():
     session.facing = "north"
     assert adventure.move_forward(session).moved
     assert session.position == (2, 2)
+    assert session.active_encounter_id is None
     assert "chest" in adventure.scene_for_session(session)["pages"][0]["text"].lower()
     assert session.event_flags == {"first_room_entered": True}
 

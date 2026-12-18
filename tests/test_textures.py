@@ -84,7 +84,8 @@ def test_adventuring_generates_textures_before_transition(monkeypatch):
     monkeypatch.setattr(master_fsm, "ensure_textures", lambda: calls.append("textures"))
     fsm = object.__new__(MasterFSM)
     fsm.adventure_party = type("PartyStub", (), {"members": [object()]})()
-    fsm.game_session = SimpleNamespace(area_id=master_fsm.adventure.DUNGEON_ENTRANCE_ID)
+    fsm.game_session = SimpleNamespace(area_id=master_fsm.adventure.DUNGEON_ENTRANCE_ID,
+                                       active_encounter_id=None)
     fsm.request = lambda state: calls.append(state)
 
     fsm.main_begin_adventuring()

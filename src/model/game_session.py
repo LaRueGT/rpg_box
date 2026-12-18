@@ -14,3 +14,5 @@ class GameSession:
     position: tuple[int, int] = (0, 0)
     facing: str = "north"
     event_flags: dict[str, bool] = field(default_factory=dict)
+    active_encounter_id: str | None = None
+    completed_encounters: set[str] = field(default_factory=set)
