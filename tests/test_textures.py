@@ -3,8 +3,21 @@ from types import SimpleNamespace
 from PIL import Image
 
 from tools.generate_textures import ensure_exit_doorway, ensure_textures
+from tools import generate_textures
 from master_fsm import MasterFSM
 import master_fsm
+
+
+def test_default_textures_and_doorway_create_category_directories(tmp_path, monkeypatch):
+    monkeypatch.setattr(generate_textures, "__file__",
+                        str(tmp_path / "src" / "tools" / "generator.py"))
+    textures = ensure_textures(variants=1)
+    directory = tmp_path / "assets" / "textures"
+    assert all(path.parent == directory and path.is_file()
+               for paths in textures.values() for path in paths)
+    doorway = ensure_exit_doorway(textures["gray_brick"][0])
+    assert doorway == tmp_path / "assets" / "textures" / "room_exit_doorway.png"
+    assert doorway.is_file()
 
 
 def test_generated_world_textures_have_two_distinct_tiling_variants(tmp_path):
@@ -57,6 +70,7 @@ def test_generated_assets_are_preserved_and_missing_texture_is_recreated(tmp_pat
 def test_exit_doorway_uses_matching_wall_and_reaches_floor(tmp_path):
     brick_path = ensure_textures(tmp_path)["gray_brick"][1]
     path = ensure_exit_doorway(brick_path)
+    assert path == tmp_path / "room_exit_doorway.png"
     with Image.open(brick_path) as brick, Image.open(path) as doorway:
         assert doorway.size == (1024, 512)
         assert doorway.getpixel((700, 200)) == brick.getpixel((188, 200))

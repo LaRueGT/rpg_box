@@ -7,8 +7,17 @@ from model.game_session import GameSession
 from model.party import Party
 from rules import adventure
 from tools.generate_stone_doorway import ensure_stone_doorway, make_stone_doorway
+from tools import generate_stone_doorway
 from ui import gui
 from ui.pages.matte_menu_page import MatteMenu
+
+
+def test_default_stone_doorway_creates_scenes_directory(tmp_path, monkeypatch):
+    monkeypatch.setattr(generate_stone_doorway, "__file__",
+                        str(tmp_path / "src" / "tools" / "generator.py"))
+    path = ensure_stone_doorway()
+    assert path == tmp_path / "assets" / "scenes" / "stone_doorway.png"
+    assert path.is_file()
 
 
 def test_stone_doorway_is_deterministic_pixel_art(tmp_path):

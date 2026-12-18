@@ -3,12 +3,28 @@ from panda3d.core import Filename, TextNode, TransparencyAttrib, loadPrcFileData
 
 from tools.generate_drawings import ensure_drawings
 from tools.generate_paper import ensure_paper
+from tools import generate_drawings, generate_paper
 from ui import gui
 from ui.pages.chargen_page import Chargen
 from ui.pages import chargen_page
 from model.character import Character
 from master_fsm import MasterFSM
 import master_fsm
+
+
+def test_default_sheet_assets_create_ui_directory(tmp_path, monkeypatch):
+    tool_file = tmp_path / "src" / "tools" / "generator.py"
+    monkeypatch.setattr(generate_drawings, "__file__", str(tool_file))
+    monkeypatch.setattr(generate_paper, "__file__", str(tool_file))
+    directory = tmp_path / "assets" / "ui"
+
+    drawings = ensure_drawings(variants=1)
+    papers = ensure_paper(pages=("test",))
+
+    assert all(path.parent == directory and path.is_file()
+               for paths in drawings.values() for path in paths)
+    assert papers["test"] == directory / "graph_sheet_test.png"
+    assert papers["test"].is_file()
 
 
 def test_generated_assets_are_preserved_and_missing_files_recreated(tmp_path):
@@ -39,8 +55,8 @@ def test_intro_generation_runs_once_even_if_intro_is_skipped(monkeypatch):
 
 
 def test_character_controls_and_page_textures(tmp_path, monkeypatch):
-    ensure_drawings(tmp_path)
-    ensure_paper(tmp_path)
+    ensure_drawings(tmp_path / "ui")
+    ensure_paper(tmp_path / "ui")
     path = lambda name: str(Filename.fromOsSpecific(str(tmp_path / name)))
     monkeypatch.setattr(gui, "asset_path", path)
     monkeypatch.setattr(chargen_page, "asset_path", path)

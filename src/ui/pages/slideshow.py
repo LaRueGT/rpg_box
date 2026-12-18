@@ -4,6 +4,7 @@ from direct.task import Task
 from direct.task.TaskManagerGlobal import taskMgr
 from panda3d.core import CardMaker
 from panda3d.core import NodePath
+from ui.gui import asset_path
 
 
 class Slideshow(DirectObject):
@@ -25,7 +26,7 @@ class Slideshow(DirectObject):
         self.interrupt_flag = True
 
     def display_intro_sequence(self):
-        self.sequence = ['../assets/slide1.png', '../assets/slide2.png', '../assets/slide3.png', '../assets/slide4.png', '../assets/slide5.png']
+        self.sequence = [asset_path(f'scenes/slide{index}.png') for index in range(1, 6)]
         cm = CardMaker("card")
         cm.setFrame(-1.18, 1.18, -.50, .60)
         self.card = self.art_frame.attachNewNode(cm.generate())

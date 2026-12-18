@@ -30,6 +30,8 @@ def test_first_room_map_defines_cells_boundaries_and_reserved_encounter():
     assert all(set(cell.boundaries) == set(DIRECTION_OFFSETS) for cell in world_map.cells)
     assert world_map.cell_at((2, 2)).encounter_id == "first_room_treasure"
     assert world_map.cell_at((2, 2)).event_ids == ()
+    assert world_map.cell_at((2, 2)).objects[0].model == "treasure_chest.egg"
+    assert world_map.cell_at((1, 1)).objects == ()
     assert world_map.boundary_at((1, 1), "south").target_area_id == "dungeon_entrance"
 
 
@@ -61,6 +63,10 @@ def test_map_supports_irregular_walkable_shapes(tmp_path):
         (lambda data: data["cells"][0]["boundaries"]["south"].pop("target_area_id"),
          "needs target_area_id"),
         (lambda data: data.update(cell_size_feet=5), "must be 10"),
+        (lambda data: data["cells"][0].update(objects={}), "objects must be a list"),
+        (lambda data: data["cells"][0].update(objects=[{}]), "id must be a non-empty string"),
+        (lambda data: data["cells"][0].update(objects=[{"id": "x", "model": "../x.egg"}]),
+         "model must be an .egg filename"),
     ],
 )
 def test_invalid_map_definitions_are_rejected(tmp_path, change, message):

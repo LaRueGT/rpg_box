@@ -54,13 +54,14 @@
       "id": 4,
       "x": 2,
       "y": 2,
-      "description": "A small wooden chest rests against the northern wall, its contents yet unknown.",
+      "description": "A small wooden chest rests in the center of the floor, its contents yet unknown.",
       "boundaries": {
         "north": {"type": "wall"},
         "east": {"type": "wall"},
         "south": {"type": "open"},
         "west": {"type": "open"}
       },
+      "objects": [{"id": "treasure-chest", "model": "treasure_chest.egg"}],
       "encounter_id": "first_room_treasure",
       "event_ids": []
     }

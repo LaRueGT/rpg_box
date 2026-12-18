@@ -71,7 +71,7 @@ class MatteMenu(DirectObject):
 
     @staticmethod
     def default_scene():
-        return {"pages": [{"art": "assets/slide1.png", "text":
+        return {"pages": [{"art": "assets/scenes/slide1.png", "text":
             "The road opens before you.  What waits beyond the next hill is not yet known."}],
             "choices": []}
 

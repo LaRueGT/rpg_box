@@ -15,9 +15,9 @@ def asset_path(name):
 
 def drawing_options(kind):
     index = random.randint(1, 5)
-    return dict(boxImage=(asset_path(f"hand_{kind}_empty_{index}.png"),
-                          asset_path(f"hand_{kind}_checked_{index}.png"),
-                          asset_path(f"hand_{kind}_checked_{index}.png")),
+    return dict(boxImage=(asset_path(f"ui/hand_{kind}_empty_{index}.png"),
+                          asset_path(f"ui/hand_{kind}_checked_{index}.png"),
+                          asset_path(f"ui/hand_{kind}_checked_{index}.png")),
                 boxImageScale=.5, boxRelief=None)
 
 
@@ -96,7 +96,7 @@ class GuiRoot:
             str(root / "fonts" / "EBGaramond-VariableFont_wght.ttf")
         )
         wood_texture = Filename.fromOsSpecific(
-            str(root / "assets" / "wood_table_tex.jpg")
+            str(root / "assets" / "ui" / "wood_table_tex.jpg")
         )
         self.label_font = base.loader.loadFont(str(font_path))
         if self.label_font is None:
@@ -142,7 +142,7 @@ class GuiRoot:
                            frameSize=self.SAFE, pos=(0, 0, 0))
 
     def make_grid_paper_page(self, page="character_sheet") -> NodePath:
-        path = asset_path(f"graph_sheet_{page}.png")
+        path = asset_path(f"ui/graph_sheet_{page}.png")
         frame = DirectFrame(parent=self.base_frame, frameColor=(1, 1, 1, 1),
                             frameSize=self.SAFE, pos=(0, 0, 0), frameTexture=str(path))
         return frame

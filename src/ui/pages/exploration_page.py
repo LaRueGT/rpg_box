@@ -58,7 +58,7 @@ class ExplorationPage(MatteMenu):
     def _texture_path(texture_paths, material, index):
         if texture_paths is not None:
             return texture_paths[material][index]
-        return asset_path(f"{material}_{index + 1}.png")
+        return asset_path(f"textures/{material}_{index + 1}.png")
 
     def _load_texture(self, path):
         if isinstance(path, Path):
@@ -126,6 +126,19 @@ class ExplorationPage(MatteMenu):
                     f"boundary-{cell.id}-{direction}", wall_frame, position, texture,
                     heading=heading, texture_scale=(.5, 1) if is_doorway else (1, 1),
                 )
+
+        for cell in world_map.cells:
+            for item in cell.objects:
+                model_path = Path(__file__).resolve().parents[3] / "assets" / "models" / item.model
+                model = self.base_window.loader.loadModel(str(Filename.fromOsSpecific(str(model_path))))
+                if model is None or model.isEmpty():
+                    raise RuntimeError(f"Unable to load model: {model_path}")
+                model.setName(item.id)
+                model.reparentTo(self._room)
+                lower, upper = model.getTightBounds()
+                model.setPos((cell.x - 1) * TILE_SIZE - half_tile - (lower.x + upper.x) / 2,
+                             (cell.y - 1) * TILE_SIZE - half_tile - (lower.y + upper.y) / 2,
+                             -lower.z)
 
     def _build_viewport(self):
         frame = tuple(self.art_frame["frameSize"])

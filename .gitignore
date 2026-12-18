@@ -5,11 +5,11 @@ __pycache__/
 *.py[cod]
 
 /feedback/
-/assets/graph_sheet_*.png
-/assets/hand_box_*.png
-/assets/hand_radio_*.png
-/assets/hand_underline_*.png
-/assets/gray_brick_*.png
-/assets/cobblestone_road_*.png
-/assets/stone_doorway.png
-/assets/room_exit_doorway.png
+/assets/ui/graph_sheet_*.png
+/assets/ui/hand_box_*.png
+/assets/ui/hand_radio_*.png
+/assets/ui/hand_underline_*.png
+/assets/textures/gray_brick_*.png
+/assets/textures/cobblestone_road_*.png
+/assets/scenes/stone_doorway.png
+/assets/textures/room_exit_doorway.png

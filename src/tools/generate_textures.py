@@ -78,10 +78,12 @@ def make_gray_brick(filename, seed=0):
 def ensure_exit_doorway(brick_path):
     """Draw a doorway on a two-tile wall using its actual brick texture."""
     brick_path = Path(Filename(str(brick_path)).toOsSpecific())
-    path = brick_path.with_name("room_exit_doorway.png")
+    directory = brick_path.parent
+    path = directory / "room_exit_doorway.png"
     if not path.exists():
         with Image.open(brick_path) as source:
             brick = source.convert("RGB")
+        directory.mkdir(parents=True, exist_ok=True)
         size = brick.width
         image = Image.new("RGB", (size * 2, brick.height))
         image.paste(brick, (0, 0))
@@ -152,7 +154,7 @@ def ensure_textures(assets_dir=None, variants=2):
     if variants < 1:
         raise ValueError("variants must be positive")
     directory = (Path(assets_dir) if assets_dir is not None
-                 else Path(__file__).resolve().parents[2] / "assets")
+                 else Path(__file__).resolve().parents[2] / "assets" / "textures")
     directory.mkdir(parents=True, exist_ok=True)
     materials = {
         "gray_brick": make_gray_brick,

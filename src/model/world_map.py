@@ -35,6 +35,14 @@ class Boundary:
 
 
 @dataclass(frozen=True)
+class MapObject:
+    """A model placed at the center of a cell."""
+
+    id: str
+    model: str
+
+
+@dataclass(frozen=True)
 class MapCell:
     """A walkable map location and its authored content identifiers."""
 
@@ -45,6 +53,7 @@ class MapCell:
     boundaries: dict[str, Boundary]
     encounter_id: str | None = None
     event_ids: tuple[str, ...] = ()
+    objects: tuple[MapObject, ...] = ()
 
     @property
     def position(self) -> tuple[int, int]:
@@ -188,9 +197,24 @@ def load_world_map(path=FIRST_ROOM_MAP_PATH) -> WorldMap:
         if len(set(event_ids)) != len(event_ids):
             raise ValueError(f"{field_name}.event_ids must be unique")
 
+        raw_objects = raw_cell.get("objects", [])
+        if not isinstance(raw_objects, list):
+            raise ValueError(f"{field_name}.objects must be a list")
+        objects = []
+        for object_index, raw_object in enumerate(raw_objects):
+            object_field = f"{field_name}.objects[{object_index}]"
+            if not isinstance(raw_object, dict):
+                raise ValueError(f"{object_field} must be an object")
+            object_id = _required_string(raw_object.get("id"), f"{object_field}.id")
+            model = _required_string(raw_object.get("model"), f"{object_field}.model")
+            if "/" in model or "\\" in model or model in (".", "..") or not model.endswith(".egg"):
+                raise ValueError(f"{object_field}.model must be an .egg filename")
+            objects.append(MapObject(id=object_id, model=model))
+
         cells.append(MapCell(
             id=cell_id, x=x, y=y, description=description,
             boundaries=boundaries, encounter_id=encounter_id, event_ids=event_ids,
+            objects=tuple(objects),
         ))
 
     world_map = WorldMap(

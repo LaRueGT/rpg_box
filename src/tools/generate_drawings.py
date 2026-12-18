@@ -95,7 +95,7 @@ def ensure_drawings(assets_dir=None, variants=5):
     """Create missing control textures and return their paths by control state."""
     if variants < 1:
         raise ValueError("variants must be positive")
-    directory = Path(assets_dir) if assets_dir is not None else Path(__file__).resolve().parents[2] / "assets"
+    directory = Path(assets_dir) if assets_dir is not None else Path(__file__).resolve().parents[2] / "assets" / "ui"
     directory.mkdir(parents=True, exist_ok=True)
     controls = {
         "hand_box_empty": (make_checkbox, {"checked": False}),
