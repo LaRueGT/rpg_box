@@ -28,6 +28,7 @@ def test_exploration_page_renders_room_and_releases_viewport(tmp_path):
     try:
         ui = gui.GuiRoot(base)
         session = GameSession(Party())
+        session.completed_encounters.add("test_guard")
         session.area_id = adventure.FIRST_ROOM_ID
         session.position = adventure.FIRST_ROOM_START
         page = ExplorationPage(

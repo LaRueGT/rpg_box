@@ -193,6 +193,9 @@ class ExplorationPage(MatteMenu):
             return
         if not movement.moved:
             return
+        if movement.encounter_id is not None:
+            messenger.send("encounter_started", [movement.encounter_id])
+            return
         self._dismiss_exit_prompt()
         self._sync_view()
         self.show_scene(adventure.scene_for_session(self.session))

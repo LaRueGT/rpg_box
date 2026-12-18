@@ -47,7 +47,7 @@
         "south": {"type": "open"},
         "west": {"type": "wall"}
       },
-      "encounter_id": null,
+      "encounter_id": "test_guard",
       "event_ids": []
     },
     {

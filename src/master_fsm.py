@@ -29,6 +29,7 @@ from model.item import Item, ItemType
 from model.pcclass import PCClass
 from model.race import Race
 from rules import adventure
+from rules import encounters
 from rules import combat_rules, leveling_rules
 from tools.generate_drawings import ensure_drawings
 from tools.generate_paper import ensure_paper
@@ -109,7 +110,8 @@ class MasterFSM(FSM, DirectObject):
     def main_begin_adventuring(self):
         if self.adventure_party.members:
             ensure_textures()
-            state = ('Exploration' if self.game_session.area_id == adventure.FIRST_ROOM_ID
+            state = ('Encounter' if self.game_session.active_encounter_id else
+                     'Exploration' if self.game_session.area_id == adventure.FIRST_ROOM_ID
                      else 'MatteMenu')
             self.request(state)
 
@@ -432,6 +434,7 @@ class MasterFSM(FSM, DirectObject):
     def enterExploration(self):
         self.accept('main_menu_requested', self.handle_party_done)
         self.accept('exploration_choice', self.handle_exploration_choice)
+        self.accept('encounter_started', self.handle_encounter_started)
         self.exploration_page = exploration_page.ExplorationPage(
             self.base_window,
             self.ui,
@@ -445,9 +448,14 @@ class MasterFSM(FSM, DirectObject):
         if result.accepted and self.game_session.area_id == adventure.DUNGEON_ENTRANCE_ID:
             self.request('MatteMenu')
 
+    def handle_encounter_started(self, encounter_id):
+        if encounter_id == self.game_session.active_encounter_id:
+            self.request('Encounter')
+
     def exitExploration(self):
         self.ignore('main_menu_requested')
         self.ignore('exploration_choice')
+        self.ignore('encounter_started')
         self.ignore('enter')
         self.ignore('space')
         self.ignore('escape')
@@ -455,6 +463,22 @@ class MasterFSM(FSM, DirectObject):
             self.exploration_page.destroy()
             self.exploration_page = None
         self.ui.clear_gui()
+
+    def enterEncounter(self):
+        self.accept('main_menu_requested', self.handle_party_done)
+        self.accept('matte_menu_choice', self.handle_encounter_choice)
+        encounter = encounters.ENCOUNTERS[self.game_session.active_encounter_id]
+        self.matte_menu_page = matte_menu_page.MatteMenu(
+            self.base_window, self.ui, self.game_session, scene=encounter.scene(),
+        )
+        self.matte_menu_page.display()
+
+    def handle_encounter_choice(self, choice):
+        if encounters.resolve_encounter(self.game_session, choice):
+            self.request('Exploration')
+
+    def exitEncounter(self):
+        self.exitMatteMenu()
 
     def enterChargen(self):
         self.accept('chargen_continue', self.handle_chargen_continue)

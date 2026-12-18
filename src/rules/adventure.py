@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 from model.game_session import GameSession
 from model.world_map import DIRECTION_OFFSETS, FIRST_ROOM_MAP_PATH, WorldMap, load_world_map
+from rules import encounters
 
 
 DUNGEON_ENTRANCE_ID = "dungeon_entrance"
@@ -29,6 +30,7 @@ class MovementResult:
 
     moved: bool = False
     exit_area_id: str | None = None
+    encounter_id: str | None = None
 
 
 def scene_for_session(session: GameSession) -> dict[str, object]:
@@ -87,6 +89,8 @@ def move_forward(session: GameSession) -> MovementResult:
     """Move one cell in the facing direction or report a map exit doorway."""
     if session.area_id != FIRST_ROOM_ID or session.facing not in DIRECTION_OFFSETS:
         return MovementResult()
+    if session.active_encounter_id is not None:
+        return MovementResult()
 
     boundary = FIRST_ROOM_MAP.boundary_at(session.position, session.facing)
     if boundary is None:
@@ -97,7 +101,8 @@ def move_forward(session: GameSession) -> MovementResult:
     if next_cell is not None:
         if boundary.is_traversable:
             session.position = next_position
-            return MovementResult(moved=True)
+            encounter = encounters.enter_encounter(session, next_cell.encounter_id)
+            return MovementResult(moved=True, encounter_id=encounter.id if encounter else None)
         return MovementResult()
     if boundary.kind == "doorway":
         return MovementResult(exit_area_id=boundary.target_area_id)
