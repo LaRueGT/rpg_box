@@ -25,7 +25,7 @@ def test_game_session_keeps_party_location_direction_and_independent_flags():
 def test_dungeon_entrance_scene_uses_doorway_art():
     scene = adventure.scene_for_session(GameSession(Party()))
 
-    assert scene["pages"][0]["art"] == "assets/stone_doorway.png"
+    assert scene["pages"][0]["art"] == "assets/scenes/stone_doorway.png"
 
 
 def test_enter_room_choice_updates_session_and_returns_room_scene():
@@ -202,4 +202,4 @@ def test_matte_menu_generates_doorway_asset_before_display(monkeypatch):
     assert [item if isinstance(item, str) else item[0] for item in calls] == [
         "doorway", "page", "display",
     ]
-    assert calls[1][1]["pages"][0]["art"] == "assets/stone_doorway.png"
+    assert calls[1][1]["pages"][0]["art"] == "assets/scenes/stone_doorway.png"

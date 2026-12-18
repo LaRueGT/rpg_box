@@ -100,7 +100,7 @@ def generate_character_sheet(filename="graph_sheet.png", width=1024, height=1326
 
 def ensure_paper(assets_dir=None, pages=("chargen_1", "chargen_2", "character_sheet", "item_management")):
     """Create missing graph-paper assets and return their paths by page name."""
-    directory = Path(assets_dir) if assets_dir is not None else Path(__file__).resolve().parents[2] / "assets"
+    directory = Path(assets_dir) if assets_dir is not None else Path(__file__).resolve().parents[2] / "assets" / "ui"
     pages = tuple(pages)
     if any(not isinstance(page, str) or not page or page in (".", "..")
            or "/" in page or "\\" in page for page in pages):

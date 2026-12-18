@@ -56,7 +56,7 @@ def make_stone_doorway(filename):
 def ensure_stone_doorway(assets_dir=None):
     """Create the doorway asset if missing and return its path."""
     directory = (Path(assets_dir) if assets_dir is not None
-                 else Path(__file__).resolve().parents[2] / "assets")
+                 else Path(__file__).resolve().parents[2] / "assets" / "scenes")
     directory.mkdir(parents=True, exist_ok=True)
     path = directory / "stone_doorway.png"
     if not path.exists():

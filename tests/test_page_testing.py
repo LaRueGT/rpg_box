@@ -279,9 +279,9 @@ def test_all_page_destinations_render_and_return_in_offscreen_fsm(
     def asset_path(name):
         return str(Filename.fromOsSpecific(str(tmp_path / name)))
     monkeypatch.setattr(master_fsm, "ENABLE_TEST_PAGES", True)
-    monkeypatch.setattr(master_fsm, "ensure_drawings", lambda: ensure_drawings(tmp_path))
-    monkeypatch.setattr(master_fsm, "ensure_paper", lambda: ensure_paper(tmp_path))
-    monkeypatch.setattr(master_fsm, "ensure_textures", lambda: ensure_textures(tmp_path))
+    monkeypatch.setattr(master_fsm, "ensure_drawings", lambda: ensure_drawings(tmp_path / "ui"))
+    monkeypatch.setattr(master_fsm, "ensure_paper", lambda: ensure_paper(tmp_path / "ui"))
+    monkeypatch.setattr(master_fsm, "ensure_textures", lambda: ensure_textures(tmp_path / "textures"))
     monkeypatch.setattr(gui, "asset_path", asset_path)
     monkeypatch.setattr(chargen_page, "asset_path", asset_path)
     monkeypatch.setattr(exploration_page, "asset_path", asset_path)

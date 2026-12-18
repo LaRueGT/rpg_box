@@ -129,7 +129,7 @@ class Chargen(DirectObject):
         variant = random.randint(1, 5)
         underline = OnscreenImage(
             parent=parent,
-            image=asset_path(f"hand_underline_{variant}.png"),
+            image=asset_path(f"ui/hand_underline_{variant}.png"),
             pos=(text_x + image_width * (0.5 - 12 / 256), 0,
                  text_z - scale_z * .45),
             scale=(image_width / 2, 1, image_height / 2),
@@ -524,7 +524,7 @@ class Chargen(DirectObject):
                     text_scale=self.ui.BODY, frameColor=(0, 0, 0, 0))
         self.name_entry = DirectEntry(parent=frame, text_font=self.label_font, scale=self.ui.BODY,
                                       width=15, numLines=1, focus=1, cursorKeys=1,
-                                      relief=None, image=asset_path(f"hand_underline_{random.randint(1, 5)}.png"),
+                                      relief=None, image=asset_path(f"ui/hand_underline_{random.randint(1, 5)}.png"),
                                       image_scale=(7.5, 1, .5), image_pos=(7.5, 0, -.2),
                                       command=self.handle_name_submit)
         self.name_entry.setTransparency(TransparencyAttrib.MAlpha)

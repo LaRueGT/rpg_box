@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 from direct.showbase.ShowBase import ShowBase
 from direct.showbase.DirectObject import DirectObject
 from direct.showbase.MessengerGlobal import messenger
@@ -48,7 +50,13 @@ def test_exploration_page_renders_room_and_releases_viewport(tmp_path):
                    zip(right_edge_pixel, SKY_BLUE)) > .03
 
         surfaces = list(page._room.getChildren())
-        assert len(surfaces) == 12
+        assert len(surfaces) == 13
+        chest = page._room.find("**/treasure-chest")
+        assert not chest.isEmpty()
+        chest_min, chest_max = chest.getTightBounds(page._room)
+        assert chest_min.z == pytest.approx(0)
+        assert (chest_min.y + chest_max.y) / 2 == pytest.approx(TILE_SIZE / 2)
+        assert (chest_min.x + chest_max.x) / 2 == pytest.approx(TILE_SIZE / 2)
         floor_positions = {
             tuple(round(value) for value in surface.getPos(page._room))
             for surface in surfaces if surface.getName().startswith("floor-")
@@ -187,3 +195,27 @@ def test_exploration_page_renders_room_and_releases_viewport(tmp_path):
     assert all(existing_page._buffer is None for existing_page in pages)
     assert all(existing_page._camera is None for existing_page in pages)
     assert all(existing_page._room.isEmpty() for existing_page in pages)
+
+
+def test_model_placement_follows_map_cell(tmp_path, monkeypatch):
+    world_map = adventure.FIRST_ROOM_MAP
+    cells = list(world_map.cells)
+    objects = cells[3].objects
+    cells[3] = replace(cells[3], objects=())
+    cells[0] = replace(cells[0], objects=objects)
+    monkeypatch.setattr(adventure, "FIRST_ROOM_MAP", replace(world_map, cells=tuple(cells)))
+    textures = ensure_textures(tmp_path)
+    loadPrcFileData("", "window-type offscreen\naudio-library-name null")
+    base = ShowBase()
+    page = None
+    try:
+        ui = gui.GuiRoot(base)
+        page = ExplorationPage(base, ui, GameSession(Party()), texture_paths=textures)
+        lower, upper = page._room.find("**/treasure-chest").getTightBounds(page._room)
+        assert (lower.x + upper.x) / 2 == pytest.approx(-TILE_SIZE / 2)
+        assert (lower.y + upper.y) / 2 == pytest.approx(-TILE_SIZE / 2)
+        assert lower.z == pytest.approx(0)
+    finally:
+        if page is not None:
+            page.destroy()
+        base.destroy()

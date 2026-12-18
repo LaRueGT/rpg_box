@@ -5,6 +5,7 @@ from direct.task.TaskManagerGlobal import taskMgr
 from panda3d.core import CardMaker
 from panda3d.core import NodePath, TextNode
 from direct.gui.DirectGui import DirectLabel
+from ui.gui import asset_path
 
 
 class Narrative(DirectObject):
@@ -38,8 +39,7 @@ class Narrative(DirectObject):
         self.page_flag = True
 
     def display_dummy_narrative(self):
-        self.picture_sequence = ['../assets/slide1.png', '../assets/slide2.png', '../assets/slide3.png',
-                         '../assets/slide4.png', '../assets/slide5.png']
+        self.picture_sequence = [asset_path(f'scenes/slide{index}.png') for index in range(1, 6)]
         self.narrative_text = {0: ['slide1 - page1', 'slide1 - page2'],
                                1: ['slide2 - page1', 'slide2 - page2', 'slide2 - page3'],
                                2: ['slide3 - page1'],

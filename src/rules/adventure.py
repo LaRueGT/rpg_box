@@ -36,7 +36,7 @@ def scene_for_session(session: GameSession) -> dict[str, object]:
     if session.area_id == DUNGEON_ENTRANCE_ID:
         return {
             "pages": [{
-                "art": "assets/stone_doorway.png",
+                "art": "assets/scenes/stone_doorway.png",
                 "text": "A stone doorway stands ahead. The first room waits beyond it.",
             }],
             "choices": [{"label": "Enter the room", "value": ENTER_ROOM_CHOICE}],
