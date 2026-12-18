@@ -17,7 +17,6 @@ WALL_HEIGHT = 7
 VIEW_HEIGHT = 480
 EYE_HEIGHT = 1.65
 SKY_BLUE = (.48, .72, .92, 1)
-FACING_ORDER = ("north", "east", "south", "west")
 FACING_OFFSETS = DIRECTION_OFFSETS
 CAMERA_HEADINGS = {
     "north": 0,
@@ -211,11 +210,11 @@ class ExplorationPage(MatteMenu):
         self._turn(2)
 
     def _turn(self, offset):
+        if not adventure.turn(self.session, offset):
+            return
         self._dismiss_exit_prompt()
         if self._search_pending:
             self._show_actions()
-        facing_index = FACING_ORDER.index(self.session.facing)
-        self.session.facing = FACING_ORDER[(facing_index + offset) % len(FACING_ORDER)]
         self._sync_view()
 
     def _dismiss_exit_prompt(self):

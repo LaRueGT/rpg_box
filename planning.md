@@ -32,9 +32,9 @@ The guiding rule is: prove one complete play loop before expanding the world. Ev
 -    The session clock starts at noon and displays hours and minutes in matte and exploration views. Successful cell movement advances rounded seconds at the slowest party member's turn speed; blocked movement and idle time do not advance it
 -    Exploration offers a reusable action-bar choice prompt for searching the floor, facing wall, or labeled objects. An accepted search takes ten minutes; map-defined discoveries can trigger encounters with a chance and repeat policy. Only the chest is authored as a discovery in the first room
 -   [~] Damage, direct item rewards, recruitment, and combat effects are defined but not executable. Encounter subtypes are descriptive, not separate gameplay implementations
--   [~] Normal entrance teleport is authored in encounter data, independently of map start; the legacy transition path still forces north and selects the first exterior doorway. Re-entry starts at the entrance destination rather than resuming the prior room position
--   [~] Rules/UI separation is partial: movement is in adventure rules, while turning and presentation remain UI-owned; page cleanup is still uneven
--   [~] Automated tests cover movement time, search, encounters, treasure routing and resume, item distribution, and door transitions; the latest reported full-suite run passed 176 tests. A complete manual playthrough is not documented
+-   [~] Normal entrance teleport is authored in encounter data, independently of map start; the legacy exit path selects the first exterior doorway. Re-entry starts at the entrance destination rather than resuming the prior room position
+-   [~] Movement and free cardinal turning are in adventure rules; camera presentation remains UI-owned, and page cleanup is still uneven
+-   [~] Automated tests cover movement time, search, encounters, treasure routing and resume, item distribution, and door transitions; the latest reported full-suite run passed 195 tests. A complete manual playthrough is not documented
 -   [ ] Persistent character/game saves; session resume does not survive restarting the application
 
 ## Plan assessment and recommended order
@@ -70,7 +70,7 @@ Keep rules and session state independent of Panda3D, and reuse existing map, enc
 
 - Before adding more timed actions, define which actions cost time, centralize named time units and advancement/rounding policy, and test both timed and free actions. Movement and search currently mutate `elapsed_seconds` separately; turning and encounter choices currently cost no time.
 - Decide whether `data/tables/movement_table.csv` or the rules code is authoritative, and test their agreement. Encounter speeds are recorded in the table but not yet used by executable movement rules.
-- Move turning policy and facing changes alongside movement rules while keeping camera headings in the UI; use the map's authored start facing instead of a hard-coded direction when the transition path is revised.
+- Keep camera headings in the UI and facing changes in rules. The legacy room entry uses the map's authored start facing; authored encounter destinations can specify their own facing.
 - When a second area or new search target is needed, resolve the map from the session area and share target resolution instead of adding first-room and floor/wall/object special cases. Keep authored definitions separate from mutable discoveries and treasure state.
 - Document and test how discovery chance combines with encounter chance and how search repeat interacts with encounter completion. Decide how to detect mistaken encounter references without breaking the existing reserved-unknown-ID behavior; currently a missing reference can look like an empty search. Extend outcomes beyond encounters only when traps, items, or hidden doors require them.
 - Reuse the action-bar choice helper in other scenes when needed; clarify cancellation, movement while a prompt is open, cleanup, and layout for larger choice sets. Update `docs/map_object_placement.md`, which still calls all objects visual-only, when documenting search authoring.

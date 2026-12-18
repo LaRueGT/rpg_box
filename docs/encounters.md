@@ -23,6 +23,9 @@ every possible total exactly once. Effects use a `type`: `teleport` (`area_id`,
 `position`, `facing`), `set_flag` (`name`, optional `value`), `open_treasure`
 (`table_id`), `damage` (`target`, `amount`), `item_reward` (`item_id`, `target`,
 optional `quantity`), `recruit` (`character_id`), or `combat` (`combat_id`).
+Teleport `facing` is optional for compatibility; if omitted, the current facing
+is preserved. When supplied it must be `north`, `east`, `south`, or `west`.
+In Python, `Teleport(area_id, position, facing=None)` has the same behavior.
 `choice_effects` evaluates a choice without applying it; direct effects precede
 the selected roll outcome's effects.
 

@@ -89,3 +89,31 @@ def test_roll_treasure_is_independent_and_returns_fresh_items():
     second = encounters.roll_treasure("first_room_chest", lambda low, high: 1)
     assert [item.name for item in first] == ["Dagger"]
     assert first[0] is not second[0]
+
+
+@pytest.mark.parametrize("facing", ["north", "east", "south", "west", None, "missing"])
+def test_teleport_authored_facing(tmp_path, facing):
+    data = json.loads(encounters.ENCOUNTER_DATA_PATH.read_text())
+    effect = data["encounters"][1]["choices"][0]["effects"][0]
+    if facing == "missing":
+        del effect["facing"]
+    else:
+        effect["facing"] = facing
+    path = tmp_path / "encounters.json"
+    path.write_text(json.dumps(data))
+    if facing is None:
+        with pytest.raises(ValueError):
+            encounters.load_encounters(path)
+    else:
+        definitions, _ = encounters.load_encounters(path)
+        assert definitions["entrance_door"].choices[0].effects[0].facing == (None if facing == "missing" else facing)
+
+
+@pytest.mark.parametrize("facing", ["up", "NORTH", "", 1, True, [], {}])
+def test_invalid_teleport_facing_rejected(tmp_path, facing):
+    data = json.loads(encounters.ENCOUNTER_DATA_PATH.read_text())
+    data["encounters"][1]["choices"][0]["effects"][0]["facing"] = facing
+    path = tmp_path / "encounters.json"
+    path.write_text(json.dumps(data))
+    with pytest.raises(ValueError):
+        encounters.load_encounters(path)
