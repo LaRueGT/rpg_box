@@ -28,6 +28,7 @@ class Boundary:
     kind: str
     id: str | None = None
     target_area_id: str | None = None
+    encounter_id: str | None = None
 
     @property
     def is_traversable(self) -> bool:
@@ -119,7 +120,10 @@ def _parse_boundary(raw_boundary, field_name):
     )
     if kind != "doorway" and target_area_id is not None:
         raise ValueError(f"{field_name}.target_area_id is only valid for a doorway")
-    return Boundary(kind=kind, id=boundary_id, target_area_id=target_area_id)
+    encounter_id = _optional_identifier(raw_boundary.get("encounter_id"), f"{field_name}.encounter_id")
+    if kind != "doorway" and encounter_id is not None:
+        raise ValueError(f"{field_name}.encounter_id is only valid for a doorway")
+    return Boundary(kind=kind, id=boundary_id, target_area_id=target_area_id, encounter_id=encounter_id)
 
 
 def load_world_map(path=FIRST_ROOM_MAP_PATH) -> WorldMap:

@@ -110,6 +110,12 @@ class MasterFSM(FSM, DirectObject):
     def main_begin_adventuring(self):
         if self.adventure_party.members:
             ensure_textures()
+            if self.game_session.pending_treasure is not None:
+                self.request('TreasureManagement')
+                return
+            if (self.game_session.area_id == adventure.DUNGEON_ENTRANCE_ID
+                    and self.game_session.active_encounter_id is None):
+                encounters.enter_encounter(self.game_session, adventure.ENTRANCE_DOOR_ENCOUNTER_ID)
             state = ('Encounter' if self.game_session.active_encounter_id else
                      'Exploration' if self.game_session.area_id == adventure.FIRST_ROOM_ID
                      else 'MatteMenu')
@@ -468,6 +474,8 @@ class MasterFSM(FSM, DirectObject):
         self.accept('main_menu_requested', self.handle_party_done)
         self.accept('matte_menu_choice', self.handle_encounter_choice)
         encounter = encounters.ENCOUNTERS[self.game_session.active_encounter_id]
+        if encounter.art == 'assets/scenes/stone_doorway.png':
+            ensure_stone_doorway()
         self.matte_menu_page = matte_menu_page.MatteMenu(
             self.base_window, self.ui, self.game_session, scene=encounter.scene(),
         )
@@ -475,7 +483,15 @@ class MasterFSM(FSM, DirectObject):
 
     def handle_encounter_choice(self, choice):
         if encounters.resolve_encounter(self.game_session, choice):
-            self.request('Exploration')
+            if self.game_session.pending_treasure is not None:
+                self.request('TreasureManagement')
+                return
+            if self.game_session.area_id == adventure.DUNGEON_ENTRANCE_ID:
+                encounters.enter_encounter(self.game_session, adventure.ENTRANCE_DOOR_ENCOUNTER_ID)
+            state = ('Encounter' if self.game_session.active_encounter_id else
+                     'Exploration' if self.game_session.area_id == adventure.FIRST_ROOM_ID
+                     else 'MatteMenu')
+            self.request(state)
 
     def exitEncounter(self):
         self.exitMatteMenu()
@@ -557,5 +573,27 @@ class MasterFSM(FSM, DirectObject):
 
     def exitItemManagement(self):
         self.ignore('main_menu_requested')
+        self.ignore('escape')
+        self.ui.clear_gui()
+
+    def enterTreasureManagement(self):
+        self.accept('treasure_done', self.handle_treasure_done)
+        item_page = item_management_page.ItemManagement(
+            self.base_window, self.ui, self.adventure_party.members,
+            available_items=self.game_session.pending_treasure, done_event='treasure_done',
+        )
+        item_page.display()
+
+    def handle_treasure_done(self):
+        self.game_session.pending_treasure = None
+        if self.game_session.area_id == adventure.DUNGEON_ENTRANCE_ID:
+            encounters.enter_encounter(self.game_session, adventure.ENTRANCE_DOOR_ENCOUNTER_ID)
+        state = ('Encounter' if self.game_session.active_encounter_id else
+                 'Exploration' if self.game_session.area_id == adventure.FIRST_ROOM_ID
+                 else 'MatteMenu')
+        self.request(state)
+
+    def exitTreasureManagement(self):
+        self.ignore('treasure_done')
         self.ignore('escape')
         self.ui.clear_gui()

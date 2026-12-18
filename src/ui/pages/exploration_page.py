@@ -184,6 +184,9 @@ class ExplorationPage(MatteMenu):
 
     def _move_forward(self):
         movement = adventure.move_forward(self.session)
+        if movement.encounter_id is not None:
+            messenger.send("encounter_started", [movement.encounter_id])
+            return
         if movement.exit_area_id is not None:
             self._exit_pending = True
             self._set_story("The doorway leads back outside. Would you like to exit the room?")
@@ -192,9 +195,6 @@ class ExplorationPage(MatteMenu):
             self._add_button("Exit room", self.handle_choice, adventure.EXIT_ROOM_CHOICE)
             return
         if not movement.moved:
-            return
-        if movement.encounter_id is not None:
-            messenger.send("encounter_started", [movement.encounter_id])
             return
         self._dismiss_exit_prompt()
         self._sync_view()

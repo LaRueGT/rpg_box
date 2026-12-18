@@ -33,10 +33,17 @@ class ItemManagement(DirectObject):
         ),
     )
 
-    def __init__(self, base, ui, characters):
+    def __init__(self, base, ui, characters, available_items=None, done_event="main_menu_requested"):
+        """Use a mutable iterable with remove() for finite available items.
+
+        When available_items is None, the unlimited test shop remains available.
+        """
         super().__init__()
         self.base_window, self.ui = base, ui
+        self.available_items = available_items
+        self.done_event = done_event
         self.characters = list(characters)
+        self.selected_index = 0
         self.selected_character = self.characters[0] if self.characters else None
         self.page_frame = ui.make_grid_paper_page("item_management")
         self.content = ui.make_content_frame(
@@ -63,6 +70,25 @@ class ItemManagement(DirectObject):
         for child in list(self.content.getChildren()):
             if child != self.status:
                 child.removeNode()
+        back = DirectButton(
+            parent=self.buttons,
+            text="[B] Back" if self.available_items is None else "Leave remaining",
+            scale=self.ui.BUTTON if self.available_items is None else self.ui.SMALL,
+            text_font=self.ui.label_font,
+            command=self.handle_back,
+        )
+        self.buttons.addItem(back)
+        if len(self.characters) > 1:
+            for text, step in (("Previous character", -1), ("Next character", 1)):
+                button = DirectButton(
+                    parent=self.buttons,
+                    text=text,
+                    scale=self.ui.SMALL,
+                    text_font=self.ui.label_font,
+                    command=self.select_character,
+                    extraArgs=[step],
+                )
+                self.buttons.addItem(button)
         char = self.selected_character
         if char is None:
             self.status["text"] = "No characters available."
@@ -91,24 +117,22 @@ class ItemManagement(DirectObject):
                 self._button("Give", self.handle_transfer, item).setPos(0.62, 0, y)
         DirectLabel(
             parent=self.content,
-            text="TEST SHOP",
+            text="TEST SHOP" if self.available_items is None else "AVAILABLE ITEMS",
             text_font=self.ui.label_font,
             text_scale=0.04,
             pos=(-1.08, 0, -0.40),
             frameColor=(0, 0, 0, 0),
         )
-        for index, item in enumerate(self.SHOP_ITEMS):
+        items = self.SHOP_ITEMS if self.available_items is None else self.available_items
+        for index, item in enumerate(items):
             self._button(f"Take {item.name}", self.handle_shop, item).setPos(
                 -0.72 + (index % 3) * 0.55, 0, -0.50 - (index // 3) * 0.065
             )
-        back = DirectButton(
-            parent=self.buttons,
-            text="[B] Back",
-            scale=self.ui.BUTTON,
-            text_font=self.ui.label_font,
-            command=self.handle_back,
-        )
-        self.buttons.addItem(back)
+
+    def select_character(self, step):
+        self.selected_index = (self.selected_index + step) % len(self.characters)
+        self.selected_character = self.characters[self.selected_index]
+        self.refresh()
 
     def _button(self, text, command, item):
         return DirectButton(
@@ -153,24 +177,37 @@ class ItemManagement(DirectObject):
                 self._message(str(exc))
 
     def handle_shop(self, template):
-        item = Item(
-            template.name,
-            template.weight,
-            template.gold_value,
-            template.item_type,
-            dict(template.stat_modifiers),
-            template.quantity,
-            template.two_handed,
-            template.container_capacity,
-            template.container_size,
-        )
+        if self.selected_character is None:
+            return
+        if self.available_items is not None:
+            if template not in self.available_items:
+                return
+            item = template
+        else:
+            item = Item(
+                template.name,
+                template.weight,
+                template.gold_value,
+                template.item_type,
+                dict(template.stat_modifiers),
+                template.quantity,
+                template.two_handed,
+                template.container_capacity,
+                template.container_size,
+            )
         try:
             self.selected_character.inventory.add(item)
-            validate_encumbrance(self.selected_character)
+            try:
+                validate_encumbrance(self.selected_character)
+                if self.available_items is not None:
+                    self.available_items.remove(item)
+            except Exception:
+                self.selected_character.inventory.remove(item)
+                raise
             self.refresh()
         except (ValueError, EquipmentError) as exc:
             self._message(str(exc))
 
     def handle_back(self):
         self.ignore("escape")
-        messenger.send("main_menu_requested")
+        messenger.send(self.done_event)

@@ -16,7 +16,7 @@
       "boundaries": {
         "north": {"type": "open"},
         "east": {"type": "open"},
-        "south": {"type": "doorway", "id": "room_exit", "target_area_id": "dungeon_entrance"},
+        "south": {"type": "doorway", "id": "room_exit", "target_area_id": "dungeon_entrance", "encounter_id": "room_exit"},
         "west": {"type": "wall"}
       },
       "encounter_id": null,

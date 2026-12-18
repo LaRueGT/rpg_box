@@ -3,6 +3,7 @@
 from dataclasses import dataclass, field
 
 from model.party import Party
+from model.item import Item
 
 
 @dataclass
@@ -16,3 +17,4 @@ class GameSession:
     event_flags: dict[str, bool] = field(default_factory=dict)
     active_encounter_id: str | None = None
     completed_encounters: set[str] = field(default_factory=set)
+    pending_treasure: list[Item] | None = None
