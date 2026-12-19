@@ -8,7 +8,7 @@ from model.world_map import FIRST_ROOM_MAP_PATH, load_world_map
 from rules import adventure, encounters
 
 
-def session(position=(2, 2), facing="north"):
+def session(position=(3, 6), facing="north"):
     return GameSession(Party(), area_id=adventure.FIRST_ROOM_ID, position=position, facing=facing)
 
 
@@ -49,7 +49,8 @@ def test_chest_search_can_reopen_completed_encounter():
 
 def test_authored_discovery_odds_and_floor_timing(tmp_path, monkeypatch):
     data = json.loads(FIRST_ROOM_MAP_PATH.read_text())
-    data["cells"][3]["floor_search"] = {"encounter_id": "test_guard", "chance": 0.5}
+    cell = next(cell for cell in data["cells"] if (cell["x"], cell["y"]) == (3, 6))
+    cell["floor_search"] = {"encounter_id": "test_guard", "chance": 0.5}
     path = tmp_path / "map.json"
     path.write_text(json.dumps(data))
     monkeypatch.setattr(adventure, "FIRST_ROOM_MAP", load_world_map(path))
@@ -66,7 +67,7 @@ def test_authored_discovery_odds_and_floor_timing(tmp_path, monkeypatch):
 
 def test_wall_and_object_discoveries_and_zero_chance(tmp_path, monkeypatch):
     data = json.loads(FIRST_ROOM_MAP_PATH.read_text())
-    cell = data["cells"][3]
+    cell = next(cell for cell in data["cells"] if (cell["x"], cell["y"]) == (3, 6))
     cell["boundaries"]["north"]["search"] = {"encounter_id": "test_guard", "chance": 0}
     cell["objects"].append({"id": "statue", "model": "statue.egg", "search_label": "Statue",
                             "search": {"encounter_id": "test_guard"}})

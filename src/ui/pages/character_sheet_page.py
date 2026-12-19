@@ -120,7 +120,7 @@ class CharacterSheet(DirectObject):
         self.combat_label["text"] = (
             f"Class: {classes}    Level: {levels}\n"
             "COMBAT\n"
-            f"HP: {character.max_hp}\n"
+            f"HP: {character.current_hp}/{character.max_hp}\n"
             f"Armor Class: {ac} (descending)\n"
             f"THAC0: {character.thaco}\n"
             f"Melee Attack Bonus: {self._modifier(character.strength)}\n"

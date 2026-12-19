@@ -25,12 +25,12 @@ from model.alignment import Alignment
 from model.character import Character
 from model.game_session import GameSession
 from model.inventory import Inventory
-from model.item import Item, ItemType
+from model.item import EquipmentSlot, Item, ItemType
 from model.pcclass import PCClass
 from model.race import Race
 from rules import adventure
 from rules import encounters
-from rules import combat_rules, leveling_rules
+from rules import combat_rules, equipment_rules, leveling_rules
 from tools.generate_drawings import ensure_drawings
 from tools.generate_paper import ensure_paper
 from tools.generate_stone_doorway import ensure_stone_doorway
@@ -160,6 +160,15 @@ class MasterFSM(FSM, DirectObject):
         elif state in ('MatteMenu', 'Exploration'):
             self.game_session = GameSession(self.adventure_party)
             if state == 'Exploration':
+                while len(self.adventure_party.members) < 4:
+                    character = self._make_test_character()
+                    character.name = f'Test Adventurer {len(self.adventure_party.members) + 1}'
+                    self._complete_test_character(character)
+                    armor_name = ('Leather', 'Chainmail', 'Plate mail')[len(self.adventure_party.members) - 1]
+                    armor = character.inventory.add(Item(armor_name, 0, item_type=ItemType.ARMOR))
+                    equipment_rules.equip_item(character, armor, EquipmentSlot.BODY_ARMOR)
+                    self.character_list.append(character)
+                    self.adventure_party.members.append(character)
                 ensure_textures()
                 adventure.apply_choice(self.game_session, adventure.ENTER_ROOM_CHOICE)
         self.request(state)
@@ -476,8 +485,11 @@ class MasterFSM(FSM, DirectObject):
         encounter = encounters.ENCOUNTERS[self.game_session.active_encounter_id]
         if encounter.art == 'assets/scenes/stone_doorway.png':
             ensure_stone_doorway()
+        scene = encounter.scene()
+        if self.game_session.encounter_report:
+            scene['pages'][0]['text'] += '\n' + self.game_session.encounter_report
         self.matte_menu_page = matte_menu_page.MatteMenu(
-            self.base_window, self.ui, self.game_session, scene=encounter.scene(),
+            self.base_window, self.ui, self.game_session, scene=scene,
         )
         self.matte_menu_page.display()
 

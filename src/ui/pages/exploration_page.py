@@ -3,7 +3,7 @@
 from pathlib import Path
 
 from direct.showbase.MessengerGlobal import messenger
-from panda3d.core import CardMaker, Filename, PandaNode, Texture, TextureStage
+from panda3d.core import CardMaker, Filename, PandaNode, TextNode, Texture, TextureStage
 
 from model.world_map import DIRECTION_OFFSETS
 from rules import adventure
@@ -24,6 +24,14 @@ CAMERA_HEADINGS = {
     "south": 180,
     "west": 90,
 }
+
+# Encounter ID, displayed label, offset from cell center, and heading.
+ENCOUNTER_SIGNPOSTS = (
+    ("test_guard", "Test Character", (3, 0), 0),
+    ("first_room_treasure", "Treasure", (3, 0), 0),
+    ("rocks_fall", "Rocks Fall", (3, 0), 0),
+)
+SIGNPOST_MODEL = Path(__file__).resolve().parents[3] / "assets/models/encounter_signpost.egg"
 
 
 class ExplorationPage(MatteMenu):
@@ -140,6 +148,52 @@ class ExplorationPage(MatteMenu):
                              (cell.y - 1) * TILE_SIZE - half_tile - (lower.y + upper.y) / 2,
                              -lower.z)
 
+        self._build_encounter_signposts(world_map)
+
+    def _build_encounter_signposts(self, world_map):
+        for encounter_id, label, offset, heading in ENCOUNTER_SIGNPOSTS:
+            for cell in world_map.cells:
+                discoveries = (obj.search.encounter_id for obj in cell.objects if obj.search)
+                if cell.encounter_id == encounter_id or encounter_id in discoveries:
+                    self._place_encounter_signpost(cell, encounter_id, label, offset, heading)
+
+    def _place_encounter_signpost(self, cell, encounter_id, label, offset, heading):
+        sign = self._room.attachNewNode(f"signpost-{encounter_id}")
+        sign.setPos((cell.x - 1.5) * TILE_SIZE + offset[0],
+                    (cell.y - 1.5) * TILE_SIZE + offset[1], 0)
+        sign.setH(heading)
+        if SIGNPOST_MODEL.is_file():
+            model = self.base_window.loader.loadModel(str(Filename.fromOsSpecific(str(SIGNPOST_MODEL))))
+            if model is None or model.isEmpty():
+                raise RuntimeError(f"Unable to load model: {SIGNPOST_MODEL}")
+            model.reparentTo(sign)
+        else:
+            # Temporary in-scene stand-in until the authored model is available.
+            for name, frame, color in (
+                ("post", (-.1, .1, 0, 1.75), (.35, .18, .07, 1)),
+                ("parchment", (-.8, .8, 1.65, 2.75), (.9, .8, .6, 1)),
+            ):
+                card = CardMaker(name)
+                card.setFrame(*frame)
+                part = sign.attachNewNode(card.generate())
+                part.setColor(*color)
+                part.setTwoSided(True)
+
+        text = TextNode("signpost-label")
+        text.setFont(self.ui.selection_font)
+        text.setText(label)
+        text.setAlign(TextNode.ACenter)
+        text.setTextColor(.12, .07, .03, 1)
+        text.setWordwrap(8)
+        label_node = sign.attachNewNode(text)
+        lower, upper = label_node.getTightBounds()
+        if lower is not None and upper is not None:
+            width, height = upper.x - lower.x, upper.z - lower.z
+            scale = min(.4, 1.5 / width if width else .4, 1.0 / height if height else .4)
+            label_node.setScale(scale)
+            label_node.setPos(-(lower.x + upper.x) * scale / 2, -.16,
+                              2.2 - (lower.z + upper.z) * scale / 2)
+
     def _build_viewport(self):
         frame = tuple(self.art_frame["frameSize"])
         viewport_width = round(
@@ -180,6 +234,7 @@ class ExplorationPage(MatteMenu):
             EYE_HEIGHT,
         )
         self._camera.setH(CAMERA_HEADINGS[self.session.facing])
+        self._refresh_party_panel()
         self.status_label["text"] = self._status_text()
 
     def _move_forward(self):

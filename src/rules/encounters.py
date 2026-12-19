@@ -315,7 +315,8 @@ def roll_treasure(table_id: str, roll_die: Callable[[int, int], int] = randint) 
 
 def enter_encounter(session: GameSession, encounter_id: str | None,
                     roll: Callable[[], float] | None = None, *,
-                    allow_completed: bool = False) -> Encounter | None:
+                    allow_completed: bool = False,
+                    roll_die: Callable[[int, int], int] | None = None) -> Encounter | None:
     """Try a cell's encounter on entry; unknown IDs are reserved content."""
     encounter = ENCOUNTERS.get(encounter_id)
     if encounter is None or session.active_encounter_id is not None:
@@ -324,8 +325,42 @@ def enter_encounter(session: GameSession, encounter_id: str | None,
         return None
     if encounter.chance < 1 and (roll or random)() >= encounter.chance:
         return None
+    session.encounter_report = ""
+    if encounter.id == "rocks_fall":
+        _rocks_fall(session, roll_die or randint)
     session.active_encounter_id = encounter.id
     return encounter
+
+
+def _rocks_fall(session: GameSession, roll_die: Callable[[int, int], int]):
+    """Selected members face a THAC0 19 attack and a breath save for half damage."""
+    results = []
+    for member in session.party.members:
+        def die(sides):
+            value = roll_die(1, sides)
+            if type(value) is not int or not 1 <= value <= sides:
+                raise ValueError("Die result outside its range")
+            return value
+
+        if die(2) == 1:
+            results.append((member, 0, f"{member.name or 'Unnamed'} avoids the rocks."))
+            continue
+        ac = member.armor_class
+        attack = die(20)
+        if attack < max(2, min(20, 19 - ac)):
+            results.append((member, 0, f"{member.name or 'Unnamed'} avoids the rocks (attack {attack} vs AC {ac})."))
+            continue
+        target = member.saving_throws.get("breath")
+        if target is None:
+            target = 20
+        saved = die(20) >= target
+        damage = die(6)
+        if saved:
+            damage //= 2
+        results.append((member, damage, f"{member.name or 'Unnamed'} {'saves' if saved else 'fails the save'} and takes {damage} damage."))
+    for member, damage, _ in results:
+        member.damage_taken += damage
+    session.encounter_report = "\n".join(report for _, _, report in results)
 
 
 def choice_effects(choice: Choice, roll_die: Callable[[int, int], int] = randint) -> tuple[Effect, ...]:

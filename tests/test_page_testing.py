@@ -262,6 +262,21 @@ def test_disabled_test_page_navigation_is_rejected(monkeypatch):
     assert fsm.accepted == []
 
 
+def test_exploration_test_page_builds_a_party_in_the_sandbox(monkeypatch):
+    monkeypatch.setattr(master_fsm, "ENABLE_TEST_PAGES", True)
+    monkeypatch.setattr(master_fsm, "ensure_textures", lambda: None)
+    fsm = make_fsm()
+    original_party = fsm.adventure_party
+    fsm.handle_test_page_selected("Exploration")
+    assert len(fsm.adventure_party.members) == 4
+    assert len({id(member) for member in fsm.adventure_party.members}) == 4
+    assert len({member.armor_class for member in fsm.adventure_party.members}) == 4
+    assert all(member.saving_throws["breath"] is not None for member in fsm.adventure_party.members)
+    assert fsm.game_session.party is fsm.adventure_party
+    fsm._restore_test_page_session()
+    assert fsm.adventure_party is original_party and not original_party.members
+
+
 def test_all_page_destinations_render_and_return_in_offscreen_fsm(
     monkeypatch, tmp_path
 ):

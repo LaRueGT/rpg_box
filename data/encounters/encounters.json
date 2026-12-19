@@ -5,11 +5,16 @@
       "art": "assets/characters/chainmail_guard.png", "text": "test encounter!", "once": true
     },
     {
+      "id": "rocks_fall", "name": "Rocks fall", "subtype": "trap",
+      "art": "assets/scenes/stone_doorway.png", "text": "Rocks fall from the ceiling!",
+      "once": true, "choices": [{"label": "Continue", "value": "resolve"}]
+    },
+    {
       "id": "entrance_door", "name": "Dungeon entrance",
       "art": "assets/scenes/stone_doorway.png",
       "text": "A stone doorway stands ahead. The first room waits beyond it.",
       "choices": [{"label": "Enter the room", "value": "enter_room", "effects": [
-        {"type": "teleport", "area_id": "first_room", "position": [1, 1], "facing": "north"},
+        {"type": "teleport", "area_id": "first_room", "position": [2, 1], "facing": "north"},
         {"type": "set_flag", "name": "first_room_entered"}
       ]}]
     },

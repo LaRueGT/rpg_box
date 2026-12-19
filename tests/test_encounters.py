@@ -15,13 +15,14 @@ from rules import adventure, encounters
 def test_test_encounter_triggers_once_per_session():
     session = GameSession(Party())
     adventure.apply_choice(session, adventure.ENTER_ROOM_CHOICE)
+    assert adventure.move_forward(session).moved
     result = adventure.move_forward(session)
     assert result.encounter_id == "test_guard"
-    assert session.position == (1, 2)
+    assert session.position == (2, 3)
     assert not adventure.move_forward(session).moved
     assert not encounters.resolve_encounter(session, "wrong")
     assert encounters.resolve_encounter(session, "resolve")
-    assert session.position == (1, 2)
+    assert session.position == (2, 3)
     session.facing = "south"
     assert adventure.move_forward(session).moved
     session.facing = "north"
@@ -111,8 +112,9 @@ def test_encounter_exploration_ui_round_trip():
         adventure.apply_choice(fsm.game_session, adventure.ENTER_ROOM_CHOICE)
         fsm.request("Exploration")
         messenger.send("w")
+        messenger.send("w")
         assert fsm.state == "Encounter"
-        assert fsm.game_session.position == (1, 2)
+        assert fsm.game_session.position == (2, 3)
         messenger.send("escape")
         assert fsm.state == "Main"
         fsm.main_begin_adventuring()
@@ -125,14 +127,44 @@ def test_encounter_exploration_ui_round_trip():
         assert button["text"] == "resolve"
         button["command"](*button["extraArgs"])
         assert fsm.state == "Exploration"
-        assert fsm.game_session.position == (1, 2)
+        assert fsm.game_session.position == (2, 3)
         assert fsm.game_session.facing == "north"
-        assert "faint scratches" in fsm.exploration_page.story_label["text"]
+        assert "opens into a room" in fsm.exploration_page.story_label["text"]
         messenger.send("s")
         messenger.send("w")
         messenger.send("s")
         messenger.send("w")
         assert fsm.state == "Exploration"
+    finally:
+        if fsm is not None:
+            fsm.request("Off")
+        base.destroy()
+
+
+def test_rocks_damage_visible_during_and_after_encounter(monkeypatch):
+    from master_fsm import MasterFSM
+
+    rolls = iter((2, 20, 1, 6))
+    monkeypatch.setattr(encounters, "randint", lambda low, high: next(rolls))
+    loadPrcFileData("", "window-type offscreen\naudio-library-name null")
+    base = ShowBase()
+    fsm = None
+    try:
+        fsm = MasterFSM(base)
+        member = fsm._make_test_character()
+        fsm.adventure_party.members.append(member)
+        adventure.apply_choice(fsm.game_session, adventure.ENTER_ROOM_CHOICE)
+        fsm.game_session.position = (2, 8)
+        fsm.request("Exploration")
+        assert fsm.exploration_page.party_label["text"].split()[-1] == "8"
+        messenger.send("w")
+        assert fsm.state == "Encounter"
+        assert member.current_hp == 2
+        assert fsm.matte_menu_page.party_label["text"].split()[-1] == "2"
+        assert encounters.resolve_encounter(fsm.game_session, "resolve")
+        fsm.request("Exploration")
+        assert fsm.exploration_page.party_label["text"].split()[-1] == "2"
+        assert fsm.game_session.party.members[0] is member
     finally:
         if fsm is not None:
             fsm.request("Off")

@@ -11,7 +11,7 @@ from rules import adventure, encounters
 
 def test_mapped_chest_rolls_once_and_completes():
     session = GameSession(Party())
-    chest = adventure.FIRST_ROOM_MAP.cell_at((2, 2)).objects[0].search.encounter_id
+    chest = adventure.FIRST_ROOM_MAP.cell_at((3, 6)).objects[0].search.encounter_id
     assert encounters.enter_encounter(session, chest).subtype == "treasure"
     rolls = iter((1, 6))
     assert encounters.resolve_encounter(session, "open", lambda low, high: next(rolls))
@@ -94,7 +94,7 @@ def test_roll_treasure_is_independent_and_returns_fresh_items():
 @pytest.mark.parametrize("facing", ["north", "east", "south", "west", None, "missing"])
 def test_teleport_authored_facing(tmp_path, facing):
     data = json.loads(encounters.ENCOUNTER_DATA_PATH.read_text())
-    effect = data["encounters"][1]["choices"][0]["effects"][0]
+    effect = next(e for e in data["encounters"] if e["id"] == "entrance_door")["choices"][0]["effects"][0]
     if facing == "missing":
         del effect["facing"]
     else:
@@ -112,7 +112,7 @@ def test_teleport_authored_facing(tmp_path, facing):
 @pytest.mark.parametrize("facing", ["up", "NORTH", "", 1, True, [], {}])
 def test_invalid_teleport_facing_rejected(tmp_path, facing):
     data = json.loads(encounters.ENCOUNTER_DATA_PATH.read_text())
-    data["encounters"][1]["choices"][0]["effects"][0]["facing"] = facing
+    next(e for e in data["encounters"] if e["id"] == "entrance_door")["choices"][0]["effects"][0]["facing"] = facing
     path = tmp_path / "encounters.json"
     path.write_text(json.dumps(data))
     with pytest.raises(ValueError):
