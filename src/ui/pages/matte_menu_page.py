@@ -14,8 +14,6 @@ from direct.showbase.DirectObject import DirectObject
 from direct.showbase.MessengerGlobal import messenger
 from panda3d.core import CardMaker, Filename, TextNode
 
-from rules import ability_rules
-
 
 class MatteMenu(DirectObject):
     """Display a sequence of art-and-text pages and then scene choices."""
@@ -90,15 +88,19 @@ class MatteMenu(DirectObject):
     def _make_party_panel(self):
         self.ui.make_label(self.party_frame, "NAME                 AC   HP",
                            scale=self.ui.SMALL, pos=(-.05, 0, .66), color=self.ui.GOLD)
+        self.party_label = self.ui.make_label(self.party_frame, "",
+                           scale=self.ui.SMALL, pos=(-.05, 0, .58), color=self.ui.PAPER)
+        self._refresh_party_panel()
+
+    def _refresh_party_panel(self):
         rows = []
         for member in self.session.party.members:
             try:
-                ac = ability_rules.armor_class(member.dexterity)
+                ac = member.armor_class
             except (AttributeError, TypeError, ValueError):
                 ac = "-"
-            rows.append(f"{member.name or 'Unnamed':<18.18} {ac:>3} {member.max_hp:>4}")
-        self.ui.make_label(self.party_frame, "\n".join(rows) or "(no party)",
-                           scale=self.ui.SMALL, pos=(-.05, 0, .58), color=self.ui.PAPER)
+            rows.append(f"{member.name or 'Unnamed':<18.18} {ac:>3} {member.current_hp:>4}")
+        self.party_label["text"] = "\n".join(rows) or "(no party)"
 
     def _make_status_panel(self):
         self.status_label = self.ui.make_label(
@@ -155,6 +157,7 @@ class MatteMenu(DirectObject):
         self.story_frame.verticalScroll["value"] = 0
 
     def display(self):
+        self._refresh_party_panel()
         self._show_page()
 
     def show_scene(self, scene):
@@ -162,6 +165,7 @@ class MatteMenu(DirectObject):
         self.pages = self._pages_from_scene(scene)
         self.page_index = 0
         self._finished_pages = False
+        self._refresh_party_panel()
         self.status_label["text"] = self._status_text()
         self._show_page()
 

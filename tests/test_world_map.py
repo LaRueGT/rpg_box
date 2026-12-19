@@ -22,40 +22,57 @@ def test_first_room_map_defines_cells_boundaries_and_reserved_encounter():
 
     assert world_map.id == adventure.FIRST_ROOM_ID
     assert world_map.cell_size_feet == 10
-    assert world_map.start_position == adventure.FIRST_ROOM_START == (1, 1)
+    assert world_map.start_position == adventure.FIRST_ROOM_START == (2, 1)
     assert world_map.start_facing == "north"
-    assert world_map.bounds == (1, 2, 1, 2)
-    assert len({cell.id for cell in world_map.cells}) == 4
-    assert len({cell.position for cell in world_map.cells}) == 4
+    assert world_map.bounds == (1, 3, 1, 9)
+    assert len({cell.id for cell in world_map.cells}) == 15
+    assert len({cell.position for cell in world_map.cells}) == 15
     assert all(set(cell.boundaries) == set(DIRECTION_OFFSETS) for cell in world_map.cells)
-    assert world_map.cell_at((2, 2)).encounter_id is None
-    assert world_map.cell_at((2, 2)).event_ids == ()
-    assert world_map.cell_at((2, 2)).objects[0].model == "treasure_chest.egg"
-    assert world_map.cell_at((1, 1)).objects == ()
-    assert world_map.boundary_at((1, 1), "south").target_area_id == "dungeon_entrance"
+    assert world_map.cell_at((3, 6)).encounter_id is None
+    assert world_map.cell_at((3, 6)).event_ids == ()
+    assert world_map.cell_at((3, 6)).objects[0].model == "treasure_chest.egg"
+    assert world_map.cell_at((2, 1)).objects == ()
+    assert world_map.boundary_at((2, 1), "south").target_area_id == "dungeon_entrance"
+
+
+def test_first_room_path_layout():
+    world_map = load_world_map()
+    positions = {(2, y) for y in range(1, 10)} | {
+        (x, y) for x in (1, 3) for y in range(4, 7)
+    }
+    assert {cell.position for cell in world_map.cells} == positions
+    for cell in world_map.cells:
+        for direction, (dx, dy) in DIRECTION_OFFSETS.items():
+            neighbor = (cell.x + dx, cell.y + dy)
+            if neighbor in positions:
+                assert cell.boundaries[direction].is_traversable
+            elif (cell.position, direction) != ((2, 1), "south"):
+                assert cell.boundaries[direction].kind == "wall"
+    assert world_map.cell_at((2, 3)).encounter_id == "test_guard"
+    assert world_map.cell_at((2, 9)).encounter_id == "rocks_fall"
 
 
 def test_map_supports_irregular_walkable_shapes(tmp_path):
     def remove_north_east_cell(raw_map):
-        raw_map["cells"] = raw_map["cells"][:3]
-        raw_map["cells"][1]["boundaries"]["north"] = {"type": "wall"}
-        raw_map["cells"][2]["boundaries"]["east"] = {"type": "wall"}
+        raw_map["cells"] = [cell for cell in raw_map["cells"] if (cell["x"], cell["y"]) != (3, 6)]
+        next(cell for cell in raw_map["cells"] if (cell["x"], cell["y"]) == (2, 6))["boundaries"]["east"] = {"type": "wall"}
+        next(cell for cell in raw_map["cells"] if (cell["x"], cell["y"]) == (3, 5))["boundaries"]["north"] = {"type": "wall"}
 
     world_map = _write_map(tmp_path, remove_north_east_cell)
 
-    assert len(world_map.cells) == 3
-    assert world_map.cell_at((2, 2)) is None
-    assert world_map.cell_at((1, 2)) is not None
+    assert len(world_map.cells) == 14
+    assert world_map.cell_at((3, 6)) is None
+    assert world_map.cell_at((2, 6)) is not None
 
 
 @pytest.mark.parametrize(
     ("change", "message"),
     [
         (lambda data: data["cells"][1].update(id=1), "duplicate cell id"),
-        (lambda data: data["cells"][1].update(x=1, y=1), "duplicate cell coordinates"),
+        (lambda data: data["cells"][1].update(x=2, y=1), "duplicate cell coordinates"),
         (lambda data: data["cells"][0].update(x=0), "one-based positive integers"),
         (lambda data: data["cells"][0]["boundaries"].pop("north"), "must define north"),
-        (lambda data: data["cells"][1]["boundaries"].update(west={"type": "wall"}),
+        (lambda data: data["cells"][1]["boundaries"].update(south={"type": "wall"}),
          "does not match"),
         (lambda data: data["cells"][0]["boundaries"].update(west={"type": "open"}),
          "opens into a missing cell"),
@@ -80,33 +97,36 @@ def test_adventure_movement_uses_map_edges_and_searches_chest():
 
     movement = adventure.move_forward(session)
     assert movement.moved
+    assert movement.encounter_id is None
+    movement = adventure.move_forward(session)
+    assert movement.moved
     assert movement.encounter_id == "test_guard"
-    assert session.position == (1, 2)
-    assert "faint scratches" in adventure.scene_for_session(session)["pages"][0]["text"]
+    assert session.position == (2, 3)
+    assert "hallway" in adventure.scene_for_session(session)["pages"][0]["text"]
     assert encounters.resolve_encounter(session, "resolve")
 
-    session.facing = "north"
+    session.facing = "east"
     blocked = adventure.move_forward(session)
     assert not blocked.moved
-    assert session.position == (1, 2)
+    assert session.position == (2, 3)
     assert session.event_flags == {"first_room_entered": True}
 
-    session.position = (1, 1)
+    session.facing = "north"
+    for _ in range(3):
+        assert adventure.move_forward(session).moved
     session.facing = "east"
     assert adventure.move_forward(session).moved
-    session.facing = "north"
-    assert adventure.move_forward(session).moved
-    assert session.position == (2, 2)
+    assert session.position == (3, 6)
     assert session.active_encounter_id is None
     assert "chest" in adventure.scene_for_session(session)["pages"][0]["text"].lower()
     assert session.event_flags == {"first_room_entered": True}
     assert adventure.search(session, "treasure-chest").encounter_id == "first_room_treasure"
     assert encounters.resolve_encounter(session, "open", lambda low, high: 1)
 
-    session.position = (1, 1)
+    session.position = (2, 1)
     session.facing = "south"
     exit_doorway = adventure.move_forward(session)
     assert not exit_doorway.moved
     assert exit_doorway.exit_area_id == adventure.DUNGEON_ENTRANCE_ID
     assert exit_doorway.encounter_id == "room_exit"
-    assert session.position == (1, 1)
+    assert session.position == (2, 1)

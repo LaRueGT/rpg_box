@@ -65,6 +65,7 @@ def test_movement_clock_uses_slowest_member_and_only_advances_on_movement():
     assert adventure.move_forward(session).moved
     assert session.elapsed_seconds == 67
     assert session.time_display == "12:01 PM"
+    session.facing = "east"
     assert not adventure.move_forward(session).moved
     assert session.elapsed_seconds == 67
     session.facing = "south"
@@ -92,11 +93,12 @@ def test_immobile_party_cannot_enter_a_cell():
 def test_encounter_cell_advances_time_before_encounter():
     session = GameSession(Party())
     adventure.apply_choice(session, adventure.ENTER_ROOM_CHOICE)
+    assert adventure.move_forward(session).moved
     result = adventure.move_forward(session)
     assert result.moved and result.encounter_id == "test_guard"
-    assert session.elapsed_seconds == 50
+    assert session.elapsed_seconds == 100
     assert not adventure.move_forward(session).moved
-    assert session.elapsed_seconds == 50
+    assert session.elapsed_seconds == 100
 
 
 def test_matte_status_includes_session_time():
@@ -105,6 +107,26 @@ def test_matte_status_includes_session_time():
     session = GameSession(Party(), elapsed_seconds=61)
     page = SimpleNamespace(session=session)
     assert "TIME  12:01 PM" in MatteMenu._status_text(page)
+
+
+def test_party_panel_refreshes_damage_and_equipped_ac():
+    from model.character import Character
+    from model.item import EquipmentSlot, Item, ItemType
+    from rules.equipment_rules import equip_item
+    from ui.pages.matte_menu_page import MatteMenu
+
+    character = Character()
+    character.name = "Hero"
+    character.max_hp = 10
+    armor = character.inventory.add(Item("Plate mail", 0, item_type=ItemType.ARMOR))
+    equip_item(character, armor, EquipmentSlot.BODY_ARMOR)
+    party = Party()
+    party.members.append(character)
+    page = SimpleNamespace(session=GameSession(party), party_label={})
+    character.damage_taken = 4
+    MatteMenu._refresh_party_panel(page)
+    assert "Hero" in page.party_label["text"]
+    assert page.party_label["text"].split()[-2:] == ["3", "6"]
 
 
 def test_enter_room_choice_updates_session_and_returns_room_scene():
@@ -164,7 +186,7 @@ def test_entering_adventure_again_shows_the_session_room():
     scene = adventure.scene_for_session(session)
 
     assert scene["choices"] == []
-    assert "stone room" in scene["pages"][0]["text"]
+    assert "hallway" in scene["pages"][0]["text"]
 
 
 def test_exit_and_reenter_room_preserves_visit_flag():

@@ -5,12 +5,22 @@ Place an encounter by setting a cell's or doorway's `encounter_id` to an ID in
 the encounter and treasure-table dictionaries; `ENCOUNTERS` and `TREASURE_TABLES`
 are loaded at startup. Each encounter has `id`, `name`, `art`, `text`, optional
 `subtype` (`generic`, `treasure`, `character`, `combat`, or `trap`), `once`,
-`chance`, and `choices`. Subtypes are descriptive; effects determine behavior.
+`chance`, and `choices`. Subtypes are descriptive; effects determine behavior,
+except for the specific entry-triggered `rocks_fall` encounter described below.
 `once` defaults to false and `chance` defaults to 1. Unknown map IDs do not trigger.
 
 An active encounter remains pending if the player leaves for the main menu.
 Resolving it preserves location and facing unless an effect changes them.
 Encounter state is currently in memory only, like the rest of the adventure session.
+
+On entry, `rocks_fall` independently gives each party member a 50% chance of
+being targeted. Each targeted member faces a 1d20 attack against their equipped
+descending armor class, using THAC0 19 (a roll of 1 misses and 20 hits).
+Each struck member rolls 1d20 against their breath saving throw
+and takes 1d6 damage, halved and rounded down on a successful save. A member
+without a saving-throw target uses 20. The encounter reports the individual
+results and does not trigger again after it is resolved. Damage reduces current
+HP to a minimum of zero; death and recovery rules are not yet implemented.
 
 Doorways can also specify an `encounter_id` on their boundary; the first-room
 exit uses `room_exit`. The initial entrance uses `entrance_door`. These are

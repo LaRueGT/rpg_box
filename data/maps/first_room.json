@@ -3,67 +3,25 @@
   "name": "First Room",
   "cell_size_feet": 10,
   "start": {
-    "x": 1,
+    "x": 2,
     "y": 1,
     "facing": "north"
   },
   "cells": [
-    {
-      "id": 1,
-      "x": 1,
-      "y": 1,
-      "description": "You stand in the south-west corner of a quiet stone room. The doorway back outside is behind you.",
-      "boundaries": {
-        "north": {"type": "open"},
-        "east": {"type": "open"},
-        "south": {"type": "doorway", "id": "room_exit", "target_area_id": "dungeon_entrance", "encounter_id": "room_exit"},
-        "west": {"type": "wall"}
-      },
-      "encounter_id": null,
-      "event_ids": []
-    },
-    {
-      "id": 2,
-      "x": 2,
-      "y": 1,
-      "description": "The southern wall is rough and bare; worn flagstones lead north and west.",
-      "boundaries": {
-        "north": {"type": "open"},
-        "east": {"type": "wall"},
-        "south": {"type": "wall"},
-        "west": {"type": "open"}
-      },
-      "encounter_id": null,
-      "event_ids": []
-    },
-    {
-      "id": 3,
-      "x": 1,
-      "y": 2,
-      "description": "The stones beneath your feet are cool, and faint scratches mark the western wall.",
-      "boundaries": {
-        "north": {"type": "wall"},
-        "east": {"type": "open"},
-        "south": {"type": "open"},
-        "west": {"type": "wall"}
-      },
-      "encounter_id": "test_guard",
-      "event_ids": []
-    },
-    {
-      "id": 4,
-      "x": 2,
-      "y": 2,
-      "description": "A small wooden chest rests in the center of the floor, its contents yet unknown.",
-      "boundaries": {
-        "north": {"type": "wall"},
-        "east": {"type": "wall"},
-        "south": {"type": "open"},
-        "west": {"type": "open"}
-      },
-      "objects": [{"id": "treasure-chest", "model": "treasure_chest.egg", "search_label": "Wooden chest", "search": {"encounter_id": "first_room_treasure", "chance": 1.0, "repeat": true}}],
-      "encounter_id": null,
-      "event_ids": []
-    }
+    {"id": 1, "x": 2, "y": 1, "description": "A narrow hallway leads north. The doorway outside is behind you.", "boundaries": {"north": {"type": "open"}, "east": {"type": "wall"}, "south": {"type": "doorway", "id": "room_exit", "target_area_id": "dungeon_entrance", "encounter_id": "room_exit"}, "west": {"type": "wall"}}},
+    {"id": 2, "x": 2, "y": 2, "description": "The narrow stone hallway continues north.", "boundaries": {"north": {"type": "open"}, "east": {"type": "wall"}, "south": {"type": "open"}, "west": {"type": "wall"}}},
+    {"id": 3, "x": 2, "y": 3, "description": "The hallway opens into a room to the north.", "boundaries": {"north": {"type": "open"}, "east": {"type": "wall"}, "south": {"type": "open"}, "west": {"type": "wall"}}, "encounter_id": "test_guard"},
+    {"id": 4, "x": 1, "y": 4, "description": "You stand in the southwest corner of a stone room.", "boundaries": {"north": {"type": "open"}, "east": {"type": "open"}, "south": {"type": "wall"}, "west": {"type": "wall"}}},
+    {"id": 5, "x": 2, "y": 4, "description": "The hallway opens into a broad stone room.", "boundaries": {"north": {"type": "open"}, "east": {"type": "open"}, "south": {"type": "open"}, "west": {"type": "open"}}},
+    {"id": 6, "x": 3, "y": 4, "description": "You stand in the southeast corner of the room.", "boundaries": {"north": {"type": "open"}, "east": {"type": "wall"}, "south": {"type": "wall"}, "west": {"type": "open"}}},
+    {"id": 7, "x": 1, "y": 5, "description": "The western wall is rough and bare.", "boundaries": {"north": {"type": "open"}, "east": {"type": "open"}, "south": {"type": "open"}, "west": {"type": "wall"}}},
+    {"id": 8, "x": 2, "y": 5, "description": "You stand in the center of the room.", "boundaries": {"north": {"type": "open"}, "east": {"type": "open"}, "south": {"type": "open"}, "west": {"type": "open"}}},
+    {"id": 9, "x": 3, "y": 5, "description": "The eastern wall is rough and bare.", "boundaries": {"north": {"type": "open"}, "east": {"type": "wall"}, "south": {"type": "open"}, "west": {"type": "open"}}},
+    {"id": 10, "x": 1, "y": 6, "description": "You stand in the northwest corner of the room.", "boundaries": {"north": {"type": "wall"}, "east": {"type": "open"}, "south": {"type": "open"}, "west": {"type": "wall"}}},
+    {"id": 11, "x": 2, "y": 6, "description": "Another narrow hallway leads north.", "boundaries": {"north": {"type": "open"}, "east": {"type": "open"}, "south": {"type": "open"}, "west": {"type": "open"}}},
+    {"id": 12, "x": 3, "y": 6, "description": "A small wooden chest rests in the northeast corner.", "boundaries": {"north": {"type": "wall"}, "east": {"type": "wall"}, "south": {"type": "open"}, "west": {"type": "open"}}, "objects": [{"id": "treasure-chest", "model": "treasure_chest.egg", "search_label": "Wooden chest", "search": {"encounter_id": "first_room_treasure", "chance": 1.0, "repeat": true}}]},
+    {"id": 13, "x": 2, "y": 7, "description": "The northern hallway stretches ahead.", "boundaries": {"north": {"type": "open"}, "east": {"type": "wall"}, "south": {"type": "open"}, "west": {"type": "wall"}}},
+    {"id": 14, "x": 2, "y": 8, "description": "Loose stones cover the hallway floor.", "boundaries": {"north": {"type": "open"}, "east": {"type": "wall"}, "south": {"type": "open"}, "west": {"type": "wall"}}},
+    {"id": 15, "x": 2, "y": 9, "description": "The hallway ends beneath a cracked ceiling.", "boundaries": {"north": {"type": "wall"}, "east": {"type": "wall"}, "south": {"type": "open"}, "west": {"type": "wall"}}, "encounter_id": "rocks_fall"}
   ]
 }

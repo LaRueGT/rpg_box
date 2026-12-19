@@ -11,6 +11,7 @@ from model.party import Party
 from rules import adventure, encounters
 from tools.generate_textures import ensure_textures
 from ui import gui
+from ui.pages import exploration_page
 from ui.pages.exploration_page import (
     EYE_HEIGHT,
     SKY_BLUE,
@@ -53,13 +54,28 @@ def test_exploration_page_renders_room_and_releases_viewport(tmp_path):
                    zip(right_edge_pixel, SKY_BLUE)) > .03
 
         surfaces = list(page._room.getChildren())
-        assert len(surfaces) == 13
+        assert len(surfaces) == 43
+        for encounter_id, label, position in (
+            ("test_guard", "Test Character", (8, 15, 0)),
+            ("first_room_treasure", "Treasure", (18, 45, 0)),
+            ("rocks_fall", "Rocks Fall", (8, 75, 0)),
+        ):
+            sign = page._room.find(f"**/signpost-{encounter_id}")
+            assert tuple(sign.getPos()) == pytest.approx(position)
+            assert sign.getH() == 0
+            text = sign.find("**/signpost-label")
+            assert text.node().getText() == label
+            assert text.node().getFont() == ui.selection_font
+            assert text.getY(sign) == pytest.approx(-.16)
+            lower, upper = text.getTightBounds(sign)
+            assert -.8 <= lower.x <= upper.x <= .8
+            assert 1.65 <= lower.z <= upper.z <= 2.75
         chest = page._room.find("**/treasure-chest")
         assert not chest.isEmpty()
         chest_min, chest_max = chest.getTightBounds(page._room)
         assert chest_min.z == pytest.approx(0)
-        assert (chest_min.y + chest_max.y) / 2 == pytest.approx(TILE_SIZE / 2)
-        assert (chest_min.x + chest_max.x) / 2 == pytest.approx(TILE_SIZE / 2)
+        assert (chest_min.y + chest_max.y) / 2 == pytest.approx(4.5 * TILE_SIZE)
+        assert (chest_min.x + chest_max.x) / 2 == pytest.approx(1.5 * TILE_SIZE)
         floor_positions = {
             tuple(round(value) for value in surface.getPos(page._room))
             for surface in surfaces if surface.getName().startswith("floor-")
@@ -68,21 +84,18 @@ def test_exploration_page_renders_room_and_releases_viewport(tmp_path):
             tuple(round(value) for value in surface.getPos(page._room))
             for surface in surfaces if surface.getName().startswith("boundary-")
         }
+        positions = {(2, y) for y in range(1, 10)} | {
+            (x, y) for x in (1, 3) for y in range(4, 7)
+        }
         assert floor_positions == {
-            (-TILE_SIZE / 2, -TILE_SIZE / 2, 0),
-            (-TILE_SIZE / 2, TILE_SIZE / 2, 0),
-            (TILE_SIZE / 2, -TILE_SIZE / 2, 0),
-            (TILE_SIZE / 2, TILE_SIZE / 2, 0),
+            ((x - 1.5) * TILE_SIZE, (y - 1.5) * TILE_SIZE, 0)
+            for x, y in positions
         }
         assert boundary_positions == {
-            (-TILE_SIZE, -TILE_SIZE / 2, 0),
-            (-TILE_SIZE / 2, -TILE_SIZE, 0),
-            (TILE_SIZE, -TILE_SIZE / 2, 0),
-            (TILE_SIZE / 2, -TILE_SIZE, 0),
-            (-TILE_SIZE, TILE_SIZE / 2, 0),
-            (-TILE_SIZE / 2, TILE_SIZE, 0),
-            (TILE_SIZE, TILE_SIZE / 2, 0),
-            (TILE_SIZE / 2, TILE_SIZE, 0),
+            ((x - 1.5 + dx / 2) * TILE_SIZE,
+             (y - 1.5 + dy / 2) * TILE_SIZE, 0)
+            for x, y in positions for dx, dy in ((0, 1), (1, 0), (0, -1), (-1, 0))
+            if (x + dx, y + dy) not in positions
         }
         assert page._buffer.getXSize() > 0
         assert page._buffer.getYSize() == 480
@@ -111,7 +124,7 @@ def test_exploration_page_renders_room_and_releases_viewport(tmp_path):
                    zip(page._buffer.getClearColor(), SKY_BLUE))
         assert page._art_card.getTexture() == page._viewport_texture
         assert tuple(round(value, 2) for value in page._camera.getPos(base.render)) == (
-            -TILE_SIZE / 2, -TILE_SIZE / 2, EYE_HEIGHT,
+            TILE_SIZE / 2, -TILE_SIZE / 2, EYE_HEIGHT,
         )
         assert abs(page._camera.getH(base.render)) < .001
         assert output_count == base.graphicsEngine.getNumWindows() - 1
@@ -130,9 +143,9 @@ def test_exploration_page_renders_room_and_releases_viewport(tmp_path):
             assert f"POS   {position[0]},{position[1]}" in page.status_label["text"]
             assert f"FACE  {facing.upper()}" in page.status_label["text"]
 
-        send_key("a", (1, 1), "west", 90)
-        send_key("d", (1, 1), "north", 0)
-        send_key("s", (1, 1), "south", 180)
+        send_key("a", (2, 1), "west", 90)
+        send_key("d", (2, 1), "north", 0)
+        send_key("s", (2, 1), "south", 180)
         base.graphicsEngine.renderFrame()
         doorway_view = PNMImage()
         assert page._buffer.getScreenshot(doorway_view)
@@ -142,30 +155,29 @@ def test_exploration_page_renders_room_and_releases_viewport(tmp_path):
         received = []
         listener = DirectObject()
         listener.accept("encounter_started", received.append)
-        send_key("w", (1, 1), "south", 180)
+        send_key("w", (2, 1), "south", 180)
         assert received == ["room_exit"]
         assert session.area_id == adventure.FIRST_ROOM_ID
         assert encounters.resolve_encounter(session, "stay")
         listener.ignoreAll()
-        send_key("s", (1, 1), "north", 0)
+        send_key("s", (2, 1), "north", 0)
         assert not page._exit_pending
         assert page.buttons._items[0]["text"] == "Search"
-        send_key("w", (1, 2), "north", 0)
+        send_key("w", (2, 2), "north", 0)
         assert session.elapsed_seconds == 50
         assert "TIME  12:00 PM" in page.status_label["text"]
-        assert "faint scratches" in page.story_label["text"].lower()
-        send_key("w", (1, 2), "north", 0)
-        send_key("d", (1, 2), "east", -90)
-        send_key("w", (2, 2), "east", -90)
+        assert "hallway" in page.story_label["text"].lower()
+        send_key("w", (2, 3), "north", 0)
         assert "TIME  12:01 PM" in page.status_label["text"]
-        send_key("w", (2, 2), "east", -90)
-        send_key("d", (2, 2), "south", 180)
-        send_key("w", (2, 1), "south", 180)
-        send_key("d", (2, 1), "west", 90)
-        send_key("w", (1, 1), "west", 90)
-        send_key("w", (1, 1), "west", 90)
-        send_key("s", (1, 1), "east", -90)
-        send_key("w", (2, 1), "east", -90)
+        send_key("d", (2, 3), "east", -90)
+        send_key("w", (2, 3), "east", -90)
+        send_key("a", (2, 3), "north", 0)
+        send_key("w", (2, 4), "north", 0)
+        send_key("d", (2, 4), "east", -90)
+        send_key("w", (3, 4), "east", -90)
+        send_key("w", (3, 4), "east", -90)
+        send_key("s", (3, 4), "west", 90)
+        send_key("w", (2, 4), "west", 90)
 
         page.destroy()
         ui.clear_gui()
@@ -175,16 +187,16 @@ def test_exploration_page_renders_room_and_releases_viewport(tmp_path):
         )
         pages.append(page)
         assert tuple(round(value, 2) for value in
-                    page._camera.getPos(base.render)) == (5, -5, EYE_HEIGHT)
-        assert page._camera.getH(base.render) == pytest.approx(-90)
-        assert "POS   2,1" in page.status_label["text"]
-        assert "FACE  EAST" in page.status_label["text"]
+                    page._camera.getPos(base.render)) == (5, 25, EYE_HEIGHT)
+        assert page._camera.getH(base.render) == pytest.approx(90)
+        assert "POS   2,4" in page.status_label["text"]
+        assert "FACE  WEST" in page.status_label["text"]
 
-        session.position = (1, 1)
+        session.position = (2, 1)
         session.facing = "north"
         page.destroy()
         messenger.send("w")
-        assert session.position == (1, 1)
+        assert session.position == (2, 1)
         assert session.facing == "north"
     finally:
         for existing_page in pages:
@@ -204,7 +216,7 @@ def test_search_choices_update_time_and_start_chest_encounter(tmp_path):
     listener = DirectObject()
     try:
         ui = gui.GuiRoot(base)
-        session = GameSession(Party(), area_id=adventure.FIRST_ROOM_ID, position=(2, 2))
+        session = GameSession(Party(), area_id=adventure.FIRST_ROOM_ID, position=(3, 6))
         page = ExplorationPage(base, ui, session, texture_paths=textures)
         page.display()
         received = []
@@ -234,8 +246,9 @@ def test_search_choices_update_time_and_start_chest_encounter(tmp_path):
 def test_model_placement_follows_map_cell(tmp_path, monkeypatch):
     world_map = adventure.FIRST_ROOM_MAP
     cells = list(world_map.cells)
-    objects = cells[3].objects
-    cells[3] = replace(cells[3], objects=())
+    chest_index = next(i for i, cell in enumerate(cells) if cell.position == (3, 6))
+    objects = cells[chest_index].objects
+    cells[chest_index] = replace(cells[chest_index], objects=())
     cells[0] = replace(cells[0], objects=objects)
     monkeypatch.setattr(adventure, "FIRST_ROOM_MAP", replace(world_map, cells=tuple(cells)))
     textures = ensure_textures(tmp_path)
@@ -246,9 +259,41 @@ def test_model_placement_follows_map_cell(tmp_path, monkeypatch):
         ui = gui.GuiRoot(base)
         page = ExplorationPage(base, ui, GameSession(Party()), texture_paths=textures)
         lower, upper = page._room.find("**/treasure-chest").getTightBounds(page._room)
-        assert (lower.x + upper.x) / 2 == pytest.approx(-TILE_SIZE / 2)
+        assert (lower.x + upper.x) / 2 == pytest.approx(TILE_SIZE / 2)
         assert (lower.y + upper.y) / 2 == pytest.approx(-TILE_SIZE / 2)
         assert lower.z == pytest.approx(0)
+        sign = page._room.find("**/signpost-first_room_treasure")
+        assert tuple(sign.getPos()) == pytest.approx((8, -5, 0))
+    finally:
+        if page is not None:
+            page.destroy()
+        base.destroy()
+
+
+def test_custom_signpost_uses_model_and_fits_long_label(tmp_path, monkeypatch):
+    model_path = exploration_page.SIGNPOST_MODEL.with_name("treasure_chest.egg")
+    monkeypatch.setattr(exploration_page, "SIGNPOST_MODEL", model_path)
+    monkeypatch.setattr(exploration_page, "ENCOUNTER_SIGNPOSTS", (
+        ("rocks_fall", "A very long warning about falling rocks", (-2, 1), 90),
+        ("missing", "Not placed", (0, 0), 0),
+    ))
+    textures = ensure_textures(tmp_path)
+    loadPrcFileData("", "window-type offscreen\naudio-library-name null")
+    base = ShowBase()
+    page = None
+    try:
+        ui = gui.GuiRoot(base)
+        page = ExplorationPage(base, ui, GameSession(Party()), texture_paths=textures)
+        sign = page._room.find("**/signpost-rocks_fall")
+        assert tuple(sign.getPos()) == pytest.approx((3, 76, 0))
+        assert sign.getH() == pytest.approx(90)
+        assert sign.find("**/parchment").isEmpty()
+        assert sign.getNumChildren() == 2
+        assert page._room.find("**/signpost-missing").isEmpty()
+        text = sign.find("**/signpost-label")
+        lower, upper = text.getTightBounds(sign)
+        assert -.8 <= lower.x <= upper.x <= .8
+        assert 1.65 <= lower.z <= upper.z <= 2.75
     finally:
         if page is not None:
             page.destroy()

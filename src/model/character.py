@@ -25,11 +25,16 @@ class Character:
             "spells_rods_staves": None,
         }
         self.max_hp = 0
+        self.damage_taken = 0
         self.hp_fraction = 0
         self.name = ""
         from model.inventory import Inventory
 
         self.inventory = Inventory(owner=self)
+
+    @property
+    def current_hp(self):
+        return max(0, self.max_hp - self.damage_taken)
 
     def add_item(self, item, quantity=1, weight=None):
         """Add a small inventory entry; rules resolve its weight later."""

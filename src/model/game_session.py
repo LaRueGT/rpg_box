@@ -20,6 +20,7 @@ class GameSession:
     pending_treasure: list[Item] | None = None
     elapsed_seconds: int = 0
     treasure_contents: dict[str, list[Item]] = field(default_factory=dict)
+    encounter_report: str = ""
 
     @property
     def time_display(self) -> str:

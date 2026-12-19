@@ -4,7 +4,6 @@ from direct.gui.DirectGui import DirectButton, DirectLabel
 from DirectGuiExtension.DirectGridSizer import DirectGridSizer
 from direct.showbase.DirectObject import DirectObject
 from model import party
-from rules import ability_rules
 from panda3d.core import TextNode
 
 
@@ -129,12 +128,12 @@ class MainMenu(DirectObject):
 
     def update_party_display(self):
         """Refresh the party summary shown in the main-menu content frame."""
-        heading = "{:<24}{:>4}{:>8}".format("Name", "AC", "Max HP")
+        heading = "{:<24}{:>4}{:>8}".format("Name", "AC", "HP")
         members = "\n".join(
             "{:<24}{:>4}{:>8}".format(
                 member.name,
                 self._armor_class(member),
-                member.max_hp,
+                member.current_hp,
             )
             for member in self.party.members
         )
@@ -144,6 +143,6 @@ class MainMenu(DirectObject):
     @staticmethod
     def _armor_class(character):
         try:
-            return ability_rules.armor_class(character.dexterity)
+            return character.armor_class
         except (AttributeError, TypeError, ValueError):
             return "-"
