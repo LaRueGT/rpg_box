@@ -145,7 +145,7 @@ def test_encounter_exploration_ui_round_trip():
 def test_rocks_damage_visible_during_and_after_encounter(monkeypatch):
     from master_fsm import MasterFSM
 
-    rolls = iter((2, 20, 1, 6))
+    rolls = iter((1, 4))
     monkeypatch.setattr(encounters, "randint", lambda low, high: next(rolls))
     loadPrcFileData("", "window-type offscreen\naudio-library-name null")
     base = ShowBase()
@@ -157,14 +157,16 @@ def test_rocks_damage_visible_during_and_after_encounter(monkeypatch):
         adventure.apply_choice(fsm.game_session, adventure.ENTER_ROOM_CHOICE)
         fsm.game_session.position = (2, 8)
         fsm.request("Exploration")
-        assert fsm.exploration_page.party_labels[0]["text"].split()[-1] == "8"
+        assert fsm.exploration_page.party_hp_labels[0]["text"] == "8"
         messenger.send("w")
         assert fsm.state == "Encounter"
-        assert member.current_hp == 2
-        assert fsm.matte_menu_page.party_labels[0]["text"].split()[-1] == "2"
+        assert member.current_hp == 4
+        assert fsm.matte_menu_page.party_hp_labels[0]["text"] == "4"
+        assert "paralysis/petrify save 1" in fsm.matte_menu_page.story_label["text"]
+        assert "takes 4 damage" in fsm.matte_menu_page.story_label["text"]
         assert encounters.resolve_encounter(fsm.game_session, "resolve")
         fsm.request("Exploration")
-        assert fsm.exploration_page.party_labels[0]["text"].split()[-1] == "2"
+        assert fsm.exploration_page.party_hp_labels[0]["text"] == "4"
         assert fsm.game_session.party.members[0] is member
     finally:
         if fsm is not None:

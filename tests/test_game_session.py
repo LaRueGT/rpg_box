@@ -133,7 +133,8 @@ def test_party_panel_refreshes_damage_and_equipped_ac():
         character.damage_taken = 4
         page._refresh_party_panel()
         assert "Hero" in page.party_labels[0]["text"]
-        assert page.party_labels[0]["text"].split()[-2:] == ["3", "6"]
+        assert page.party_labels[0]["text"].split()[-1] == "3"
+        assert page.party_hp_labels[0]["text"] == "6"
     finally:
         if page is not None:
             page.destroy()
