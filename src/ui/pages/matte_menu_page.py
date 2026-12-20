@@ -95,15 +95,19 @@ class MatteMenu(DirectObject):
         return list(pages or [{"text": ""}])
 
     def _make_party_panel(self):
-        self.ui.make_label(self.party_frame, "NAME                 AC   HP",
+        self.ui.make_label(self.party_frame, "NAME                 AC",
                            scale=self.ui.SMALL, pos=(-.05, 0, .66), color=self.ui.GOLD)
+        self.ui.make_label(self.party_frame, "HP", scale=self.ui.SMALL,
+                           pos=(.93, 0, .66), align=TextNode.ARight, color=self.ui.GOLD)
         self.party_labels = []
+        self.party_hp_labels = []
         self._refresh_party_panel()
 
     def _refresh_party_panel(self):
-        for label in self.party_labels:
+        for label in self.party_labels + self.party_hp_labels:
             label.destroy()
         self.party_labels.clear()
+        self.party_hp_labels.clear()
         members = self.session.party.members
         self.selected_member_index = min(self.selected_member_index, max(0, len(members) - 1))
         for index, member in enumerate(members):
@@ -113,7 +117,7 @@ class MatteMenu(DirectObject):
                 ac = "-"
             selected = index == self.selected_member_index
             label = self.ui.make_label(
-                self.party_frame, f"{member.name or 'Unnamed':<18.18} {ac:>3} {member.current_hp:>4}",
+                self.party_frame, f"{member.name or 'Unnamed':<18.18} {ac:>3}",
                 scale=self.ui.SMALL, pos=(-.05, 0, .58 - index * .06),
                 color=(1, 1, 1, 1) if selected else self.ui.PAPER,
             )
@@ -121,6 +125,19 @@ class MatteMenu(DirectObject):
                 label["text_shadow"] = (1, 1, 1, 1)
                 label.component("text0").textNode.setShadow(.04, 0)
             self.party_labels.append(label)
+            hp_color = (1, 1, 1, 1) if selected else self.ui.PAPER
+            wounded = member.max_hp > 0 and member.current_hp * 2 <= member.max_hp
+            if wounded:
+                hp_color = ((1, 0, 0, 1) if member.current_hp * 4 <= member.max_hp
+                            else (1, 1, 0, 1))
+            hp_label = self.ui.make_label(
+                self.party_frame, str(member.current_hp), scale=self.ui.SMALL,
+                pos=(.93, 0, .58 - index * .06), align=TextNode.ARight, color=hp_color,
+            )
+            if wounded:
+                hp_label["text_shadow"] = hp_color
+                hp_label.component("text0").textNode.setShadow(.04, 0)
+            self.party_hp_labels.append(hp_label)
         if not members:
             self.party_labels.append(self.ui.make_label(
                 self.party_frame, "(no party)", scale=self.ui.SMALL,
