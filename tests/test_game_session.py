@@ -110,9 +110,12 @@ def test_matte_status_includes_session_time():
 
 
 def test_party_panel_refreshes_damage_and_equipped_ac():
+    from direct.showbase.ShowBase import ShowBase
+    from panda3d.core import loadPrcFileData
     from model.character import Character
     from model.item import EquipmentSlot, Item, ItemType
     from rules.equipment_rules import equip_item
+    from ui.gui import GuiRoot
     from ui.pages.matte_menu_page import MatteMenu
 
     character = Character()
@@ -122,11 +125,19 @@ def test_party_panel_refreshes_damage_and_equipped_ac():
     equip_item(character, armor, EquipmentSlot.BODY_ARMOR)
     party = Party()
     party.members.append(character)
-    page = SimpleNamespace(session=GameSession(party), party_label={})
-    character.damage_taken = 4
-    MatteMenu._refresh_party_panel(page)
-    assert "Hero" in page.party_label["text"]
-    assert page.party_label["text"].split()[-2:] == ["3", "6"]
+    loadPrcFileData("", "window-type offscreen\naudio-library-name null")
+    base = ShowBase()
+    page = None
+    try:
+        page = MatteMenu(base, GuiRoot(base), GameSession(party), scene={"text": ""})
+        character.damage_taken = 4
+        page._refresh_party_panel()
+        assert "Hero" in page.party_labels[0]["text"]
+        assert page.party_labels[0]["text"].split()[-2:] == ["3", "6"]
+    finally:
+        if page is not None:
+            page.destroy()
+        base.destroy()
 
 
 def test_enter_room_choice_updates_session_and_returns_room_scene():

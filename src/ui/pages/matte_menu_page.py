@@ -14,6 +14,8 @@ from direct.showbase.DirectObject import DirectObject
 from direct.showbase.MessengerGlobal import messenger
 from panda3d.core import CardMaker, Filename, TextNode
 
+from ui.pages.character_sheet_page import CharacterSheet
+
 
 class MatteMenu(DirectObject):
     """Display a sequence of art-and-text pages and then scene choices."""
@@ -28,6 +30,8 @@ class MatteMenu(DirectObject):
         self.page_index = 0
         self._finished_pages = False
         self._art_card = None
+        self.selected_member_index = 0
+        self._character_sheet = None
         # The matte reference was 4:3, while conf.prc is now 1280x720.
         # Derive the horizontal geometry from the actual aspect ratio so the
         # scene uses the extra 16:9 width without changing its vertical rhythm.
@@ -63,9 +67,14 @@ class MatteMenu(DirectObject):
         self.buttons = ui.make_button_row()
         self._make_party_panel()
         self._make_status_panel()
+        self._bind_inputs()
+
+    def _bind_inputs(self):
         self.accept("enter", self.advance)
         self.accept("space", self.advance)
         self.accept("escape", self.handle_back)
+        self.accept("arrow_up", self._select_member, [-1])
+        self.accept("arrow_down", self._select_member, [1])
 
     @staticmethod
     def default_scene():
@@ -88,19 +97,68 @@ class MatteMenu(DirectObject):
     def _make_party_panel(self):
         self.ui.make_label(self.party_frame, "NAME                 AC   HP",
                            scale=self.ui.SMALL, pos=(-.05, 0, .66), color=self.ui.GOLD)
-        self.party_label = self.ui.make_label(self.party_frame, "",
-                           scale=self.ui.SMALL, pos=(-.05, 0, .58), color=self.ui.PAPER)
+        self.party_labels = []
         self._refresh_party_panel()
 
     def _refresh_party_panel(self):
-        rows = []
-        for member in self.session.party.members:
+        for label in self.party_labels:
+            label.destroy()
+        self.party_labels.clear()
+        members = self.session.party.members
+        self.selected_member_index = min(self.selected_member_index, max(0, len(members) - 1))
+        for index, member in enumerate(members):
             try:
                 ac = member.armor_class
             except (AttributeError, TypeError, ValueError):
                 ac = "-"
-            rows.append(f"{member.name or 'Unnamed':<18.18} {ac:>3} {member.current_hp:>4}")
-        self.party_label["text"] = "\n".join(rows) or "(no party)"
+            selected = index == self.selected_member_index
+            label = self.ui.make_label(
+                self.party_frame, f"{member.name or 'Unnamed':<18.18} {ac:>3} {member.current_hp:>4}",
+                scale=self.ui.SMALL, pos=(-.05, 0, .58 - index * .06),
+                color=(1, 1, 1, 1) if selected else self.ui.PAPER,
+            )
+            if selected:
+                label["text_shadow"] = (1, 1, 1, 1)
+                label.component("text0").textNode.setShadow(.04, 0)
+            self.party_labels.append(label)
+        if not members:
+            self.party_labels.append(self.ui.make_label(
+                self.party_frame, "(no party)", scale=self.ui.SMALL,
+                pos=(-.05, 0, .58), color=self.ui.PAPER))
+
+    def _select_member(self, offset):
+        if self.session.party.members:
+            self.selected_member_index = max(0, min(
+                self.selected_member_index + offset, len(self.session.party.members) - 1))
+            self._refresh_party_panel()
+
+    def _view_member(self):
+        members = self.session.party.members
+        if not members:
+            return
+        self._refresh_party_panel()
+        self.ignoreAll()
+        for widget in self._scene_widgets():
+            widget.hide()
+        self.accept("adventure_sheet_back", self._close_character_sheet)
+        self._character_sheet = CharacterSheet(
+            self.base_window, self.ui, members, members[self.selected_member_index],
+            back_event="adventure_sheet_back", allow_items=False)
+        self._character_sheet.display_character_sheet()
+
+    def _scene_widgets(self):
+        return (self.art_frame, self.party_frame, self.status_frame,
+                self.story_frame, self.prompt, self.buttons)
+
+    def _close_character_sheet(self):
+        self.ignore("adventure_sheet_back")
+        self._character_sheet.ignoreAll()
+        self._character_sheet.page_frame.destroy()
+        self._character_sheet.button_frame.destroy()
+        self._character_sheet = None
+        for widget in self._scene_widgets():
+            widget.show()
+        self._bind_inputs()
 
     def _make_status_panel(self):
         self.status_label = self.ui.make_label(
@@ -175,6 +233,7 @@ class MatteMenu(DirectObject):
         self._set_story(page.get("text", "") if isinstance(page, dict) else page)
         self.prompt["text"] = "[ENTER / SPACE] CONTINUE"
         self.buttons.clear_items()
+        self._add_button("View", self._view_member)
         if (isinstance(self.scene, dict) and self.scene.get("show_choices_immediately")
                 and self.page_index == len(self.pages) - 1):
             self._finished_pages = True
@@ -220,6 +279,8 @@ class MatteMenu(DirectObject):
     def destroy(self):
         """Release input bindings and page-owned scene art."""
         self.ignoreAll()
+        if self._character_sheet is not None:
+            self._character_sheet.ignoreAll()
         if self._art_card is not None:
             self._art_card.removeNode()
             self._art_card = None
