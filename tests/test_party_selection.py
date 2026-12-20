@@ -80,3 +80,40 @@ def test_empty_party_selection_is_safe():
         if page is not None:
             page.destroy()
         base.destroy()
+
+
+@pytest.mark.parametrize("exploration", [False, True])
+def test_party_hp_wound_highlights(tmp_path, exploration):
+    loadPrcFileData("", "window-type offscreen\naudio-library-name null")
+    base = ShowBase()
+    page = None
+    try:
+        ui = GuiRoot(base)
+        member = MasterFSM._make_test_character()
+        member.max_hp = 100
+        party = Party()
+        party.members = [member]
+        session = GameSession(party)
+        if exploration:
+            page = ExplorationPage(base, ui, session, texture_paths=ensure_textures(tmp_path))
+        else:
+            page = MatteMenu(base, ui, session, scene={"text": ""})
+        for hp, color, bold in [(51, (1, 1, 1, 1), False),
+                                (50, (1, 1, 0, 1), True),
+                                (26, (1, 1, 0, 1), True),
+                                (25, (1, 0, 0, 1), True),
+                                (0, (1, 0, 0, 1), True)]:
+            member.damage_taken = member.max_hp - hp
+            page._refresh_party_panel()
+            label = page.party_hp_labels[0]
+            assert label["text"].strip() == str(hp)
+            node = label.component("text0").textNode
+            assert tuple(node.getTextColor()) == pytest.approx(color)
+            assert (node.getShadow().x > 0) == bold
+        member.max_hp = 0
+        page._refresh_party_panel()
+        assert tuple(page.party_hp_labels[0].component("text0").textNode.getTextColor()) == (1, 1, 1, 1)
+    finally:
+        if page is not None:
+            page.destroy()
+        base.destroy()
