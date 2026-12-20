@@ -74,6 +74,9 @@ def test_bad_treasure_roll_does_not_apply_effects(monkeypatch):
     lambda data: data["treasure_tables"][0]["entries"][0].update(maximum=7),
     lambda data: data["treasure_tables"][0]["entries"][0]["item"].update(item_type="invalid"),
     lambda data: data["treasure_tables"][0]["entries"][0].update(sides=True),
+    lambda data: data["encounters"][1]["saving_throw_damage"].update(saving_throw="invalid"),
+    lambda data: data["encounters"][1]["saving_throw_damage"].update(sides=1),
+    lambda data: data["encounters"][1]["saving_throw_damage"].update(modifier=-2),
 ])
 def test_invalid_data_rejected(tmp_path, mutation):
     data = json.loads(encounters.ENCOUNTER_DATA_PATH.read_text())

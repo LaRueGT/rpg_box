@@ -9,6 +9,7 @@ from typing import Callable
 
 from model.game_session import GameSession
 from model.item import Item, ItemType
+from rules.combat_rules import SavingThrow
 
 
 @dataclass(frozen=True)
@@ -105,6 +106,14 @@ class Choice:
 
 
 @dataclass(frozen=True)
+class SavingThrowDamage:
+    saving_throw: SavingThrow
+    sides: int
+    count: int = 1
+    modifier: int = 0
+
+
+@dataclass(frozen=True)
 class Encounter:
     id: str
     name: str
@@ -114,6 +123,7 @@ class Encounter:
     chance: float = 1.0
     choices: tuple[Choice, ...] = (Choice("resolve", "resolve"),)
     subtype: str = "generic"
+    saving_throw_damage: SavingThrowDamage | None = None
 
     def __post_init__(self):
         if not 0 <= self.chance <= 1:
@@ -274,7 +284,7 @@ def load_encounters(path=ENCOUNTER_DATA_PATH):
         tables[table_id] = tuple(entries)
     definitions = {}
     for raw in _list(data["encounters"], "encounters"):
-        _object(raw, "encounter", ("id", "name", "art", "text", "once", "chance", "choices", "subtype"), ("id", "name", "art", "text"))
+        _object(raw, "encounter", ("id", "name", "art", "text", "once", "chance", "choices", "subtype", "saving_throw_damage"), ("id", "name", "art", "text"))
         encounter_id = _string(raw["id"], "encounter id")
         if encounter_id in definitions:
             raise ValueError(f"duplicate encounter: {encounter_id}")
@@ -285,7 +295,14 @@ def load_encounters(path=ENCOUNTER_DATA_PATH):
         if type(once) is not bool or isinstance(chance, bool) or not isinstance(chance, (int, float)) or not math.isfinite(chance) or not 0 <= chance <= 1:
             raise ValueError("invalid encounter once or chance")
         choices = tuple(_choice(choice) for choice in _list(raw.get("choices", [{"label": "resolve", "value": "resolve"}]), "choices"))
-        definition = Encounter(encounter_id, _string(raw["name"], "name"), _string(raw["art"], "art"), _string(raw["text"], "text"), once, chance, choices, subtype)
+        save_damage = None
+        if "saving_throw_damage" in raw:
+            data = _object(raw["saving_throw_damage"], "saving_throw_damage", ("saving_throw", "sides", "count", "modifier"), ("saving_throw", "sides"))
+            sides, count, modifier = _dice_fields(data)
+            if count + modifier < 0:
+                raise ValueError("damage cannot be negative")
+            save_damage = SavingThrowDamage(SavingThrow(data["saving_throw"]), sides, count, modifier)
+        definition = Encounter(encounter_id, _string(raw["name"], "name"), _string(raw["art"], "art"), _string(raw["text"], "text"), once, chance, choices, subtype, save_damage)
         for choice in choices:
             outcomes = choice.roll.outcomes if choice.roll else ()
             for effect in (*choice.effects, *(effect for outcome in outcomes for effect in outcome.effects)):
@@ -326,38 +343,32 @@ def enter_encounter(session: GameSession, encounter_id: str | None,
     if encounter.chance < 1 and (roll or random)() >= encounter.chance:
         return None
     session.encounter_report = ""
-    if encounter.id == "rocks_fall":
-        _rocks_fall(session, roll_die or randint)
+    if encounter.saving_throw_damage is not None:
+        _saving_throw_damage(session, encounter.saving_throw_damage, roll_die or randint)
     session.active_encounter_id = encounter.id
     return encounter
 
 
-def _rocks_fall(session: GameSession, roll_die: Callable[[int, int], int]):
-    """Selected members face a THAC0 19 attack and a breath save for half damage."""
+def _saving_throw_damage(session: GameSession, effect: SavingThrowDamage, roll_die: Callable[[int, int], int]):
+    """Each party member saves to avoid the configured damage."""
     results = []
-    for member in session.party.members:
-        def die(sides):
-            value = roll_die(1, sides)
-            if type(value) is not int or not 1 <= value <= sides:
-                raise ValueError("Die result outside its range")
-            return value
+    def die(sides):
+        value = roll_die(1, sides)
+        if type(value) is not int or not 1 <= value <= sides:
+            raise ValueError("Die result outside its range")
+        return value
 
-        if die(2) == 1:
-            results.append((member, 0, f"{member.name or 'Unnamed'} avoids the rocks."))
-            continue
-        ac = member.armor_class
-        attack = die(20)
-        if attack < max(2, min(20, 19 - ac)):
-            results.append((member, 0, f"{member.name or 'Unnamed'} avoids the rocks (attack {attack} vs AC {ac})."))
-            continue
-        target = member.saving_throws.get("breath")
+    for member in session.party.members:
+        target = member.saving_throws.get(effect.saving_throw.value)
         if target is None:
             target = 20
-        saved = die(20) >= target
-        damage = die(6)
-        if saved:
-            damage //= 2
-        results.append((member, damage, f"{member.name or 'Unnamed'} {'saves' if saved else 'fails the save'} and takes {damage} damage."))
+        roll = die(20)
+        saved = roll >= target
+        damage = 0 if saved else sum(die(effect.sides) for _ in range(effect.count)) + effect.modifier
+        result = "saves and avoids damage" if saved else f"fails and takes {damage} damage"
+        name = member.name or 'Unnamed'
+        save_name = effect.saving_throw.value.replace('_', '/')
+        results.append((member, damage, f"{name}: {save_name} save {roll} vs {target}; {result}."))
     for member, damage, _ in results:
         member.damage_taken += damage
     session.encounter_report = "\n".join(report for _, _, report in results)

@@ -6,7 +6,7 @@ Build a small, replayable party-based fantasy adventure in the spirit of the cla
 
 The guiding rule is: prove one complete play loop before expanding the world. Every feature should be judged by whether it makes that loop more playable, testable, or authorable.
 
-## Current state (2026-12-18)
+## Current state (2026-12-20)
 
 -    Cover, intro/demo, main menu, party assignment, deletion, character sheet
 -    Character creation flow: race, alignment, class, stats, adjustments, HP
@@ -23,18 +23,21 @@ The guiding rule is: prove one complete play loop before expanding the world. Ev
 -    Added a presentation-neutral world-map model and validation for cell IDs, coordinates, boundaries, shared edges, start position, and exterior doors
 -    Built room floors and boundaries from map data; movement checks map boundaries and successful moves show the destination cell description
 -    Organized assets into textures, UI, models, and scenes; added a wooden treasure chest model in `assets/models/treasure_chest.egg`
--    Placed the chest on the floor at the center of cell `(2, 2)` using that cell's `objects` entry; model placement and validation are tested and documented in `docs/map_object_placement.md`
+-    Placed the chest on the floor at the center of cell `(3, 6)` using that cell's `objects` entry; model placement and validation are tested and documented in `docs/map_object_placement.md`
 -   [~] Map objects can be searched but have no collision; placement has no per-object offset, rotation, or scale, so multiple objects in one cell overlap
--    Successful cell entry triggers the one-time guard at `(1, 2)`; searching the chest at `(2, 2)` triggers its encounter. Encounter rules also support repeatable and chance-based triggers
+-    Successful cell entry triggers the one-time guard at `(2, 3)` and the one-time rocks-fall trap at `(2, 9)`; searching the chest triggers its encounter. Encounter rules also support repeatable and chance-based triggers
+-    The rocks-fall trap makes a paralysis/petrification save for each party member, dealing 1d4 damage on failure and reporting the results. Encounter data can configure the save type and damage dice for similar hazards
+-    Matte and exploration views support party selection and opening the selected member's sheet; the landscape sheet has bordered sections, a character picker, fitted text, and aligned actions
+-    Party panels and the character sheet highlight current HP in bold yellow at 50% or less and red at 25% or less; the sheet adds a dark shadow for contrast
 -    Entrance and exit doors use data-driven encounters and choices; the exit boundary references its encounter. Choices can teleport and set flags; dice branches and encounter subtypes are defined
 -    Opening the chest rolls independent treasure-table entries (a dagger always, a gem on 5–6 on a d6); the item-management page distributes rolled items across party members, checking capacity per item
 -    Active encounters, completed encounters, pending treasure, and remaining chest contents are held in `GameSession` for in-memory resume. Searching the chest again reopens its remaining contents without rerolling; an empty roll still opens distribution
 -    The session clock starts at noon and displays hours and minutes in matte and exploration views. Successful cell movement advances rounded seconds at the slowest party member's turn speed; blocked movement and idle time do not advance it
 -    Exploration offers a reusable action-bar choice prompt for searching the floor, facing wall, or labeled objects. An accepted search takes ten minutes; map-defined discoveries can trigger encounters with a chance and repeat policy. Only the chest is authored as a discovery in the first room
--   [~] Damage, direct item rewards, recruitment, and combat effects are defined but not executable. Encounter subtypes are descriptive, not separate gameplay implementations
+-   [~] General damage, direct item rewards, recruitment, and combat effects are defined but not executable; saving-throw damage is supported on encounter entry. Encounter subtypes are descriptive, not general gameplay implementations
 -   [~] Normal entrance teleport is authored in encounter data, independently of map start; the legacy exit path selects the first exterior doorway. Re-entry starts at the entrance destination rather than resuming the prior room position
 -   [~] Movement and free cardinal turning are in adventure rules; camera presentation remains UI-owned, and page cleanup is still uneven
--   [~] Automated tests cover movement time, search, encounters, treasure routing and resume, item distribution, and door transitions; the latest reported full-suite run passed 195 tests. A complete manual playthrough is not documented
+-   [~] Automated tests cover movement time, search, encounters, trap damage, treasure routing and resume, item distribution, doors, party selection, sheet navigation, and HP thresholds. The latest reported full-suite run was 195 tests before recent changes; the latest targeted sheet and party run passed 8 tests. A complete manual playthrough is not documented
 -   [ ] Persistent character/game saves; session resume does not survive restarting the application
 
 ## Plan assessment and recommended order
@@ -43,14 +46,15 @@ The treasure loop is implemented but not yet established as fun or reliable thro
 
 ### Recommended next steps
 
-1.  Manually play the existing party-to-room loop, including movement and clock display, guard, searching the chest, item distribution, exit, revisits, and in-memory resume; record blockers and confusing interactions.
-2.  Harden the exercised path: test partial and rejected pickups, leaving and reopening the chest, empty rolls, repeat visits, search prompts, and transitions; fix demonstrated inventory or cleanup failures without broad rewrites.
-3.  Next, author a small non-combat objective and ending: add one encounter choice that sets a flag, then present a conclusion when the party returns to the entrance. Implement only the minimal flag-dependent routing needed, with tests; no new combat or general quest system.
-4.  Playtest that complete short loop before deciding whether persistence, another area, or a combat slice is the most valuable next investment.
+1.  Run the full automated suite for a current baseline, then manually play the party-to-room loop: movement and clock, guard, chest and distribution, rocks-fall damage, exit, revisits, and in-memory resume. Record blockers and confusing interactions.
+2.  In that playtest, select different party members and open/close their sheets from matte and exploration views, including search and encounter prompts. Check HP thresholds and contrast on actual displays, long names/equipment, empty parties, and the sheet at supported window sizes; distinguish visual issues from behavior already covered by tests.
+3.  Harden failures found: cover partial/rejected pickups, chest revisits, trap outcomes and transitions, and sheet/party refresh and selection with focused tests where missing. Fix demonstrated inventory or cleanup failures without broad rewrites; decide how zero-HP characters and recovery should work before expanding damage encounters.
+4.  Then author a small non-combat objective and ending: add one encounter choice that sets a flag, then present a conclusion on return to the entrance. Implement only the minimal flag-dependent routing needed, with tests; no general quest or combat system.
+5.  Playtest that complete short loop before deciding whether persistence, another area, or a combat slice is the most valuable next investment.
 
 ## Near-term milestone: one playable dungeon room
 
-The implemented prototype supports selecting a party, entering the room, encountering the guard, searching the chest, distributing rolled treasure, and returning to exploration. One-time completion is recorded on encounter resolution, before distribution; taking items is per-item, and remaining chest contents can be revisited by searching again.
+The implemented prototype supports selecting a party, entering the room, encountering the guard and rocks-fall trap, searching the chest, distributing rolled treasure, viewing party sheets, and returning to exploration. One-time completion is recorded on encounter resolution, before distribution; taking items is per-item, and remaining chest contents can be revisited by searching again.
 
 This is not yet a verified playable milestone. Manually play through party creation or selection, entrance, movement, chest, distribution, return, exit and resume; check rejected pickups, revisits, partial and empty treasure, and confusing feedback. Fix reproducible blockers and transition/resource leaks rather than requiring a general page-cleanup rewrite. The current item page also supports a separate unlimited test shop; its Give action selects the first other character, and container/quantity controls are limited. Failed container moves and transfers need correctness review. `data/tables/treasure_table.csv` is not the encounter treasure source. Disk saves and combat are not required for this room.
 
@@ -88,7 +92,7 @@ These are options, not commitments or prerequisites; choose based on playtest fi
 
 -    Fix and test atomic inventory moves/transfers and the broken party add/remove methods; reconcile legacy and current inventory item handling.
 -    Extract character-creation ability adjustments, stop the character sheet from mutating saving throws during rendering, and return presentation-neutral creation data while keeping Panda-specific formatting in the UI.
--    Make armor display use the authoritative equipment-aware calculation.
+-    Verify equipment-aware armor and other derived sheet values stay current across equipment changes; the sheet and party panel already use `character.armor_class`.
 -    Extend the minimal area model with exits, terrain, elevation, doors, and other cell properties only as needed; add durable runtime state for them.
 -    Implement a small combat with attack/defend, damage, victory/defeat, and tests if playtesting justifies it; encounter combat effects are currently definitions only.
 -    Complete equipment/wealth/shop flow, languages, race/class abilities, and leveling beyond level 1 as needed by playtests
@@ -116,6 +120,6 @@ The narrow exploration prototype has map-backed movement, a session clock, searc
 
 ## Candidate character creation and view refinements
 
--   bottom navigation buttons need styling/resizing/positioning
+-   Visually validate the redesigned landscape sheet, aligned action bar, fitted text, and wounded-HP contrast at supported sizes; retain further adjustments only where playtesting finds problems
 -   add character sketches corresponding to races and classes (likely 2d)
 -   prevent page 2 button before page 1 is finished

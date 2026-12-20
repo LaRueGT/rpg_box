@@ -7,6 +7,7 @@
     {
       "id": "rocks_fall", "name": "Rocks fall", "subtype": "trap",
       "art": "assets/scenes/stone_doorway.png", "text": "Rocks fall from the ceiling!",
+      "saving_throw_damage": {"saving_throw": "paralysis_petrify", "sides": 4},
       "once": true, "choices": [{"label": "Continue", "value": "resolve"}]
     },
     {
