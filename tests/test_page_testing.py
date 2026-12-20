@@ -336,5 +336,6 @@ def test_all_page_destinations_render_and_return_in_offscreen_fsm(
         assert requested_states[-1] == "Main"
     finally:
         if fsm is not None:
+            fsm.request("Off")
             fsm.ignoreAll()
         base.destroy()

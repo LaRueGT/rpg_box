@@ -122,8 +122,9 @@ def test_encounter_exploration_ui_round_trip():
         page = fsm.matte_menu_page
         assert page.story_label["text"] == "test encounter!"
         assert page._art_card is not None
-        assert len(page.buttons._items) == 1
-        button = page.buttons._items[0]
+        assert len(page.buttons._items) == 2
+        assert page.buttons._items[0]["text"] == "View"
+        button = page.buttons._items[1]
         assert button["text"] == "resolve"
         button["command"](*button["extraArgs"])
         assert fsm.state == "Exploration"
@@ -156,14 +157,14 @@ def test_rocks_damage_visible_during_and_after_encounter(monkeypatch):
         adventure.apply_choice(fsm.game_session, adventure.ENTER_ROOM_CHOICE)
         fsm.game_session.position = (2, 8)
         fsm.request("Exploration")
-        assert fsm.exploration_page.party_label["text"].split()[-1] == "8"
+        assert fsm.exploration_page.party_labels[0]["text"].split()[-1] == "8"
         messenger.send("w")
         assert fsm.state == "Encounter"
         assert member.current_hp == 2
-        assert fsm.matte_menu_page.party_label["text"].split()[-1] == "2"
+        assert fsm.matte_menu_page.party_labels[0]["text"].split()[-1] == "2"
         assert encounters.resolve_encounter(fsm.game_session, "resolve")
         fsm.request("Exploration")
-        assert fsm.exploration_page.party_label["text"].split()[-1] == "2"
+        assert fsm.exploration_page.party_labels[0]["text"].split()[-1] == "2"
         assert fsm.game_session.party.members[0] is member
     finally:
         if fsm is not None:

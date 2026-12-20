@@ -57,6 +57,9 @@ class ExplorationPage(MatteMenu):
         ]
         self._build_room()
         self._build_viewport()
+
+    def _bind_inputs(self):
+        super()._bind_inputs()
         self.accept("w", self._move_forward)
         self.accept("a", self._turn_left)
         self.accept("s", self._turn_around)
@@ -248,6 +251,7 @@ class ExplorationPage(MatteMenu):
             self.prompt["text"] = ""
             self.buttons.clear_items()
             self._add_button("Exit room", self.handle_choice, adventure.EXIT_ROOM_CHOICE)
+            self._add_button("View", self._view_member)
             return
         if not movement.moved:
             return
@@ -290,6 +294,7 @@ class ExplorationPage(MatteMenu):
         self.prompt["text"] = ""
         self.buttons.clear_items()
         self._add_button("Search", self._show_search_choices)
+        self._add_button("View", self._view_member)
 
     def _show_search_choices(self):
         if self.session.active_encounter_id is not None:
@@ -298,6 +303,7 @@ class ExplorationPage(MatteMenu):
         self._search_pending = True
         self.buttons.show_choices(self.ui, "Search Where?",
                                   adventure.search_options(self.session), self._search)
+        self._add_button("View", self._view_member)
 
     def _search(self, choice):
         if not self._search_pending:

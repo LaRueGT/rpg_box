@@ -20,12 +20,16 @@ class CharacterSheet(DirectObject):
         ("spells_rods_staves", "Spells / Rods / Staves"),
     )
 
-    def __init__(self, base, ui, character_list):
+    def __init__(self, base, ui, character_list, selected_character=None,
+                 back_event="main_menu_requested", allow_items=True):
         super().__init__()
         self.base_window = base
         self.ui = ui
         self.characters = list(character_list)
-        self.selected_character = self.characters[0] if self.characters else None
+        self.selected_character = (selected_character if selected_character in self.characters
+                                   else self.characters[0] if self.characters else None)
+        self.back_event = back_event
+        self.allow_items = allow_items
 
         self.page_frame = ui.make_grid_paper_page()
         # Light panels echo the reference sheet while keeping the graph-paper
@@ -63,15 +67,16 @@ class CharacterSheet(DirectObject):
                 button.setZ(.65 - ((index - 5) // 6) * .1)
 
         back_button = DirectButton(
-            parent=self.button_frame, text="[B] Back to Menu", scale=self.ui.BUTTON,
+            parent=self.button_frame, text="[B] Back" if not self.allow_items else "[B] Back to Menu", scale=self.ui.BUTTON,
             text_font=self.ui.label_font, command=self.handle_back,
         )
         self.button_frame.addItem(back_button)
-        items_button = DirectButton(
-            parent=self.button_frame, text="[M] Manage Items", scale=self.ui.BUTTON,
-            text_font=self.ui.label_font, command=self.handle_items,
-        )
-        self.button_frame.addItem(items_button)
+        if self.allow_items:
+            items_button = DirectButton(
+                parent=self.button_frame, text="[M] Manage Items", scale=self.ui.BUTTON,
+                text_font=self.ui.label_font, command=self.handle_items,
+            )
+            self.button_frame.addItem(items_button)
         self.refresh_sheet()
 
     def _make_panel(self, frame_size):
@@ -179,7 +184,7 @@ class CharacterSheet(DirectObject):
 
     def handle_back(self):
         self.ignore("escape")
-        messenger.send("main_menu_requested")
+        messenger.send(self.back_event)
 
     def handle_items(self):
         messenger.send("item_management_requested")
