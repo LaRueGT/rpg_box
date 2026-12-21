@@ -10,6 +10,7 @@ from typing import Callable
 from model.game_session import GameSession
 from model.item import Item, ItemType
 from rules.combat_rules import SavingThrow
+from rules.commerce import ShopDefinition, ShopState
 
 
 @dataclass(frozen=True)
@@ -58,6 +59,11 @@ class OpenTreasure:
 
 
 @dataclass(frozen=True)
+class OpenShop:
+    pass
+
+
+@dataclass(frozen=True)
 class TreasureEntry:
     item: dict
     sides: int
@@ -67,7 +73,7 @@ class TreasureEntry:
     modifier: int = 0
 
 
-Effect = Teleport | SetFlag | Damage | ItemReward | Recruit | Combat | OpenTreasure
+Effect = Teleport | SetFlag | Damage | ItemReward | Recruit | Combat | OpenTreasure | OpenShop
 
 
 @dataclass(frozen=True)
@@ -124,6 +130,7 @@ class Encounter:
     choices: tuple[Choice, ...] = (Choice("resolve", "resolve"),)
     subtype: str = "generic"
     saving_throw_damage: SavingThrowDamage | None = None
+    shop: ShopDefinition | None = None
 
     def __post_init__(self):
         if not 0 <= self.chance <= 1:
@@ -182,6 +189,7 @@ def _effect(raw):
         "recruit": (Recruit, ("character_id",)),
         "combat": (Combat, ("combat_id",)),
         "open_treasure": (OpenTreasure, ("table_id",)),
+        "open_shop": (OpenShop, ()),
     }
     if not isinstance(kind, str) or kind not in specs:
         raise ValueError(f"unknown effect type: {kind}")
@@ -233,7 +241,7 @@ def _choice(raw):
 
 
 def _item_definition(raw):
-    fields = ("name", "weight", "gold_value", "item_type", "stat_modifiers", "quantity", "two_handed", "container_capacity", "container_size")
+    fields = ("name", "weight", "gold_value", "item_type", "stat_modifiers", "quantity", "two_handed", "container_capacity", "container_size", "magical", "identified")
     _object(raw, "item", fields, ("name",))
     _string(raw["name"], "item name")
     for key in ("weight", "gold_value", "container_capacity"):
@@ -246,6 +254,9 @@ def _item_definition(raw):
         raise ValueError("item quantity must be positive")
     if "two_handed" in raw and type(raw["two_handed"]) is not bool:
         raise ValueError("two_handed must be boolean")
+    for key in ("magical", "identified"):
+        if key in raw and type(raw[key]) is not bool:
+            raise ValueError(f"{key} must be boolean")
     if "item_type" in raw:
         try:
             ItemType(_string(raw["item_type"], "item_type").upper())
@@ -260,6 +271,20 @@ def _item_definition(raw):
     if raw.get("container_size") not in (None, "small", "large"):
         raise ValueError("invalid container size")
     return dict(raw)
+
+
+def _shop_definition(raw):
+    _object(raw, "shop", ("stock", "funds", "buys", "appraisal_fee"))
+    stock = tuple(Item(**_item_definition(item)) for item in _list(raw.get("stock", []), "stock"))
+    for item in stock:
+        if type(item.gold_value) is not int:
+            raise ValueError("shop prices must be integers")
+    funds, fee = raw.get("funds"), raw.get("appraisal_fee")
+    for key, value in (("funds", funds), ("appraisal_fee", fee)):
+        if value is not None and _int(value, key) < 0:
+            raise ValueError(f"{key} must be non-negative")
+    buys = tuple(ItemType(_string(value, "buy type").upper()) for value in _list(raw.get("buys", [item.value for item in ItemType]), "buys"))
+    return ShopDefinition(stock, funds, buys, fee)
 
 
 def load_encounters(path=ENCOUNTER_DATA_PATH):
@@ -284,13 +309,16 @@ def load_encounters(path=ENCOUNTER_DATA_PATH):
         tables[table_id] = tuple(entries)
     definitions = {}
     for raw in _list(data["encounters"], "encounters"):
-        _object(raw, "encounter", ("id", "name", "art", "text", "once", "chance", "choices", "subtype", "saving_throw_damage"), ("id", "name", "art", "text"))
+        _object(raw, "encounter", ("id", "name", "art", "text", "once", "chance", "choices", "subtype", "saving_throw_damage", "shop"), ("id", "name", "art", "text"))
         encounter_id = _string(raw["id"], "encounter id")
         if encounter_id in definitions:
             raise ValueError(f"duplicate encounter: {encounter_id}")
         subtype = raw.get("subtype", "generic")
-        if subtype not in ("generic", "treasure", "character", "combat", "trap"):
+        if subtype not in ("generic", "treasure", "character", "combat", "trap", "shop"):
             raise ValueError("unknown encounter subtype")
+        shop = _shop_definition(raw["shop"]) if "shop" in raw else None
+        if (subtype == "shop") != (shop is not None):
+            raise ValueError("shop encounters require a shop definition")
         once, chance = raw.get("once", False), raw.get("chance", 1.0)
         if type(once) is not bool or isinstance(chance, bool) or not isinstance(chance, (int, float)) or not math.isfinite(chance) or not 0 <= chance <= 1:
             raise ValueError("invalid encounter once or chance")
@@ -302,12 +330,14 @@ def load_encounters(path=ENCOUNTER_DATA_PATH):
             if count + modifier < 0:
                 raise ValueError("damage cannot be negative")
             save_damage = SavingThrowDamage(SavingThrow(data["saving_throw"]), sides, count, modifier)
-        definition = Encounter(encounter_id, _string(raw["name"], "name"), _string(raw["art"], "art"), _string(raw["text"], "text"), once, chance, choices, subtype, save_damage)
+        definition = Encounter(encounter_id, _string(raw["name"], "name"), _string(raw["art"], "art"), _string(raw["text"], "text"), once, chance, choices, subtype, save_damage, shop)
         for choice in choices:
             outcomes = choice.roll.outcomes if choice.roll else ()
             for effect in (*choice.effects, *(effect for outcome in outcomes for effect in outcome.effects)):
                 if isinstance(effect, OpenTreasure) and effect.table_id not in tables:
                     raise ValueError(f"unknown treasure table: {effect.table_id}")
+                if isinstance(effect, OpenShop) and shop is None:
+                    raise ValueError("open_shop requires a shop definition")
         definitions[encounter_id] = definition
     return definitions, tables
 
@@ -396,8 +426,11 @@ def resolve_encounter(session: GameSession, choice: object,
     if selected is None:
         return False
     effects = choice_effects(selected, roll_die)
-    if any(not isinstance(effect, (Teleport, SetFlag, OpenTreasure)) for effect in effects):
+    if any(not isinstance(effect, (Teleport, SetFlag, OpenTreasure, OpenShop)) for effect in effects):
         raise NotImplementedError("Encounter outcome requires an unimplemented effect handler")
+    shop_effects = [effect for effect in effects if isinstance(effect, OpenShop)]
+    if shop_effects and (session.pending_shop is not None or encounter.shop is None):
+        raise ValueError("Cannot open shop")
     treasure_effects = [effect for effect in effects if isinstance(effect, OpenTreasure)]
     if treasure_effects and session.pending_treasure is not None:
         raise ValueError("Pending treasure must be distributed before opening more")
@@ -416,6 +449,10 @@ def resolve_encounter(session: GameSession, choice: object,
         session.pending_treasure = treasure
         if encounter.once:
             session.treasure_contents[encounter.id] = treasure
+    if shop_effects:
+        if encounter.id not in session.shop_states:
+            session.shop_states[encounter.id] = ShopState.create(encounter.shop)
+        session.pending_shop = encounter.id
     session.completed_encounters.add(encounter.id)
     session.active_encounter_id = None
     return True

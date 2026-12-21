@@ -28,6 +28,7 @@ class Character:
         self.damage_taken = 0
         self.hp_fraction = 0
         self.name = ""
+        self.gold = 0
         from model.inventory import Inventory
 
         self.inventory = Inventory(owner=self)

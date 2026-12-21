@@ -35,6 +35,8 @@ class Item:
     two_handed: bool = False
     container_capacity: int | float | None = None
     container_size: str | None = None  # "small" may be belted; "large" needs hands
+    magical: bool = False
+    identified: bool = True
 
     def __post_init__(self):
         if isinstance(self.item_type, str):

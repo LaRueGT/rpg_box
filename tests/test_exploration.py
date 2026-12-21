@@ -54,7 +54,7 @@ def test_exploration_page_renders_room_and_releases_viewport(tmp_path):
                    zip(right_edge_pixel, SKY_BLUE)) > .03
 
         surfaces = list(page._room.getChildren())
-        assert len(surfaces) == 43
+        assert len(surfaces) == 63
         for encounter_id, label, position in (
             ("test_guard", "Test Character", (8, 15, 0)),
             ("first_room_treasure", "Treasure", (18, 45, 0)),
@@ -71,6 +71,9 @@ def test_exploration_page_renders_room_and_releases_viewport(tmp_path):
             assert -.8 <= lower.x <= upper.x <= .8
             assert 1.65 <= lower.z <= upper.z <= 2.75
         chest = page._room.find("**/treasure-chest")
+        stall = page._room.find("**/market-stall")
+        assert not stall.isEmpty()
+        assert tuple(stall.getPos()) == pytest.approx((15, 105, 0))
         assert not chest.isEmpty()
         chest_min, chest_max = chest.getTightBounds(page._room)
         assert chest_min.z == pytest.approx(0)
@@ -84,7 +87,7 @@ def test_exploration_page_renders_room_and_releases_viewport(tmp_path):
             tuple(round(value) for value in surface.getPos(page._room))
             for surface in surfaces if surface.getName().startswith("boundary-")
         }
-        positions = {(2, y) for y in range(1, 10)} | {
+        positions = {(2, y) for y in range(1, 10)} | {(x, y) for x in range(1, 4) for y in range(10, 13)} | {
             (x, y) for x in (1, 3) for y in range(4, 7)
         }
         assert floor_positions == {

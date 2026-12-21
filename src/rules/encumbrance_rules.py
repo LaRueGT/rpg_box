@@ -142,7 +142,7 @@ def total_encumbrance(inventory: Iterable[InventoryItem | str | Mapping[str, obj
 
 
 def _inventory_weight(inventory: Inventory) -> Real:
-    return total_encumbrance(inventory.items)
+    return total_encumbrance(inventory.items) + (inventory.owner.gold if inventory.owner is not None else 0)
 
 
 def carrying_capacity(strength: int) -> int:

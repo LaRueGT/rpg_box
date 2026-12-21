@@ -11,6 +11,12 @@
       "once": true, "choices": [{"label": "Continue", "value": "resolve"}]
     },
     {
+      "id": "market_shop", "name": "Market stall", "subtype": "shop",
+      "art": "assets/scenes/stone_doorway.png", "text": "A merchant offers food rations and will buy your wares.",
+      "shop": {"stock": [{"name": "Food rations", "weight": 10, "gold_value": 5}]},
+      "choices": [{"label": "Trade", "value": "trade", "effects": [{"type": "open_shop"}]}, {"label": "Leave", "value": "leave"}]
+    },
+    {
       "id": "entrance_door", "name": "Dungeon entrance",
       "art": "assets/scenes/stone_doorway.png",
       "text": "A stone doorway stands ahead. The first room waits beyond it.",
