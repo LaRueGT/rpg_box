@@ -3,11 +3,14 @@
 from pathlib import Path
 
 from direct.showbase.MessengerGlobal import messenger
-from panda3d.core import CardMaker, Filename, PandaNode, TextNode, Texture, TextureStage
+from PIL import Image
+from panda3d.core import (AmbientLight, CardMaker, DirectionalLight, Filename, Geom,
+                          GeomVertexArrayFormat, GeomVertexFormat, GeomVertexWriter,
+                          InternalName, PandaNode, Shader, TextNode, Texture, TextureStage)
 
 from model.world_map import DIRECTION_OFFSETS
 from rules import adventure
-from tools.generate_textures import ensure_exit_doorway
+from tools.generate_textures import ensure_exit_doorway, make_normal_map
 from ui.gui import asset_path
 from ui.pages.matte_menu_page import MatteMenu
 
@@ -33,6 +36,43 @@ ENCOUNTER_SIGNPOSTS = (
 )
 SIGNPOST_MODEL = Path(__file__).resolve().parents[3] / "assets/models/encounter_signpost.egg"
 
+STONE_SHADER = Shader.make(Shader.SL_GLSL, vertex="""
+#version 120
+uniform mat4 p3d_ModelViewProjectionMatrix;
+uniform mat4 p3d_ViewMatrix;
+uniform mat3 p3d_NormalMatrix;
+attribute vec4 p3d_Vertex;
+attribute vec3 p3d_Normal;
+attribute vec3 p3d_Tangent;
+attribute vec3 p3d_Binormal;
+attribute vec2 p3d_MultiTexCoord0;
+varying vec2 uv;
+varying vec3 normal, tangent, binormal, light_direction;
+void main() {
+    gl_Position = p3d_ModelViewProjectionMatrix * p3d_Vertex;
+    uv = p3d_MultiTexCoord0;
+    normal = normalize(p3d_NormalMatrix * p3d_Normal);
+    tangent = normalize(p3d_NormalMatrix * p3d_Tangent);
+    binormal = normalize(p3d_NormalMatrix * p3d_Binormal);
+    light_direction = normalize((p3d_ViewMatrix * vec4(-15.0, -20.0, 35.0, 0.0)).xyz);
+}
+""", fragment="""
+#version 120
+uniform sampler2D p3d_Texture0;
+uniform sampler2D p3d_Texture1;
+uniform vec2 stone_uv_scale;
+varying vec2 uv;
+varying vec3 normal, tangent, binormal, light_direction;
+void main() {
+    vec3 n = texture2D(p3d_Texture1, uv * stone_uv_scale).xyz * 2.0 - 1.0;
+    vec3 face_normal = gl_FrontFacing ? normal : -normal;
+    vec3 mapped = normalize(tangent * n.x + binormal * n.y + face_normal * n.z);
+    float diffuse = max(dot(mapped, light_direction), 0.0);
+    vec3 lighting = vec3(0.42) + vec3(0.85, 0.82, 0.76) * diffuse;
+    gl_FragColor = texture2D(p3d_Texture0, uv * stone_uv_scale) * vec4(lighting, 1.0);
+}
+""")
+
 
 class ExplorationPage(MatteMenu):
     """Keep the encounter UI while rendering a small room in its art panel."""
@@ -43,6 +83,9 @@ class ExplorationPage(MatteMenu):
         self._buffer = None
         self._camera = None
         self._viewport_texture = Texture("exploration-viewport")
+        self._normal_maps = {}
+        self._normal_stage = TextureStage("stone-normal")
+        self._normal_stage.setMode(TextureStage.MNormal)
         self._wall_textures = [
             self._load_texture(self._texture_path(texture_paths, "gray_brick", index))
             for index in range(2)
@@ -56,6 +99,7 @@ class ExplorationPage(MatteMenu):
             for index in range(2)
         ]
         self._build_room()
+        self._build_lighting()
         self._build_viewport()
 
     def _bind_inputs(self):
@@ -79,6 +123,13 @@ class ExplorationPage(MatteMenu):
             raise RuntimeError(f"Unable to load exploration texture: {path}")
         texture.setMinfilter(Texture.FTLinear)
         texture.setMagfilter(Texture.FTLinear)
+        image = make_normal_map(path).transpose(Image.Transpose.FLIP_TOP_BOTTOM)
+        normal = Texture("stone-normal")
+        normal.setup2dTexture(image.width, image.height, Texture.TUnsignedByte, Texture.FRgb8)
+        normal.setRamImageAs(image.tobytes(), "RGB")
+        normal.setMinfilter(Texture.FTLinear)
+        normal.setMagfilter(Texture.FTLinear)
+        self._normal_maps[texture] = normal
         return texture
 
     def _make_surface(self, name, frame, position, texture, heading=0, pitch=0,
@@ -86,13 +137,44 @@ class ExplorationPage(MatteMenu):
         card = CardMaker(name)
         card.setFrame(*frame)
         surface = self._room.attachNewNode(card.generate())
+        geom = surface.node().modifyGeom(0)
+        data = geom.modifyVertexData()
+        vertex_format = GeomVertexFormat(data.getFormat())
+        array = GeomVertexArrayFormat()
+        array.addColumn(InternalName.getTangent(), 3, Geom.NTFloat32, Geom.CVector)
+        array.addColumn(InternalName.getBinormal(), 3, Geom.NTFloat32, Geom.CVector)
+        vertex_format.addArray(array)
+        data.setFormat(GeomVertexFormat.registerFormat(vertex_format))
+        tangent = GeomVertexWriter(data, "tangent")
+        binormal = GeomVertexWriter(data, "binormal")
+        for _ in range(data.getNumRows()):
+            tangent.addData3(1, 0, 0)
+            binormal.addData3(0, 0, 1)
         surface.setPos(*position)
         surface.setH(heading)
         surface.setP(pitch)
         surface.setTwoSided(True)
         surface.setTexture(texture, 1)
+        surface.setTexture(self._normal_stage, self._normal_maps[texture], 1)
+        surface.setShader(STONE_SHADER)
+        surface.setShaderInput("stone_uv_scale", texture_scale)
         surface.setTexScale(TextureStage.getDefault(), *texture_scale)
+        surface.setTexScale(self._normal_stage, *texture_scale)
         return surface
+
+    def _build_lighting(self):
+        lights = self._room.attachNewNode("exploration-lights")
+        ambient = AmbientLight("exploration-ambient")
+        ambient.setColor((.42, .42, .42, 1))
+        self._room.setLight(lights.attachNewNode(ambient))
+        sun = DirectionalLight("exploration-shadow-light")
+        sun.setColor((.85, .82, .76, 1))
+        sun.setShadowCaster(True, 1024, 1024)
+        sun.getLens().setFilmSize(50, 50)
+        sun.getLens().setNearFar(1, 100)
+        self._shadow_light = lights.attachNewNode(sun)
+        self._room.setLight(self._shadow_light)
+        self._room.setShaderAuto()
 
     def _build_room(self):
         half_tile = TILE_SIZE / 2
@@ -237,6 +319,8 @@ class ExplorationPage(MatteMenu):
             EYE_HEIGHT,
         )
         self._camera.setH(CAMERA_HEADINGS[self.session.facing])
+        self._shadow_light.setPos(self._camera.getX() - 15, self._camera.getY() - 20, 35)
+        self._shadow_light.lookAt(self._camera.getX(), self._camera.getY(), 0)
         self._refresh_party_panel()
         self.status_label["text"] = self._status_text()
 

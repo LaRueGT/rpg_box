@@ -1,11 +1,29 @@
+import math
 import random
 from pathlib import Path
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageChops, ImageDraw, ImageFilter
 from panda3d.core import Filename
 
 
 TEXTURE_SIZE = 512
+
+
+def make_normal_map(path):
+    """Derive a tileable tangent-space normal map from a stone texture."""
+    with Image.open(Filename(str(path)).toOsSpecific()) as source:
+        height = source.convert("L").filter(ImageFilter.GaussianBlur(1))
+    left = ImageChops.offset(height, 1, 0).tobytes()
+    right = ImageChops.offset(height, -1, 0).tobytes()
+    above = ImageChops.offset(height, 0, 1).tobytes()
+    below = ImageChops.offset(height, 0, -1).tobytes()
+    pixels = bytearray()
+    for l, r, a, b in zip(left, right, above, below):
+        x, y = (l - r) / 32, (b - a) / 32
+        length = math.sqrt(x * x + y * y + 1)
+        pixels.extend((round(128 + 127 * x / length),
+                       round(128 + 127 * y / length), round(128 + 127 / length)))
+    return Image.frombytes("RGB", height.size, bytes(pixels))
 
 
 def _draw_wrapped_polygon(draw, points, fill):
