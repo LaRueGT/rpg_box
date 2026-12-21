@@ -54,6 +54,17 @@ def test_generated_texture_edges_join_without_large_color_jumps(tmp_path):
             assert max(vertical_seam) < 40
 
 
+def test_normal_map_has_relief_and_wraps_at_texture_edges(tmp_path):
+    path = ensure_textures(tmp_path, variants=1)["gray_brick"][0]
+    normal = generate_textures.make_normal_map(path)
+    assert normal.size == (512, 512)
+    assert normal.getpixel((0, 0))[2] > 128
+    assert len(set(normal.get_flattened_data())) > 10
+    flat = Image.new("RGB", (8, 8), (90, 90, 90))
+    flat.save(tmp_path / "flat.png")
+    assert set(generate_textures.make_normal_map(tmp_path / "flat.png").get_flattened_data()) == {(128, 128, 255)}
+
+
 def test_generated_assets_are_preserved_and_missing_texture_is_recreated(tmp_path):
     textures = ensure_textures(tmp_path)
     existing = textures["gray_brick"][0]

@@ -14,6 +14,8 @@ Set `ENABLE_TEST_PAGES = True` in `src/master_fsm.py` to enable the `[X] test pa
 
 In the first room's 3D exploration view, press `W` to move forward one 10-foot tile, `A` to turn left, `D` to turn right, and `S` to turn around. The party cannot move through the room walls; the status panel's `POS` and `FACE` indicators show the current coordinates and compass direction.
 
+The exploration panel uses a GLSL shader for per-pixel lighting and generated brick and cobblestone normal maps. The maps are derived from the existing textures in memory; no texture files are overwritten. The stone shader does not yet receive cast shadows. Other objects use Panda3D's automatic shader and directional shadow light where supported; on macOS, the automatic shader may be unavailable even when GLSL works. Check the console for shader or framebuffer errors if the panel does not render correctly.
+
 ## World map data
 
 The first room is authored in `data/maps/first_room.json`. Coordinates are one-based cell positions, and each cell represents a 10-by-10-foot area. Every cell defines its numeric ID, description, four directional boundaries (`wall`, `open`, or `doorway`), and optional encounter/event IDs. Shared boundaries must agree in both adjacent cells; an exterior doorway names its target area. Encounter IDs are content placeholders only and are not executed yet. Existing CSV and TXT reference tables are kept in `data/tables/`.

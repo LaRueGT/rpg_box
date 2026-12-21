@@ -4,7 +4,7 @@ from direct.showbase.ShowBase import ShowBase
 from direct.showbase.DirectObject import DirectObject
 from direct.showbase.MessengerGlobal import messenger
 import pytest
-from panda3d.core import GeomVertexReader, PNMImage, loadPrcFileData
+from panda3d.core import GeomVertexReader, PNMImage, ShaderAttrib, Texture, loadPrcFileData
 
 from model.game_session import GameSession
 from model.party import Party
@@ -43,8 +43,39 @@ def test_exploration_page_renders_room_and_releases_viewport(tmp_path):
         assert "TIME  12:00 PM" in page.status_label["text"]
         base.graphicsEngine.renderFrame()
 
+        assert page._room.getAttrib(ShaderAttrib).autoShader()
+        assert page._shadow_light.node().isShadowCaster()
+        floor = page._room.find("**/floor-*")
+        assert floor.findTextureStage("stone-normal") is not None
+        vertex_format = floor.node().getGeom(0).getVertexData().getFormat()
+        assert vertex_format.hasColumn("tangent")
+        assert vertex_format.hasColumn("binormal")
+
         rendered = PNMImage()
         assert page._buffer.getScreenshot(rendered)
+        flat_normal = Texture("flat-normal")
+        flat_normal.setup2dTexture(1, 1, Texture.TUnsignedByte, Texture.FRgb8)
+        flat_normal.setRamImageAs(bytes((128, 128, 255)), "RGB")
+        for prefix in ("floor-", "boundary-"):
+            surfaces = [surface for surface in page._room.getChildren()
+                        if surface.getName().startswith(prefix)]
+            for surface in surfaces:
+                surface.setTexture(page._normal_stage, flat_normal, 2)
+            base.graphicsEngine.renderFrame()
+            base.graphicsEngine.renderFrame()
+            without_normals = PNMImage()
+            assert page._buffer.getScreenshot(without_normals)
+            changed = sum(
+                max(abs(a - b) for a, b in zip(rendered.getXel(x, y), without_normals.getXel(x, y))) > .03
+                for y in range(0, rendered.getYSize(), 4)
+                for x in range(0, rendered.getXSize(), 4)
+            )
+            assert changed > 100, f"Only {changed} sampled pixels visibly changed for {prefix}"
+            for surface in surfaces:
+                surface.clearTexture(page._normal_stage)
+                surface.setTexture(page._normal_stage, page._normal_maps[surface.getTexture()], 1)
+            base.graphicsEngine.renderFrame()
+            base.graphicsEngine.renderFrame()
         sample_x = page._buffer.getXSize() - 12
         sample_y = page._buffer.getYSize() // 2
         right_edge_pixel = tuple(rendered.getXel(sample_x, sample_y)) + (
@@ -54,7 +85,7 @@ def test_exploration_page_renders_room_and_releases_viewport(tmp_path):
                    zip(right_edge_pixel, SKY_BLUE)) > .03
 
         surfaces = list(page._room.getChildren())
-        assert len(surfaces) == 63
+        assert len([node for node in surfaces if node.getName() != "exploration-lights"]) == 63
         for encounter_id, label, position in (
             ("test_guard", "Test Character", (8, 15, 0)),
             ("first_room_treasure", "Treasure", (18, 45, 0)),
