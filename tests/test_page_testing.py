@@ -33,6 +33,46 @@ class FakeTaskManager:
         self.removed.append(task_name)
 
 
+def test_asset_regeneration_actions_preserve_unrelated_files(tmp_path, monkeypatch):
+    from ui.pages import test_pages_page as page_module
+
+    monkeypatch.setattr(page_module, "ASSETS_DIR", tmp_path)
+    calls = []
+    for folder, generated in (
+        ("sfx", "footstep_1.wav"),
+        ("textures", "gray_brick_1.png"),
+        ("ui", "graph_sheet_chargen_1.png"),
+    ):
+        directory = tmp_path / folder
+        directory.mkdir()
+        (directory / generated).write_text("old")
+        (directory / "keep.txt").write_text("keep")
+
+    def regenerate(name, filename):
+        def run(directory):
+            path = directory / filename
+            assert not path.exists()
+            path.write_text("new")
+            calls.append(name)
+            return {"gray_brick": [path]}
+        return run
+
+    monkeypatch.setattr(page_module, "generate_sounds", regenerate("sounds", "footstep_1.wav"))
+    monkeypatch.setattr(page_module, "ensure_textures", regenerate("textures", "gray_brick_1.png"))
+    monkeypatch.setattr(page_module, "ensure_exit_doorway", lambda path: calls.append("doorway"))
+    monkeypatch.setattr(page_module, "ensure_drawings", lambda directory: calls.append("drawings"))
+    monkeypatch.setattr(page_module, "ensure_paper", regenerate("paper", "graph_sheet_chargen_1.png"))
+    page = SimpleNamespace(ui=SimpleNamespace(reload_sounds=lambda: calls.append("reload")))
+
+    page_module.TestPagesPage.regenerate_sounds(page)
+    page_module.TestPagesPage.regenerate_textures(page)
+    page_module.TestPagesPage.regenerate_ui(page)
+
+    assert calls == ["sounds", "reload", "textures", "doorway", "drawings", "paper"]
+    for folder in ("sfx", "textures", "ui"):
+        assert (tmp_path / folder / "keep.txt").read_text() == "keep"
+
+
 def make_fsm():
     fsm = object.__new__(MasterFSM)
     fsm.base_window = SimpleNamespace(taskMgr=FakeTaskManager())
