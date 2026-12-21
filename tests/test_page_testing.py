@@ -270,6 +270,7 @@ def test_exploration_test_page_builds_a_party_in_the_sandbox(monkeypatch):
     fsm.handle_test_page_selected("Exploration")
     assert len(fsm.adventure_party.members) == 4
     assert len({id(member) for member in fsm.adventure_party.members}) == 4
+    assert all(member.gold == 20 for member in fsm.adventure_party.members)
     assert len({member.armor_class for member in fsm.adventure_party.members}) == 4
     assert all(member.saving_throws["breath"] is not None for member in fsm.adventure_party.members)
     assert fsm.game_session.party is fsm.adventure_party

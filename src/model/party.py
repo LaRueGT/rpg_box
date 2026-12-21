@@ -5,11 +5,12 @@ class Party:
     def __init__(self):
         self.name = ""
         self.members:list[character.Character] = []
+        self.pooled_gold = 0
+        self.pooled_items = []
 
     def add_member(self, member:character.Character):
         if member not in self.members:
             self.members.append(member)
-            self.size += 1
 
     @property
     def size(self):
@@ -18,4 +19,3 @@ class Party:
     def remove_member(self, member:character.Character):
         if member in self.members:
             self.members.remove(member)
-            self.size -= 1

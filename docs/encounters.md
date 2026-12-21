@@ -4,7 +4,7 @@ Place an encounter by setting a cell's or doorway's `encounter_id` to an ID in
 `data/encounters/encounters.json`. `load_encounters(path)` validates and returns
 the encounter and treasure-table dictionaries; `ENCOUNTERS` and `TREASURE_TABLES`
 are loaded at startup. Each encounter has `id`, `name`, `art`, `text`, optional
-`subtype` (`generic`, `treasure`, `character`, `combat`, or `trap`), `once`,
+`subtype` (`generic`, `treasure`, `shop`, `character`, `combat`, or `trap`), `once`,
 `chance`, and `choices`. Subtypes are descriptive; effects determine behavior,
 except for the specific entry-triggered `rocks_fall` encounter described below.
 `once` defaults to false and `chance` defaults to 1. Unknown map IDs do not trigger.
@@ -32,7 +32,8 @@ with inclusive `minimum`, `maximum`, and optional `effects`; outcomes must cover
 every possible total exactly once. Effects use a `type`: `teleport` (`area_id`,
 `position`, `facing`), `set_flag` (`name`, optional `value`), `open_treasure`
 (`table_id`), `damage` (`target`, `amount`), `item_reward` (`item_id`, `target`,
-optional `quantity`), `recruit` (`character_id`), or `combat` (`combat_id`).
+optional `quantity`), `recruit` (`character_id`), `combat` (`combat_id`), or
+`open_shop` (using the encounter's `shop` definition).
 Teleport `facing` is optional for compatibility; if omitted, the current facing
 is preserved. When supplied it must be `north`, `east`, `south`, or `west`.
 In Python, `Teleport(area_id, position, facing=None)` has the same behavior.
@@ -58,7 +59,14 @@ and `Combat` remain unsupported and raise `NotImplementedError` before any effec
 or treasure rolls are applied. A choice branch's own dice must be rolled to select
 the branch before unsupported effects can be detected.
 
-The treasure item-management screen lets the player select party members and take
-items from the rolled list. Leaving that screen abandons any remaining items;
-returning to the main menu before leaving preserves the pending list for resume.
-The ordinary item-management test shop remains separate from encounter treasure.
+The treasure screen supports party selection, taking items, pooling unequipped
+items and gold, and sharing pooled gold within carrying limits. Leaving abandons
+remaining treasure; returning to the main menu preserves it for resume.
+
+A shop encounter supplies `shop`: `stock` is a list of Item constructor fields,
+`funds` is the available gold (omitted for unlimited funds), `buys` is a list of
+item types (omitted to accept all types), and `appraisal_fee` enables paid item
+identification when present. Its choice uses an `open_shop` effect. Stock is
+unlimited; purchases, sales, and appraisal update the shop's funds, which persist
+for the adventure session. Pooling gold in a shop moves it to the selected member.
+Magic items can be authored with `magical: true` and `identified: false`.

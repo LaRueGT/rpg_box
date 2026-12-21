@@ -3,9 +3,12 @@ import json
 import pytest
 
 from model.game_session import GameSession
+from model.character import Character
+from model.item import Item, ItemType
 from model.party import Party
 from model.world_map import DIRECTION_OFFSETS, FIRST_ROOM_MAP_PATH, load_world_map
 from rules import adventure, encounters
+from rules.commerce import buy, sell
 
 
 def _write_map(tmp_path, update=None):
@@ -24,9 +27,9 @@ def test_first_room_map_defines_cells_boundaries_and_reserved_encounter():
     assert world_map.cell_size_feet == 10
     assert world_map.start_position == adventure.FIRST_ROOM_START == (2, 1)
     assert world_map.start_facing == "north"
-    assert world_map.bounds == (1, 3, 1, 9)
-    assert len({cell.id for cell in world_map.cells}) == 15
-    assert len({cell.position for cell in world_map.cells}) == 15
+    assert world_map.bounds == (1, 3, 1, 12)
+    assert len({cell.id for cell in world_map.cells}) == 24
+    assert len({cell.position for cell in world_map.cells}) == 24
     assert all(set(cell.boundaries) == set(DIRECTION_OFFSETS) for cell in world_map.cells)
     assert world_map.cell_at((3, 6)).encounter_id is None
     assert world_map.cell_at((3, 6)).event_ids == ()
@@ -37,7 +40,7 @@ def test_first_room_map_defines_cells_boundaries_and_reserved_encounter():
 
 def test_first_room_path_layout():
     world_map = load_world_map()
-    positions = {(2, y) for y in range(1, 10)} | {
+    positions = {(2, y) for y in range(1, 10)} | {(x, y) for x in range(1, 4) for y in range(10, 13)} | {
         (x, y) for x in (1, 3) for y in range(4, 7)
     }
     assert {cell.position for cell in world_map.cells} == positions
@@ -50,6 +53,9 @@ def test_first_room_path_layout():
                 assert cell.boundaries[direction].kind == "wall"
     assert world_map.cell_at((2, 3)).encounter_id == "test_guard"
     assert world_map.cell_at((2, 9)).encounter_id == "rocks_fall"
+    stall = world_map.cell_at((3, 12))
+    assert stall.encounter_id == "market_shop"
+    assert stall.objects[0].model == "market_stall.egg"
 
 
 def test_map_supports_irregular_walkable_shapes(tmp_path):
@@ -60,9 +66,39 @@ def test_map_supports_irregular_walkable_shapes(tmp_path):
 
     world_map = _write_map(tmp_path, remove_north_east_cell)
 
-    assert len(world_map.cells) == 14
+    assert len(world_map.cells) == 23
     assert world_map.cell_at((3, 6)) is None
     assert world_map.cell_at((2, 6)) is not None
+
+
+def test_market_room_shop_is_reachable_and_trades_all_item_types():
+    party = Party()
+    hero = Character()
+    hero.strength = 18
+    hero.gold = 20
+    party.add_member(hero)
+    session = GameSession(party)
+    session.area_id = adventure.FIRST_ROOM_ID
+    session.position = (2, 9)
+    session.facing = "north"
+    for _ in range(3):
+        assert adventure.move_forward(session).moved
+    session.facing = "east"
+    assert adventure.move_forward(session).encounter_id == "market_shop"
+    assert encounters.resolve_encounter(session, "trade")
+    shop = session.shop_states[session.pending_shop]
+    assert buy(shop, hero, 0).name == "Food rations"
+    for item_type in ItemType:
+        item = Item(f"Goods {item_type.value}", 1, 1, item_type)
+        hero.inventory.add(item)
+        assert sell(shop, hero, item) == 1
+    session.pending_shop = None
+    session.facing = "west"
+    assert adventure.move_forward(session).moved
+    session.facing = "east"
+    assert adventure.move_forward(session).encounter_id == "market_shop"
+    assert encounters.resolve_encounter(session, "trade")
+    assert session.shop_states[session.pending_shop] is shop
 
 
 @pytest.mark.parametrize(

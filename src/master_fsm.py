@@ -110,7 +110,8 @@ class MasterFSM(FSM, DirectObject):
     def main_begin_adventuring(self):
         if self.adventure_party.members:
             ensure_textures()
-            if self.game_session.pending_treasure is not None:
+            if (self.game_session.pending_treasure is not None
+                    or self.game_session.pending_shop is not None):
                 self.request('TreasureManagement')
                 return
             if (self.game_session.area_id == adventure.DUNGEON_ENTRANCE_ID
@@ -233,6 +234,7 @@ class MasterFSM(FSM, DirectObject):
     def _make_test_character():
         character = Character()
         character.name = 'Test Adventurer'
+        character.gold = 20
         character.strength = 14
         character.intelligence = 12
         character.wisdom = 12
@@ -495,7 +497,8 @@ class MasterFSM(FSM, DirectObject):
 
     def handle_encounter_choice(self, choice):
         if encounters.resolve_encounter(self.game_session, choice):
-            if self.game_session.pending_treasure is not None:
+            if (self.game_session.pending_treasure is not None
+                    or self.game_session.pending_shop is not None):
                 self.request('TreasureManagement')
                 return
             if self.game_session.area_id == adventure.DUNGEON_ENTRANCE_ID:
@@ -590,14 +593,18 @@ class MasterFSM(FSM, DirectObject):
 
     def enterTreasureManagement(self):
         self.accept('treasure_done', self.handle_treasure_done)
+        shop_id = self.game_session.pending_shop
         item_page = item_management_page.ItemManagement(
             self.base_window, self.ui, self.adventure_party.members,
             available_items=self.game_session.pending_treasure, done_event='treasure_done',
+            party=self.adventure_party,
+            shop=self.game_session.shop_states[shop_id] if shop_id is not None else None,
         )
         item_page.display()
 
     def handle_treasure_done(self):
         self.game_session.pending_treasure = None
+        self.game_session.pending_shop = None
         if self.game_session.area_id == adventure.DUNGEON_ENTRANCE_ID:
             encounters.enter_encounter(self.game_session, adventure.ENTRANCE_DOOR_ENCOUNTER_ID)
         state = ('Encounter' if self.game_session.active_encounter_id else

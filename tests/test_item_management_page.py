@@ -5,6 +5,8 @@ import pytest
 from model.character import Character
 from model.inventory import Inventory
 from model.item import Item
+from model.party import Party
+from rules.commerce import ShopDefinition, ShopState
 from ui.pages import item_management_page as page_module
 
 
@@ -143,6 +145,51 @@ def test_character_controls_distribute_items_across_party(make_page):
     assert page.selected_character is characters[0]
 
 
+def test_party_buttons_select_character_and_give_to_chosen_recipient(make_page):
+    characters = [Character() for _ in range(3)]
+    for index, character in enumerate(characters):
+        character.name = f"Hero {index}"
+    item = Item("Gem", weight=1)
+    characters[0].inventory.add(item)
+    page = make_page(characters, available_items=[])
+    page.display()
+
+    give = next(b for b in page.content.children if b.get("text") == "[G] ive")
+    give["command"](*give["extraArgs"])
+    assert characters[0].inventory.items == [item]
+    recipient = next(b for b in page.content.children if b.get("text") == "Give to Hero 2")
+    recipient["command"](*recipient["extraArgs"])
+    assert characters[0].inventory.items == []
+    assert characters[2].inventory.items == [item]
+
+    select = next(b for b in page.content.children if b.get("text") == "Hero 2")
+    select["command"](*select["extraArgs"])
+    assert page.selected_character is characters[2]
+
+
+def test_cancel_give_and_failed_transfer_keep_selection(make_page):
+    source, target = Character(), Character()
+    source.name, target.name = "Source", "Target"
+    item = Item("Heavy", weight=1)
+    source.inventory.add(item)
+    page = make_page([source, target])
+    page.display()
+    page.handle_transfer(item)
+    cancel = next(b for b in page.content.children if b.get("text") == "Cancel give")
+    cancel["command"]()
+    assert source.inventory.items == [item]
+    assert not any(b.get("text") == "Give to Target" for b in page.content.children)
+
+    page.handle_transfer(item)
+    target.inventory.add(Item("Load", weight=1600))
+    recipient = next(b for b in page.content.children if b.get("text") == "Give to Target")
+    recipient["command"](*recipient["extraArgs"])
+    assert source.inventory.items == [item]
+    assert [i.name for i in target.inventory.items] == ["Load"]
+    assert page.selected_character is source
+    assert "capacity" in page.status["text"]
+
+
 @pytest.mark.parametrize("characters", [[], [Character()]])
 def test_character_controls_only_appear_for_multiple_characters(make_page, characters):
     page = make_page(characters)
@@ -175,3 +222,129 @@ def test_back_emits_configured_event_even_without_characters(make_page, monkeypa
     assert any(child.get("text") == "[B] Back" for child in page.buttons.children)
     page.handle_back()
     assert events == [event]
+
+
+def test_party_pool_and_share_buttons(make_page):
+    party = Party()
+    first, second = Character(), Character()
+    first.gold, second.gold = 7, 4
+    party.members.extend([first, second])
+    page = make_page(party.members, party=party, available_items=[])
+    page.display()
+    next(b for b in page.buttons.children if b.get("text") == "Pool gold and items")["command"]()
+    assert (first.gold, second.gold, party.pooled_gold) == (0, 0, 11)
+    assert "Party pool: 11" in page.status["text"]
+    next(b for b in page.buttons.children if b.get("text") == "Share gold")["command"]()
+    assert (first.gold, second.gold, party.pooled_gold) == (5, 5, 1)
+
+
+def test_treasure_pool_makes_unequipped_items_available(make_page):
+    from model.item import EquipmentSlot, ItemType
+
+    party = Party()
+    first, second = Character(), Character()
+    party.members.extend([first, second])
+    sword = Item("Sword", 1, item_type=ItemType.WEAPON)
+    bag = Item("Bag", 1, container_capacity=10)
+    gem = Item("Gem", 1)
+    old = Item("Old pool item", 1)
+    party.pooled_items.append(old)
+    first.inventory.add(sword)
+    first.inventory.equipped[EquipmentSlot.MAIN_HAND] = sword
+    first.inventory.add(bag)
+    first.inventory.add(gem, container=bag)
+    treasure = []
+    page = make_page(party.members, party=party, available_items=treasure)
+    page.display()
+    next(b for b in page.buttons.children if b.get("text") == "Pool gold and items")["command"]()
+    assert first.inventory.items == [sword]
+    assert treasure == [bag, gem]
+    assert party.pooled_items == [old]
+    page.select_character_index(1)
+    page.handle_shop(gem)
+    assert gem in second.inventory.items and treasure == [bag]
+
+
+def test_shop_pool_consolidates_on_selected_character_and_reports_capacity(make_page):
+    party = Party()
+    first, second = Character(), Character()
+    first.gold, second.gold, party.pooled_gold = 10, 20, 5
+    party.members.extend([first, second])
+    page = make_page(party.members, party=party, shop=ShopState.create(ShopDefinition()))
+    page.display()
+    page.select_character_index(1)
+    page.handle_pool()
+    assert (first.gold, second.gold, party.pooled_gold) == (0, 35, 0)
+    page.handle_share()
+    assert (first.gold, second.gold, party.pooled_gold) == (17, 17, 1)
+    page.handle_pool()
+    first.gold = 1600
+    page.handle_pool()
+    assert (first.gold, second.gold, party.pooled_gold) == (1600, 35, 0)
+    assert "cannot carry" in page.status["text"]
+
+
+def test_treasure_inventory_pool_checks_capacity_before_mutation(make_page):
+    party = Party()
+    hero, owner = Character(), Character()
+    hero.gold = 5
+    party.add_member(hero)
+    item = Item("Gem", 10)
+    hero.inventory.add(item)
+    owner.gold = 1595
+    page = make_page(party.members, party=party, available_items=owner.inventory)
+    page.handle_pool()
+    assert "capacity" in page.status["text"]
+    assert hero.gold == 5 and hero.inventory.items == [item]
+    assert not party.pooled_items and not owner.inventory.items
+
+
+def test_treasure_pool_and_take_large_container(make_page):
+    party = Party()
+    hero = Character()
+    party.add_member(hero)
+    chest = Item("Chest", 10, container_capacity=20, container_size="large")
+    hero.inventory.add(chest, in_hands=True)
+    treasure = Inventory()
+    page = make_page(party.members, party=party, available_items=treasure)
+    page.handle_pool()
+    assert list(treasure) == [chest]
+    page.handle_shop(chest)
+    assert hero.inventory.items == [chest] and not list(treasure)
+    assert chest in hero.inventory.item_hands
+
+
+def test_shop_buy_appraise_and_sell_actions(make_page):
+    hero = Character()
+    hero.gold = 10
+    shop = ShopState.create(ShopDefinition((Item("Gem", 1, 4),), 10, appraisal_fee=1))
+    page = make_page([hero], shop=shop)
+    page.display()
+    buy = next(b for b in page.content.children if b.get("text") == "[B] uy Gem (4 gp)")
+    buy["command"](*buy["extraArgs"])
+    assert (hero.gold, shop.funds) == (6, 14)
+    item = hero.inventory.items[0]
+    appraise = next(b for b in page.content.children if b.get("text") == "[A] ppraise")
+    appraise["command"](*appraise["extraArgs"])
+    assert "Gem: 4 gp" in page.status["text"]
+    assert (hero.gold, shop.funds) == (5, 15)
+    sell = next(b for b in page.content.children if b.get("text") == "[S] ell")
+    sell["command"](*sell["extraArgs"])
+    assert item not in hero.inventory.items
+    assert (hero.gold, shop.funds) == (9, 11)
+
+
+def test_shop_rejection_and_disabled_appraisal(make_page):
+    hero = Character()
+    item = Item("Gem", 1, 4)
+    hero.inventory.add(item)
+    shop = ShopState.create(ShopDefinition((item,), 0))
+    page = make_page([hero], shop=shop)
+    page.display()
+    assert not any(b.get("text") == "[A] ppraise" for b in page.content.children)
+    page.handle_buy(0)
+    assert "insufficient" in page.status["text"]
+    assert hero.inventory.items == [item]
+    page.handle_sell(item)
+    assert "insufficient shop funds" in page.status["text"]
+    assert hero.inventory.items == [item]
