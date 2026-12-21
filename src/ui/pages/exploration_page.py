@@ -326,6 +326,8 @@ class ExplorationPage(MatteMenu):
 
     def _move_forward(self):
         movement = adventure.move_forward(self.session)
+        if movement.moved:
+            self.ui.play_footstep()
         if movement.encounter_id is not None:
             messenger.send("encounter_started", [movement.encounter_id])
             return

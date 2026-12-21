@@ -13,3 +13,5 @@ __pycache__/
 /assets/textures/cobblestone_road_*.png
 /assets/scenes/stone_doorway.png
 /assets/textures/room_exit_doorway.png
+/assets/sfx/footstep_*.wav
+/assets/sfx/button_click_*.wav

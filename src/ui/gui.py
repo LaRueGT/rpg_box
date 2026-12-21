@@ -8,6 +8,8 @@ from direct.gui.DirectRadioButton import DirectRadioButton
 from direct.gui import DirectGuiGlobals as DGG
 from panda3d.core import Filename, NodePath, TextNode, TextureStage, TransparencyAttrib
 
+from tools.sounds.generate_sounds import generate_sounds
+
 
 def asset_path(name):
     return str(Filename.fromOsSpecific(str(Path(__file__).resolve().parents[2] / "assets" / name)))
@@ -95,6 +97,9 @@ class GuiRoot:
     def __init__(self, base):
         self.base_window = base
         root = Path(__file__).resolve().parents[2]
+        sound_dir = root / "assets" / "sfx"
+        generate_sounds(sound_dir, missing_only=True)
+        self.reload_sounds()
         # aspect2d's horizontal extent is aspect-dependent.  A fixed +/-1.33
         # frame leaves gray bars on widescreen windows, so the root background
         # follows the actual display while child layouts retain safe padding.
@@ -122,6 +127,26 @@ class GuiRoot:
             pos=(0, 0, 0), frameTexture=str(wood_texture),
         )
         self.base_frame.guiItem.get_state_def(0).set_tex_scale(TextureStage.getDefault(), 1, 0.562)
+
+    def reload_sounds(self):
+        """Reload sound assets and update the default click sound."""
+        sound_dir = Path(__file__).resolve().parents[2] / "assets" / "sfx"
+        loader = self.base_window.loader
+        footstep_paths = sorted(sound_dir.glob("footstep_*.wav"))
+        click_paths = sorted(sound_dir.glob("button_click_*.wav"))
+        if self.base_window.sfxManagerList:
+            manager = self.base_window.sfxManagerList[0]
+            for path in footstep_paths + click_paths[:1]:
+                manager.uncacheSound(Filename.fromOsSpecific(str(path)))
+        self.footstep_sounds = [loader.loadSfx(str(Filename.fromOsSpecific(str(path))))
+                                for path in footstep_paths]
+        click_sound = (loader.loadSfx(str(Filename.fromOsSpecific(str(click_paths[0]))))
+                       if click_paths else None)
+        DGG.setDefaultClickSound(click_sound)
+
+    def play_footstep(self):
+        if self.footstep_sounds:
+            random.choice(self.footstep_sounds).play()
 
     def make_label(self, parent, text="", scale=BODY, pos=(0, 0, 0),
                    align=TextNode.ALeft, wordwrap=None, color=None):
