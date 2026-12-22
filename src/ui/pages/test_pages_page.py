@@ -35,6 +35,7 @@ class TestPagesPage(DirectObject):
         ("Item Management", "ItemManagement"),
         ("Matte Scene", "MatteMenu"),
         ("Exploration", "Exploration"),
+        ("Combat", "Combat"),
     )
 
     def __init__(self, base, ui):
@@ -62,7 +63,7 @@ class TestPagesPage(DirectObject):
                 text=label,
                 text_font=ui.label_font,
                 scale=ui.SMALL,
-                pos=(-.53 if column == 0 else .53, 0, .38 - row * .12),
+                pos=(-.53 if column == 0 else .53, 0, .36 - row * .105),
                 command=self.select_page,
                 extraArgs=[state],
             )
@@ -73,7 +74,7 @@ class TestPagesPage(DirectObject):
         )):
             DirectButton(
                 parent=self.page_frame, text=label, text_font=ui.label_font,
-                scale=ui.SMALL * .8, pos=((index - 1) * .7, 0, -.37),
+                scale=ui.SMALL * .8, pos=((index - 1) * .7, 0, -.43),
                 command=command,
             )
         DirectButton(
@@ -81,7 +82,7 @@ class TestPagesPage(DirectObject):
             text="[B] Back to Main Menu",
             text_font=ui.label_font,
             scale=ui.SMALL,
-            pos=(0, 0, -.53),
+            pos=(0, 0, -.58),
             command=self.handle_back,
         )
         DirectLabel(
@@ -90,7 +91,7 @@ class TestPagesPage(DirectObject):
             text_font=ui.label_font,
             text_scale=ui.SMALL,
             text_fg=ui.PAPER,
-            pos=(0, 0, -.66),
+            pos=(0, 0, -.69),
             frameColor=(0, 0, 0, 0),
         )
 

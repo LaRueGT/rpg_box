@@ -83,6 +83,7 @@ def make_fsm():
     fsm.chargen_screen = None
     fsm._test_page_original_state = None
     fsm._test_page_active = False
+    fsm._combat_return_state = None
     fsm._test_chargen_character = None
     fsm.requests = []
     fsm.request = fsm.requests.append
@@ -173,6 +174,7 @@ def test_page_picker_lists_every_planned_screen():
         "ItemManagement",
         "MatteMenu",
         "Exploration",
+        "Combat",
     ]
 
 
@@ -191,6 +193,7 @@ def test_page_picker_lists_every_planned_screen():
         ("ItemManagement", "ItemManagement"),
         ("MatteMenu", "MatteMenu"),
         ("Exploration", "Exploration"),
+        ("Combat", "Combat"),
     ],
 )
 def test_selecting_a_page_starts_a_test_session_and_requests_its_state(
@@ -213,9 +216,20 @@ def test_selecting_a_page_starts_a_test_session_and_requests_its_state(
         assert fsm._test_chargen_character.char_classes
     if target == "MatteMenu":
         assert fsm.game_session.area_id == adventure.DUNGEON_ENTRANCE_ID
-    if target == "Exploration":
+    if target in ("Exploration", "Combat"):
         assert fsm.game_session.area_id == adventure.FIRST_ROOM_ID
         assert fsm.game_session.position == adventure.FIRST_ROOM_START
+    if target == "Combat":
+        assert fsm._combat_return_state == "TestPages"
+
+
+def test_exploration_combat_request_returns_to_exploration():
+    fsm = make_fsm()
+
+    MasterFSM.handle_combat_test_requested(fsm)
+
+    assert fsm.requests == ["Combat"]
+    assert fsm._combat_return_state == "Exploration"
 
 
 def test_test_session_uses_valid_sample_character_and_does_not_change_live_objects(
@@ -302,12 +316,13 @@ def test_disabled_test_page_navigation_is_rejected(monkeypatch):
     assert fsm.accepted == []
 
 
-def test_exploration_test_page_builds_a_party_in_the_sandbox(monkeypatch):
+@pytest.mark.parametrize("state", ["Exploration", "Combat"])
+def test_exploration_test_page_builds_a_party_in_the_sandbox(monkeypatch, state):
     monkeypatch.setattr(master_fsm, "ENABLE_TEST_PAGES", True)
     monkeypatch.setattr(master_fsm, "ensure_textures", lambda: None)
     fsm = make_fsm()
     original_party = fsm.adventure_party
-    fsm.handle_test_page_selected("Exploration")
+    fsm.handle_test_page_selected(state)
     assert len(fsm.adventure_party.members) == 4
     assert len({id(member) for member in fsm.adventure_party.members}) == 4
     assert all(member.gold == 20 for member in fsm.adventure_party.members)
@@ -363,6 +378,30 @@ def test_all_page_destinations_render_and_return_in_offscreen_fsm(
             assert requested_states[-1] == state
             if state == "Main":
                 messenger.send("x")
+            elif state == "Exploration":
+                session = fsm.game_session
+                session_state = (
+                    session.position, session.facing, session.elapsed_seconds,
+                    session.active_encounter_id,
+                )
+                combat = next(button for button in fsm.exploration_page.buttons._items
+                              if button["text"] == "Test Combat")
+                combat["command"](*combat["extraArgs"])
+                assert requested_states[-1] == "Combat"
+                done = next(button for button in fsm.combat_page.buttons._items
+                            if button["text"] == "Done")
+                done["command"](*done["extraArgs"])
+                assert requested_states[-1] == "Exploration"
+                assert fsm.game_session is session
+                assert (
+                    session.position, session.facing, session.elapsed_seconds,
+                    session.active_encounter_id,
+                ) == session_state
+                fsm.return_to_test_pages()
+            elif state == "Combat":
+                done = next(button for button in fsm.combat_page.buttons._items
+                            if button["text"] == "Done")
+                done["command"](*done["extraArgs"])
             else:
                 fsm.return_to_test_pages()
             assert requested_states[-1] == "TestPages"
