@@ -6,7 +6,7 @@ Build a small, replayable party-based fantasy adventure in the spirit of the cla
 
 The guiding rule is: prove one complete play loop before expanding the world. Every feature should be judged by whether it makes that loop more playable, testable, or authorable.
 
-## Current state (2026-12-21)
+## Current state (2026-12-22)
 
 -    Cover, intro/demo, main menu, party assignment, deletion, character sheet
 -    Character creation flow: race, alignment, class, stats, adjustments, HP
@@ -15,6 +15,7 @@ The guiding rule is: prove one complete play loop before expanding the world. Ev
 -    Foundational ability, encumbrance, combat, saving throw, and leveling rules
 -    Rules/UI separation is started; model and rules do not depend on Panda3D
 -    In-memory `GameSession` and entrance choice leading to a basic 3D room viewport
+-    Presentation-only combat test view reachable from exploration and Test Pages; it reuses the first-room scene with a north-facing orthographic camera, 5-foot grid, translucent half-height foreground walls, sample party/opponent tokens, and a Done return
 -    Placeholder brick and cobblestone textures generated on adventure entry
 -    Generated stone-doorway art shown in the standard left-hand matte-menu panel
 -    Exploration viewport fills the art panel with matching camera aspect and padding-aware texture coordinates
@@ -41,26 +42,26 @@ The guiding rule is: prove one complete play loop before expanding the world. Ev
 -   [~] General damage, direct item rewards, recruitment, and combat effects are defined but not executable; saving-throw damage is supported on encounter entry. Encounter subtypes are descriptive, not general gameplay implementations
 -   [~] Normal entrance teleport is authored in encounter data, independently of map start; the legacy exit path selects the first exterior doorway. Re-entry starts at the entrance destination rather than resuming the prior room position
 -   [~] Movement and free cardinal turning are in adventure rules; camera presentation remains UI-owned, and page cleanup is still uneven
--   [~] Automated tests cover movement, encounters, commerce, presentation and generated assets, among other areas. The latest full-suite run passed 249 tests; a complete manual playthrough is not documented
+-   [~] Automated tests cover movement, encounters, commerce, presentation and generated assets, among other areas. The latest full-suite run passed 254 tests; a complete manual playthrough is not documented
 -   [ ] Persistent character/game saves; session resume does not survive restarting the application
 
 ## Plan assessment and recommended order
 
-The treasure and shop loops are implemented but not yet established as fun or reliable through a documented manual playthrough. Validate gameplay, visual rendering, and the new audio and asset workflow before adding breadth. Avoid generalized page cleanup, multiple-door support, or new encounter infrastructure unless a concrete failure blocks that work.
+The treasure and shop loops are implemented but not yet established as fun or reliable through a documented manual playthrough. The combat test view is a presentation prototype, not an executable encounter: its test guard, grid, camera, cutaway walls, and controls do not implement turn order, movement, attacks, damage, victory, or defeat. Validate gameplay, visual rendering (including the combat view), and the new audio and asset workflow before adding breadth. Avoid generalized page cleanup, multiple-door support, or new encounter infrastructure unless a concrete failure blocks that work.
 
 ### Recommended next steps
 
-1.  Use the 249-passing-test run as the current baseline; manually play the party-to-room loop, including guard, chest and distribution, trap, shop transactions, exit, revisits, and in-memory resume. Record blockers, confusing interactions, and platform/window size.
-2.  During the playtest, check party selection and sheets, HP contrast, long names, movement audio versus blocked moves, button sounds, and lighting/shadows. Exercise the three Test Pages regeneration controls, missing-sound startup and re-entry to regenerated views; note audible/visual failures and any platform limitations.
+1.  Use the 254-passing-test run as the current baseline; manually play the party-to-room loop, including guard, chest and distribution, trap, shop transactions, exit, revisits, and in-memory resume. Also enter and leave the combat test view from exploration and Test Pages, checking that it displays the expected room and returns without changing the exploration session. Record blockers, confusing interactions, and platform/window size.
+2.  During the playtest, check party selection and sheets, HP contrast, long names, movement audio versus blocked moves, button sounds, and lighting/shadows. Visually validate the combat camera, grid coverage/alignment, and foreground wall transparency at supported sizes; its automated tests cover scene setup and cleanup, not rendered appearance. Exercise the three Test Pages regeneration controls, missing-sound startup and re-entry to regenerated views; note audible/visual failures and any platform limitations.
 3.  Harden demonstrated failures with focused tests, including partial/rejected pickups, shop funds and carrying limits, trap outcomes, and transitions where needed. Decide how zero-HP characters and recovery should work before expanding damage encounters; reconcile `docs/encounters.md` and `docs/map_object_placement.md` with the implemented trap and search behavior.
 4.  Then author a small non-combat objective and ending: add one encounter choice that sets a flag, then present a conclusion on return to the entrance. Implement only the minimal flag-dependent routing needed, with tests; no general quest or combat system.
 5.  Playtest that complete short loop before deciding whether persistence, another area, or a combat slice is the most valuable next investment.
 
 ## Near-term milestone: one playable dungeon room
 
-The implemented prototype supports selecting a party, entering the room, encountering the guard and rocks-fall trap, searching the chest, distributing rolled treasure, using a shop, viewing party sheets, and returning to exploration. One-time completion is recorded on encounter resolution, before distribution; taking items is per-item, and remaining chest contents can be revisited by searching again.
+The implemented prototype supports selecting a party, entering the room, encountering the guard and rocks-fall trap, searching the chest, distributing rolled treasure, using a shop, viewing party sheets, and returning to exploration. A separate Test Combat view can be entered from exploration or Test Pages; it reuses the first room and presents a 5-foot grid, sample combatants, and a cutaway tactical camera, then returns to its caller. This is only a visual test: it is not started by the authored guard encounter and does not resolve or mutate an encounter. One-time completion is recorded on encounter resolution, before distribution; taking items is per-item, and remaining chest contents can be revisited by searching again.
 
-This is not yet a verified playable milestone. Manually play through party creation or selection, entrance, movement, chest, distribution, shop, exit and resume; check rejected pickups, revisits, partial and empty treasure, and confusing feedback. Fix reproducible blockers and transition/resource leaks rather than requiring a general page-cleanup rewrite. The item page's Give action selects the first other character, and container/quantity controls are limited. Failed container moves and transfers need correctness review. `data/tables/treasure_table.csv` is not the encounter treasure source. Disk saves and combat are not required for this room.
+This is not yet a verified playable milestone. Manually play through party creation or selection, entrance, movement, chest, distribution, shop, exit and resume; check rejected pickups, revisits, partial and empty treasure, and confusing feedback. Separately inspect the combat test view at supported sizes and confirm its exploration/Test Pages return paths. Fix reproducible blockers and transition/resource leaks rather than requiring a general page-cleanup rewrite. The item page's Give action selects the first other character, and container/quantity controls are limited. Failed container moves and transfers need correctness review. `data/tables/treasure_table.csv` is not the encounter treasure source. Disk saves and combat mechanics are not required for this room.
 
 ## Content and data architecture
 
@@ -98,7 +99,7 @@ These are options, not commitments or prerequisites; choose based on playtest fi
 -    Extract character-creation ability adjustments, stop the character sheet from mutating saving throws during rendering, and return presentation-neutral creation data while keeping Panda-specific formatting in the UI.
 -    Verify equipment-aware armor and other derived sheet values stay current across equipment changes; the sheet and party panel already use `character.armor_class`.
 -    Extend the minimal area model with exits, terrain, elevation, doors, and other cell properties only as needed; add durable runtime state for them.
--    Implement a small combat with attack/defend, damage, victory/defeat, and tests if playtesting justifies it; encounter combat effects are currently definitions only.
+-    Turn the combat test view into a small playable combat slice with attack/defend, damage, victory/defeat, and tests if playtesting justifies it; the current view is presentation-only, assumes the first-room map, and is not wired to authored encounter combat effects, which remain definitions only.
 -    Extend equipment/wealth/shop flow, languages, race/class abilities, and leveling beyond level 1 as needed by playtests
 -    Expand executable encounter effects and subtype-specific behavior only when a concrete story, shop, travel, or skill/check encounter needs them
 -    Add save/load for `GameSession`; then add campaign/world progression

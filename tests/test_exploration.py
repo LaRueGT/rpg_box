@@ -26,6 +26,7 @@ def test_exploration_page_renders_room_and_releases_viewport(tmp_path):
     base = ShowBase()
     page = None
     pages = []
+    listener = DirectObject()
     try:
         ui = gui.GuiRoot(base)
         session = GameSession(Party())
@@ -41,6 +42,12 @@ def test_exploration_page_renders_room_and_releases_viewport(tmp_path):
         output_count = base.graphicsEngine.getNumWindows()
         page.display()
         assert "TIME  12:00 PM" in page.status_label["text"]
+        combat_requests = []
+        listener.accept("combat_test_requested", lambda: combat_requests.append(True))
+        combat_button = next(button for button in page.buttons._items
+                             if button["text"] == "Test Combat")
+        combat_button["command"](*combat_button["extraArgs"])
+        assert combat_requests == [True]
         base.graphicsEngine.renderFrame()
 
         assert page._room.getAttrib(ShaderAttrib).autoShader()
@@ -161,7 +168,7 @@ def test_exploration_page_renders_room_and_releases_viewport(tmp_path):
             TILE_SIZE / 2, -TILE_SIZE / 2, EYE_HEIGHT,
         )
         assert abs(page._camera.getH(base.render)) < .001
-        assert output_count == base.graphicsEngine.getNumWindows() - 1
+        assert output_count == base.graphicsEngine.getNumWindows() - 2
 
         def send_key(key, position, facing, heading):
             messenger.send(key)
@@ -233,6 +240,7 @@ def test_exploration_page_renders_room_and_releases_viewport(tmp_path):
         assert session.position == (2, 1)
         assert session.facing == "north"
     finally:
+        listener.ignoreAll()
         for existing_page in pages:
             existing_page.destroy()
         base.destroy()

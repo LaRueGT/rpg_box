@@ -61,6 +61,7 @@ void main() {
 uniform sampler2D p3d_Texture0;
 uniform sampler2D p3d_Texture1;
 uniform vec2 stone_uv_scale;
+uniform float surface_alpha;
 varying vec2 uv;
 varying vec3 normal, tangent, binormal, light_direction;
 void main() {
@@ -69,7 +70,7 @@ void main() {
     vec3 mapped = normalize(tangent * n.x + binormal * n.y + face_normal * n.z);
     float diffuse = max(dot(mapped, light_direction), 0.0);
     vec3 lighting = vec3(0.42) + vec3(0.85, 0.82, 0.76) * diffuse;
-    gl_FragColor = texture2D(p3d_Texture0, uv * stone_uv_scale) * vec4(lighting, 1.0);
+    gl_FragColor = texture2D(p3d_Texture0, uv * stone_uv_scale) * vec4(lighting, surface_alpha);
 }
 """)
 
@@ -158,6 +159,7 @@ class ExplorationPage(MatteMenu):
         surface.setTexture(self._normal_stage, self._normal_maps[texture], 1)
         surface.setShader(STONE_SHADER)
         surface.setShaderInput("stone_uv_scale", texture_scale)
+        surface.setShaderInput("surface_alpha", 1.0)
         surface.setTexScale(TextureStage.getDefault(), *texture_scale)
         surface.setTexScale(self._normal_stage, *texture_scale)
         return surface
@@ -380,7 +382,12 @@ class ExplorationPage(MatteMenu):
         self.prompt["text"] = ""
         self.buttons.clear_items()
         self._add_button("Search", self._show_search_choices)
+        self._add_button("Test Combat", self._request_test_combat)
         self._add_button("View", self._view_member)
+
+    @staticmethod
+    def _request_test_combat():
+        messenger.send("combat_test_requested")
 
     def _show_search_choices(self):
         if self.session.active_encounter_id is not None:

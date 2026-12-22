@@ -17,6 +17,7 @@ from ui.pages import main_menu_page
 from ui.pages import narrative_page
 from ui.pages import matte_menu_page
 from ui.pages import exploration_page
+from ui.pages import combat_page
 from ui.pages import party_assign_page
 from ui.pages import slideshow
 from ui.pages import test_pages_page
@@ -50,12 +51,15 @@ class MasterFSM(FSM, DirectObject):
         self.adventure_party = party.Party()
         self.game_session = GameSession(self.adventure_party)
         self.matte_menu_page = None
+        self.exploration_page = None
+        self.combat_page = None
         self.intro_slideshow = None
         self.cover_page = None
         self.narrative_page = None
         self.test_pages_page = None
         self._test_page_original_state = None
         self._test_page_active = False
+        self._combat_return_state = None
         self._test_chargen_character = None
         self._sheet_assets_ready = False
         if ENABLE_TEST_PAGES:
@@ -155,12 +159,13 @@ class MasterFSM(FSM, DirectObject):
             return
 
         self._start_test_page_session()
+        self._combat_return_state = None
         self.accept('f10', self.return_to_test_pages)
         if state == 'ChargenP2':
             self._test_chargen_character = self._make_test_character()
-        elif state in ('MatteMenu', 'Exploration'):
+        elif state in ('MatteMenu', 'Exploration', 'Combat'):
             self.game_session = GameSession(self.adventure_party)
-            if state == 'Exploration':
+            if state in ('Exploration', 'Combat'):
                 while len(self.adventure_party.members) < 4:
                     character = self._make_test_character()
                     character.name = f'Test Adventurer {len(self.adventure_party.members) + 1}'
@@ -172,11 +177,14 @@ class MasterFSM(FSM, DirectObject):
                     self.adventure_party.members.append(character)
                 ensure_textures()
                 adventure.apply_choice(self.game_session, adventure.ENTER_ROOM_CHOICE)
+            if state == 'Combat':
+                self._combat_return_state = 'TestPages'
         self.request(state)
 
     def handle_test_pages_back(self):
         if not ENABLE_TEST_PAGES:
             return
+        self._combat_return_state = None
         self._restore_test_page_session()
         self.request('Main')
 
@@ -184,6 +192,7 @@ class MasterFSM(FSM, DirectObject):
         if not ENABLE_TEST_PAGES or not self._test_page_active:
             return
         self.ignore('f10')
+        self._combat_return_state = None
         self._restore_test_page_session()
         self.request('TestPages')
 
@@ -211,6 +220,7 @@ class MasterFSM(FSM, DirectObject):
             ) = self._test_page_original_state
             self._test_page_original_state = None
         self._test_page_active = False
+        self._combat_return_state = None
         self._test_chargen_character = None
 
     def _ensure_test_page_data(self):
@@ -452,6 +462,7 @@ class MasterFSM(FSM, DirectObject):
         self.accept('main_menu_requested', self.handle_party_done)
         self.accept('exploration_choice', self.handle_exploration_choice)
         self.accept('encounter_started', self.handle_encounter_started)
+        self.accept('combat_test_requested', self.handle_combat_test_requested)
         self.exploration_page = exploration_page.ExplorationPage(
             self.base_window,
             self.ui,
@@ -469,16 +480,46 @@ class MasterFSM(FSM, DirectObject):
         if encounter_id == self.game_session.active_encounter_id:
             self.request('Encounter')
 
+    def handle_combat_test_requested(self):
+        self._combat_return_state = 'Exploration'
+        self.request('Combat')
+
     def exitExploration(self):
         self.ignore('main_menu_requested')
         self.ignore('exploration_choice')
         self.ignore('encounter_started')
+        self.ignore('combat_test_requested')
         self.ignore('enter')
         self.ignore('space')
         self.ignore('escape')
         if self.exploration_page is not None:
             self.exploration_page.destroy()
             self.exploration_page = None
+        self.ui.clear_gui()
+
+    def enterCombat(self):
+        self.accept('combat_done', self.handle_combat_done)
+        self.combat_page = combat_page.CombatPage(
+            self.base_window,
+            self.ui,
+            self.game_session,
+            scene=adventure.scene_for_session(self.game_session),
+        )
+        self.combat_page.display()
+
+    def handle_combat_done(self):
+        return_state = self._combat_return_state
+        self._combat_return_state = None
+        if return_state == 'TestPages':
+            self.return_to_test_pages()
+        else:
+            self.request('Exploration')
+
+    def exitCombat(self):
+        self.ignore('combat_done')
+        if self.combat_page is not None:
+            self.combat_page.destroy()
+            self.combat_page = None
         self.ui.clear_gui()
 
     def enterEncounter(self):
