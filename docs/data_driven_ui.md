@@ -117,12 +117,14 @@ layout-level element or a direct child of a template, not a child of a widget.
 
 ### Coordinates, frames, and the tutorial reference
 
-`docs/references/pandagui.pdf`, Chapter 6, recommends separating UI design from
-program logic by describing controls in XML, keeping named controls available to
-a Python handler, and binding actions to application methods. Its `GuiBuilder`
-example is deliberately a starting point: its parameter parser and constructors
-cover only a small subset of DirectGUI options and controls. This loader keeps
-that separation while extending it with typed values, explicit references,
+The local-only `docs/references/pandagui.pdf` reading copy, Chapter 6,
+recommends separating UI design from program logic by describing controls in
+XML, keeping named controls available to a Python handler, and binding actions
+to application methods. Open it from the local `docs/references/` folder; it is
+not included in Git or repository clones. Its `GuiBuilder` example is
+deliberately a starting point: its parameter parser and constructors cover
+only a small subset of DirectGUI options and controls. This loader keeps that
+separation while extending it with typed values, explicit references,
 project-specific controls, nested parents, and reusable templates rather than
 copying the tutorial's limited parser.
 

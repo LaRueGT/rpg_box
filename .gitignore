@@ -4,7 +4,14 @@
 __pycache__/
 *.py[cod]
 
-/feedback/
+/feedback/**/*.png
+/feedback/**/*.jpg
+/feedback/**/*.jpeg
+/feedback/**/*.gif
+/feedback/**/*.webp
+/feedback/**/*.bmp
+/feedback/**/*.tif
+/feedback/**/*.tiff
 /docs/references/
 /assets/ui/graph_sheet_*.png
 /assets/ui/hand_box_*.png
