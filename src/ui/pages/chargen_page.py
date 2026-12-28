@@ -1,6 +1,5 @@
-from direct.gui.DirectGui import DGG, DirectButton, DirectEntry, DirectLabel
+from direct.gui.DirectGui import DGG
 from direct.gui.OnscreenImage import OnscreenImage
-from DirectGuiExtension.DirectBoxSizer import DirectBoxSizer
 from direct.showbase.DirectObject import DirectObject
 from direct.showbase.MessengerGlobal import messenger
 from panda3d.core import NodePath, TextNode, TransparencyAttrib
@@ -12,8 +11,10 @@ from model.character import Character
 from rules import character_creation
 from rules import combat_rules, leveling_rules
 from direct.task.TaskManagerGlobal import taskMgr
-from ui.gui import HandCheckButton, HandRadioButton, asset_path, drawing_options
+from ui.gui import asset_path, drawing_options
 import random
+
+from ui.layout import LayoutLoader, ui_layout_values
 
 class Chargen(DirectObject):
     """Character creation flow and its page-specific widgets.
@@ -25,15 +26,39 @@ class Chargen(DirectObject):
     FIRST_PAGE_ROW_SPACING = .075
     DISABLED_TEXT_COLOR = (.6, .6, .6, 1)
     PICKER_TEXT_POS = (1.25, -.32)
+    MODEL_CHOICES = ("fighter", "thief", "wizard", "cleric")
 
     def __init__(self, base, ui, character_obj=None):
         super().__init__()
         self.base = base
         self.ui = ui
-        self.screen_frame = ui.make_grid_paper_page("chargen_2" if character_obj else "chargen_1")
-        self.button_frame = ui.make_button_row(frame_color=(0, 0, 0, 0))
-        self.roll_button = NodePath()
         self.label_font = ui.selection_font
+        self.new_char = character_obj or Character()
+        paper_page = "chargen_2" if character_obj else "chargen_1"
+        layout_values = ui_layout_values(ui)
+        layout_values.update({
+            "paper_texture": asset_path(f"ui/graph_sheet_{paper_page}.png"),
+            "initial_ability_text": "Roll Ability Scores\n" + "\n".join(
+                f"    {name.title()}: ROLL READY"
+                for name in character_creation.ABILITY_NAMES
+            ),
+            "disabled_text_color": self.DISABLED_TEXT_COLOR,
+        })
+        self.layout_loader = LayoutLoader(
+            self,
+            ui,
+            values=layout_values,
+            handlers={
+                "adjust_stat": self.adjust_stat,
+                "handle_name_submit": self.handle_name_submit,
+            },
+        )
+        self.widgets = self.layout_loader.load(
+            "chargen_second.xml" if character_obj else "chargen_first.xml"
+        )
+        self.screen_frame = self.widgets["screen_frame"]
+        self.button_frame = self.widgets["button_frame"]
+        self.roll_button = NodePath()
         self.races = []
         self.race_buttons = []
         self.selected_race = [None]
@@ -44,7 +69,6 @@ class Chargen(DirectObject):
         self.selected_gender = [None]
         self.class_buttons = []
         self.selected_classes = []
-        self.new_char = character_obj or Character()
         self.base_stats = {
             ability_name: 0
             for ability_name in character_creation.ABILITY_NAMES
@@ -52,29 +76,22 @@ class Chargen(DirectObject):
 
     def display_first_page(self):
         """Build the race, alignment, gender, and class selection page."""
-        self.ability_label = DirectLabel(parent=self.screen_frame, text_font=self.label_font,
-                                         text_scale=(self.ui.BODY, self.ui.BODY),
-                                         text="Roll Ability Scores\n" + "\n".join(
-                                             f"    {name.title()}: ROLL READY"
-                                             for name in character_creation.ABILITY_NAMES),
-                                         text_align=TextNode.ALeft, text_pos=(-1.12, 0.78),
-                                         frameColor=(0, 0, 0, 0))
+        self.ability_label = self.widgets["ability_label"]
         self.heading_underlines = {}
         self.heading_labels = {}
         self._add_heading_underline(self.screen_frame, self.ability_label, "Roll Ability Scores")
-        self.race_list_frame = self._picker_frame((-1.12, 0, .15), .58, -.80)
-        self.alignment_frame = self._picker_frame((-.48, 0, .50), .52, -.30)
-        self.gender_frame = self._picker_frame((-.48, 0, .05), .52, -.24)
-        self.class_list_frame = self._picker_frame((.12, 0, .50), 1.03, -1.05)
-        for frame, title in ((self.race_list_frame, "Choose Race"),
-                             (self.alignment_frame, "Choose Alignment"),
-                             (self.gender_frame, "Choose Gender"),
-                             (self.class_list_frame, "Choose Classes (Max 3)")):
-            heading = DirectLabel(parent=frame, text=title, text_font=self.label_font,
-                                  text_scale=self.ui.BODY, text_align=TextNode.ALeft,
-                                  text_pos=(0, 0), pos=(0, 0, 0.05), frameColor=(0, 0, 0, 0))
+        self.race_list_frame = self.widgets["race_list_frame"]
+        self.alignment_frame = self.widgets["alignment_frame"]
+        self.gender_frame = self.widgets["gender_frame"]
+        self.class_list_frame = self.widgets["class_list_frame"]
+        for frame, widget_name, title in (
+            (self.race_list_frame, "race_heading", "Choose Race"),
+            (self.alignment_frame, "alignment_heading", "Choose Alignment"),
+            (self.gender_frame, "gender_heading", "Choose Gender"),
+            (self.class_list_frame, "class_heading", "Choose Classes (Max 3)"),
+        ):
+            heading = self.widgets[widget_name]
             self._add_heading_underline(frame, heading, title)
-        self.button_frame = self._button_frame()
         self.display_chargen_buttons()
         self.display_race_picker()
         self.display_alignment_picker()
@@ -83,35 +100,21 @@ class Chargen(DirectObject):
 
     def display_second_page(self):
         """Replace the first page with the ability adjustment page."""
-        self.screen_frame.node().removeAllChildren()
-        self.ability_frame = self._picker_frame((-1.12, 0, 0.56), .72, -.70)
-        self.modifiers_label = DirectLabel(parent=self.screen_frame, text_font=self.label_font,
-                                           text_scale=self.ui.BODY, text="Ability Score Modifiers",
-                                           text_align=TextNode.ALeft, pos=(0.12, 0, 0.78),
-                                           frameColor=(0, 0, 0, 0))
-        self.attacks_label = DirectLabel(parent=self.screen_frame, text_font=self.label_font,
-                                         text_scale=self.ui.BODY, text="Attack Values",
-                                         text_align=TextNode.ALeft, pos=(0.12, 0, 0.12),
-                                         frameColor=(0, 0, 0, 0))
-        self.hp_label = DirectLabel(parent=self.screen_frame, text_font=self.label_font,
-                                    text_scale=self.ui.BODY, text="HP: ROLL READY",
-                                    text_align=TextNode.ALeft, pos=(0.12, 0, -0.22),
-                                    frameColor=(0, 0, 0, 0))
-        self.button_frame = self._button_frame()
+        self.ability_frame = self.widgets["ability_frame"]
+        self.modifiers_label = self.widgets["modifiers_label"]
+        self.attacks_label = self.widgets["attacks_label"]
+        self.hp_label = self.widgets["hp_label"]
         self.base_stats = character_creation.get_base_stats(self.new_char)
         self.stat_value_labels = {}
         self.stat_inc_buttons = {}
         self.stat_dec_buttons = {}
         self.adjustments = {name: 0 for name in character_creation.ABILITY_NAMES}
         self.adjustment_points = 0
-        self.points_label = NodePath()
+        self.points_label = self.widgets["points_label"]
         self.display_adjustment_boxes()
+        self.display_model_picker()
         self.display_second_page_buttons()
 
-    def _picker_frame(self, pos, right, bottom):
-        from direct.gui.DirectGui import DirectFrame
-        return DirectFrame(parent=self.screen_frame, frameColor=(.25, .25, .25, 0),
-                           frameSize=(0, right, bottom, .0), pos=pos)
 
     def _add_heading_underline(self, parent, heading, text):
         metrics = TextNode("chargen-heading-metrics")
@@ -138,13 +141,6 @@ class Chargen(DirectObject):
         self.heading_underlines[text] = underline
         self.heading_labels[text] = heading
 
-    def _button_frame(self):
-        return self.button_frame or DirectBoxSizer(
-            orientation=DGG.HORIZONTAL, parent=self.screen_frame,
-            frameColor=(0, 0, 0, 0), frameSize=(-1.12, 1.12, -.13, .13),
-            pos=(0, 0, -.77), itemMargin=(.035, .035, .02, .02),
-            autoUpdateFrameSize=False,
-            itemAlign=DirectBoxSizer.A_Center | DirectBoxSizer.A_Middle)
 
     def handle_roll_button(self):
         print("roll button pressed")
@@ -281,60 +277,29 @@ class Chargen(DirectObject):
         messenger.send("chargen_cancel")
 
     def display_chargen_buttons(self):
-        self.roll_button = DirectButton(
-            parent=self.button_frame,
-            text="Roll Stats",
-            scale=self.ui.BUTTON,
-            command=self.handle_roll_button,
-            text_font=self.ui.label_font,
-            text_align=TextNode.ALeft,
-            text_fg=(0, 0, 0, 1),
-            text3_fg=(0.6, 0.6, 0.6, 1)  # Color for state 3 (Disabled)
+        self.roll_button = self._add_action_button(
+            "roll_stats", "Roll Stats", self.handle_roll_button, self.ui.BUTTON,
+            action_color=(0, 0, 0, 1),
         )
-        next_button = DirectButton(
-            parent=self.button_frame,
-            text="Next",
-            scale=0.07,
-            command=self.handle_first_page_next,
-            text_font=self.ui.label_font,
-            text_align=TextNode.ALeft
+        self._add_action_button(
+            "first_page_next", "Next", self.handle_first_page_next, 0.07,
         )
-        cancel_button = DirectButton(
-            parent=self.button_frame,
-            text="Cancel",
-            scale=0.07,
-            command=self.handle_cancel_button,
-            text_font=self.ui.label_font,
-            text_align=TextNode.ALeft
+        self._add_action_button(
+            "first_page_cancel", "Cancel", self.handle_cancel_button, 0.07,
         )
-        self.button_frame.addItem(self.roll_button)
-        self.button_frame.addItem(next_button)
-        self.button_frame.addItem(cancel_button)
 
     def display_race_picker(self):
         self.race_buttons = []
         for race_index, race_option in enumerate(race.Race):
             self.races.append(race_option)
-            btn = HandRadioButton(parent=self.race_list_frame, **drawing_options("radio"),
-                                    text=str(race_option),
-                                    scale=self.ui.BODY,
-                                    pos=(self.FIRST_PAGE_INDENT, 0,
-                                         -0.05 - (race_index * self.FIRST_PAGE_ROW_SPACING)),
-                                    frameSize=(0, 5, -.45, .45),
-                                    text_pos=self.PICKER_TEXT_POS,
-                                    variable=self.selected_race,
-                                    value=[race_option.value],
-                                    others=self.race_buttons,
-                                    text_font=self.label_font,
-                                    text_align=TextNode.ALeft,
-                                    text_fg=self.ui.INK,
-                                    boxPlacement='left',
-                                    relief=None,
-                                    state=DGG.DISABLED,
-                                    command=self.handle_race_button,
-                                    extraArgs=[race_index],
-                                    text3_fg=self.DISABLED_TEXT_COLOR)
-            btn.setOthers(self.race_buttons)
+            btn = self._picker_button(
+                "radio_picker", f"race_{race_index}", self.race_list_frame,
+                str(race_option), (self.FIRST_PAGE_INDENT, 0,
+                                   -0.05 - race_index * self.FIRST_PAGE_ROW_SPACING),
+                (0, 5, -.45, .45), self.handle_race_button, [race_index],
+                variable=self.selected_race, value=[race_option.value],
+                others=self.race_buttons, drawing_kind="radio",
+            )
             self.race_buttons.append(btn)
 
     def display_alignment_picker(self):
@@ -342,98 +307,105 @@ class Chargen(DirectObject):
         self.alignment_buttons = []
         for align_index, align_name in enumerate(alignments):
             self.alignments.append(align_name)
-            btn = HandRadioButton(parent=self.alignment_frame, **drawing_options("radio"),
-                                    text=str(align_name),
-                                    scale=self.ui.BODY,
-                                    pos=(self.FIRST_PAGE_INDENT, 0,
-                                         -0.05 - (align_index * self.FIRST_PAGE_ROW_SPACING)),
-                                    frameSize=(0, 4.5, -.45, .45),
-                                    text_pos=self.PICKER_TEXT_POS,
-                                    variable=self.selected_alignment,
-                                    value=[align_name],
-                                    others=self.alignment_buttons,
-                                    text_font=self.label_font,
-                                    text_align=TextNode.ALeft,
-                                    text_fg=self.ui.INK,
-                                    boxPlacement='left',
-                                    relief=None,
-                                    state=DGG.DISABLED,
-                                    command=self.handle_alignment_button,
-                                    extraArgs=[align_index],
-                                    text3_fg=self.DISABLED_TEXT_COLOR)
-            btn.setOthers(self.alignment_buttons)
+            btn = self._picker_button(
+                "radio_picker", f"alignment_{align_index}", self.alignment_frame,
+                str(align_name), (self.FIRST_PAGE_INDENT, 0,
+                                  -0.05 - align_index * self.FIRST_PAGE_ROW_SPACING),
+                (0, 4.5, -.45, .45), self.handle_alignment_button, [align_index],
+                variable=self.selected_alignment, value=[align_name],
+                others=self.alignment_buttons, drawing_kind="radio",
+            )
             self.alignment_buttons.append(btn)
 
     def display_gender_picker(self):
         genders = ["Male", "Female"]
         self.gender_buttons = []
         for g_index, g_name in enumerate(genders):
-            btn = HandRadioButton(parent=self.gender_frame, **drawing_options("radio"),
-                                    text=g_name,
-                                    scale=self.ui.BODY,
-                                    pos=(self.FIRST_PAGE_INDENT, 0,
-                                         -0.05 - (g_index * self.FIRST_PAGE_ROW_SPACING)),
-                                    frameSize=(0, 4.5, -.45, .45),
-                                    text_pos=self.PICKER_TEXT_POS,
-                                    variable=self.selected_gender,
-                                    value=[g_name],
-                                    others=self.gender_buttons,
-                                    text_font=self.label_font,
-                                    text_align=TextNode.ALeft,
-                                    text_fg=self.ui.INK,
-                                    boxPlacement='left',
-                                    relief=None,
-                                    state=DGG.DISABLED,
-                                    command=self.handle_gender_button,
-                                    extraArgs=[g_name],
-                                    text3_fg=self.DISABLED_TEXT_COLOR)
-            btn.setOthers(self.gender_buttons)
+            btn = self._picker_button(
+                "radio_picker", f"gender_{g_index}", self.gender_frame,
+                g_name, (self.FIRST_PAGE_INDENT, 0,
+                         -0.05 - g_index * self.FIRST_PAGE_ROW_SPACING),
+                (0, 4.5, -.45, .45), self.handle_gender_button, [g_name],
+                variable=self.selected_gender, value=[g_name],
+                others=self.gender_buttons, drawing_kind="radio",
+            )
             self.gender_buttons.append(btn)
 
     def display_class_picker(self):
         self.class_buttons = []
         for class_index, class_option in enumerate(pcclass.PCClass):
-            btn = HandCheckButton(parent=self.class_list_frame, **drawing_options("box"),
-                                    text=str(class_option),
-                                    scale=self.ui.BODY,
-                                    pos=(self.FIRST_PAGE_INDENT, 0,
-                                         -0.05 - (class_index * self.FIRST_PAGE_ROW_SPACING)),
-                                    frameSize=(0, 6.5, -.45, .45),
-                                    text_pos=self.PICKER_TEXT_POS,
-                                    text_font=self.label_font,
-                                    text_align=TextNode.ALeft,
-                                    text_fg=self.ui.INK,
-                                    boxPlacement='left',
-                                    relief=None,
-                                    state=DGG.DISABLED,
-                                    command=self.handle_class_button,
-                                    extraArgs=[class_option],
-                                    text3_fg=self.DISABLED_TEXT_COLOR)
+            btn = self._picker_button(
+                "class_picker", f"class_{class_index}", self.class_list_frame,
+                str(class_option), (self.FIRST_PAGE_INDENT, 0,
+                                    -0.05 - class_index * self.FIRST_PAGE_ROW_SPACING),
+                (0, 6.5, -.45, .45), self.handle_class_button, [class_option],
+                drawing_kind="box",
+            )
             self.class_buttons.append(btn)
 
+    def _picker_button(self, template_name, instance_name, parent, text, pos,
+                       frame_size, command, args, variable=None, value=None,
+                       others=None, drawing_kind="radio", state=None):
+        values = {
+            "picker_parent": parent,
+            "picker_text": text,
+            "picker_pos": pos,
+            "picker_frame_size": frame_size,
+            "picker_text_pos": self.PICKER_TEXT_POS,
+            "picker_variable": variable,
+            "picker_value": value,
+            "picker_others": others,
+            "picker_command": command,
+            "picker_args": args,
+            "picker_state": DGG.DISABLED if state is None else state,
+            "box_image": drawing_options(drawing_kind)["boxImage"],
+        }
+        widgets = self.layout_loader.instantiate_template(
+            template_name, instance_name, values=values,
+        )
+        button = widgets[f"{instance_name}.button"]
+        if template_name == "radio_picker":
+            button.setOthers(others)
+        return button
+
     # --- second chargen stage -------------------------------------------------
+    def display_model_picker(self):
+        self.selected_model = [getattr(self.new_char, 'model', 'fighter')]
+        self.model_buttons = []
+        for index, choice in enumerate(self.MODEL_CHOICES):
+            button = self._picker_button(
+                "radio_picker", f"model_{index}", self.screen_frame,
+                choice.title(),
+                (.17 + (index % 2) * .46, 0, -.41 - (index // 2) * .075),
+                (0, 4.5, -.45, .45), self.handle_model_button, [choice],
+                variable=self.selected_model, value=[choice],
+                others=self.model_buttons, state=DGG.NORMAL, drawing_kind="radio",
+            )
+            self.model_buttons.append(button)
+
+    def handle_model_button(self, choice):
+        self.new_char.model = choice
+
     def display_adjustment_boxes(self):
-        DirectLabel(parent=self.ability_frame, text="Adjust Ability Scores",
-                    text_font=self.label_font, text_scale=0.07, text_align=TextNode.ALeft,
-                    pos=(0, 0, 0), frameColor=(0, 0, 0, 0))
-        self.points_label = DirectLabel(parent=self.ability_frame,
-                                        text="Points Available: 0", text_font=self.label_font,
-                                        text_scale=0.05, text_align=TextNode.ALeft,
-                                        pos=(0, 0, -0.08), frameColor=(0, 0, 0, 0))
         for index, stat in enumerate(self.base_stats):
             z_pos = -0.15 - index * 0.12
-            DirectLabel(parent=self.ability_frame, text=stat, text_font=self.label_font,
-                        text_scale=self.ui.SMALL, text_align=TextNode.ALeft, pos=(0, 0, z_pos),
-                        frameColor=(0, 0, 0, 0))
-            self.stat_dec_buttons[stat] = DirectButton(parent=self.ability_frame, text="-",
-                scale=.075, text_font=self.label_font, pos=(.38, 0, z_pos + .015), command=self.adjust_stat,
-                extraArgs=[stat, -1], text3_fg=(.6, .6, .6, 1), relief=None)
-            self.stat_value_labels[stat] = DirectLabel(parent=self.ability_frame,
-                text=str(self.base_stats[stat]), text_font=self.label_font, text_scale=self.ui.BODY,
-                pos=(.52, 0, z_pos), frameColor=(0, 0, 0, 0))
-            self.stat_inc_buttons[stat] = DirectButton(parent=self.ability_frame, text="+",
-                scale=.075, text_font=self.label_font, pos=(.68, 0, z_pos + .015), command=self.adjust_stat,
-                extraArgs=[stat, 1], text3_fg=(.6, .6, .6, 1), relief=None)
+            instance_name = f"stat_{index}"
+            row_widgets = self.layout_loader.instantiate_template(
+                "stat_row", instance_name,
+                values={
+                    "stat_name": stat,
+                    "stat_value": str(self.base_stats[stat]),
+                    "stat_pos": (0, 0, z_pos),
+                    "decrement_pos": (.38, 0, z_pos + .015),
+                    "value_pos": (.52, 0, z_pos),
+                    "increment_pos": (.68, 0, z_pos + .015),
+                    "decrement_args": [stat, -1],
+                    "increment_args": [stat, 1],
+                },
+            )
+            self.stat_dec_buttons[stat] = row_widgets[f"{instance_name}.decrement"]
+            self.stat_value_labels[stat] = row_widgets[f"{instance_name}.value"]
+            self.stat_inc_buttons[stat] = row_widgets[f"{instance_name}.increment"]
         self.refresh_ui()
 
     def adjust_stat(self, stat_name, delta):
@@ -470,16 +442,30 @@ class Chargen(DirectObject):
             self.done_button['state'] = DGG.NORMAL if self.adjustment_points == 0 else DGG.DISABLED
 
     def display_second_page_buttons(self):
-        self.done_button = DirectButton(parent=self.button_frame, text="[N] Next", scale=self.ui.BUTTON,
-                                        command=self.handle_next_button, text_font=self.ui.label_font,
-                                        text_align=TextNode.ALeft, text3_fg=(.6, .6, .6, 1))
-        self.reset_button = DirectButton(parent=self.button_frame, text="[R] Reset", scale=self.ui.BUTTON,
-                                         command=self.handle_reset_button, text_font=self.ui.label_font)
-        cancel_button = DirectButton(parent=self.button_frame, text="[C] Cancel", scale=self.ui.BUTTON,
-                                     command=self.handle_cancel_button, text_font=self.ui.label_font)
-        for button in (self.done_button, self.reset_button, cancel_button):
-            self.button_frame.addItem(button)
+        self.done_button = self._add_action_button(
+            "done", "[N] Next", self.handle_next_button, self.ui.BUTTON,
+        )
+        self.reset_button = self._add_action_button(
+            "reset", "[R] Reset", self.handle_reset_button, self.ui.BUTTON,
+        )
+        self._add_action_button(
+            "cancel", "[C] Cancel", self.handle_cancel_button, self.ui.BUTTON,
+        )
         self.refresh_ui()
+
+    def _add_action_button(self, instance_name, text, command, scale, action_color=None):
+        widgets = self.layout_loader.instantiate_template(
+            "action_button", instance_name,
+            values={
+                "action_text": text,
+                "action_scale": scale,
+                "action_command": command,
+                "action_args": [],
+                "action_color": action_color or self.ui.INK,
+                "disabled_text_color": self.DISABLED_TEXT_COLOR,
+            },
+        )
+        return widgets[f"{instance_name}.button"]
 
     def handle_reset_button(self):
         self.adjustment_points = 0
@@ -518,20 +504,13 @@ class Chargen(DirectObject):
             + ''.join(f"{attacks[key]:4}" for key in keys))
 
     def reveal_name_entry(self):
-        frame = DirectBoxSizer(orientation=DGG.HORIZONTAL, parent=self.screen_frame,
-                               frameColor=(0, 0, 0, 0), pos=(-.55, 0, -.67))
-        DirectLabel(parent=frame, text="Character Name: ", text_font=self.label_font,
-                    text_scale=self.ui.BODY, frameColor=(0, 0, 0, 0))
-        self.name_entry = DirectEntry(parent=frame, text_font=self.label_font, scale=self.ui.BODY,
-                                      width=15, numLines=1, focus=1, cursorKeys=1,
-                                      relief=None, image=asset_path(f"ui/hand_underline_{random.randint(1, 5)}.png"),
-                                      image_scale=(7.5, 1, .5), image_pos=(7.5, 0, -.2),
-                                      command=self.handle_name_submit)
+        instance_name = "name_entry_row"
+        self.layout_loader.instantiate_template(
+            "name_entry_row", instance_name,
+            values={"entry_image": asset_path(f"ui/hand_underline_{random.randint(1, 5)}.png")},
+        )
+        self.name_entry = self.layout_loader.widgets[f"{instance_name}.name_entry"]
         self.name_entry.setTransparency(TransparencyAttrib.MAlpha)
-        submit = DirectButton(parent=frame, text="[S] Submit", scale=self.ui.BUTTON,
-                              text_font=self.ui.label_font, command=self.handle_name_submit, relief=None)
-        for item in (self.name_entry, submit):
-            frame.addItem(item)
 
     def handle_name_submit(self, submitted_text=None):
         name = submitted_text if submitted_text is not None else self.name_entry.get()

@@ -1,0 +1,288 @@
+<layout>
+  <widget type="DirectFrame" name="page_frame">
+    <option name="parent" ref="base_frame" />
+    <option name="frameColor" type="tuple" value="0.95, 0.92, 0.84, 1" />
+    <option name="frameSize" ref="SAFE" />
+  </widget>
+  <widget type="DirectFrame" name="outer_panel">
+    <option name="parent" ref="page_frame" />
+    <option name="frameColor" type="tuple" value="0.30, 0.23, 0.15, 1" />
+    <option name="frameSize" type="tuple" value="-1.22, 1.22, -0.84, 0.85" />
+  </widget>
+  <widget type="DirectFrame" name="inner_panel">
+    <option name="parent" ref="page_frame" />
+    <option name="frameColor" type="tuple" value="0.97, 0.95, 0.89, 1" />
+    <option name="frameSize" type="tuple" value="-1.21, 1.21, -0.83, 0.84" />
+  </widget>
+  <widget type="DirectFrame" name="combat_border">
+    <option name="parent" ref="page_frame" />
+    <option name="frameColor" type="tuple" value="0.43, 0.35, 0.25, 1" />
+    <option name="frameSize" type="tuple" value="-1.14, -0.39, 0.03, 0.51" />
+  </widget>
+  <widget type="DirectFrame" name="combat_panel">
+    <option name="parent" ref="page_frame" />
+    <option name="frameColor" type="tuple" value="0.97, 0.95, 0.89, 1" />
+    <option name="frameSize" type="tuple" value="-1.137, -0.393, 0.033, 0.507" />
+  </widget>
+  <widget type="DirectFrame" name="combat_header">
+    <option name="parent" ref="page_frame" />
+    <option name="frameColor" type="tuple" value="0.35, 0.27, 0.19, 1" />
+    <option name="frameSize" type="tuple" value="-1.14, -0.39, 0.445, 0.51" />
+  </widget>
+  <widget type="DirectFrame" name="ability_border">
+    <option name="parent" ref="page_frame" />
+    <option name="frameColor" type="tuple" value="0.43, 0.35, 0.25, 1" />
+    <option name="frameSize" type="tuple" value="-0.35, 0.37, 0.03, 0.51" />
+  </widget>
+  <widget type="DirectFrame" name="ability_panel">
+    <option name="parent" ref="page_frame" />
+    <option name="frameColor" type="tuple" value="0.97, 0.95, 0.89, 1" />
+    <option name="frameSize" type="tuple" value="-0.347, 0.367, 0.033, 0.507" />
+  </widget>
+  <widget type="DirectFrame" name="ability_header">
+    <option name="parent" ref="page_frame" />
+    <option name="frameColor" type="tuple" value="0.35, 0.27, 0.19, 1" />
+    <option name="frameSize" type="tuple" value="-0.35, 0.37, 0.445, 0.51" />
+  </widget>
+  <widget type="DirectFrame" name="saving_border">
+    <option name="parent" ref="page_frame" />
+    <option name="frameColor" type="tuple" value="0.43, 0.35, 0.25, 1" />
+    <option name="frameSize" type="tuple" value="0.41, 1.14, 0.03, 0.51" />
+  </widget>
+  <widget type="DirectFrame" name="saving_panel">
+    <option name="parent" ref="page_frame" />
+    <option name="frameColor" type="tuple" value="0.97, 0.95, 0.89, 1" />
+    <option name="frameSize" type="tuple" value="0.413, 1.137, 0.033, 0.507" />
+  </widget>
+  <widget type="DirectFrame" name="saving_header">
+    <option name="parent" ref="page_frame" />
+    <option name="frameColor" type="tuple" value="0.35, 0.27, 0.19, 1" />
+    <option name="frameSize" type="tuple" value="0.41, 1.14, 0.445, 0.51" />
+  </widget>
+  <widget type="DirectFrame" name="equipment_border">
+    <option name="parent" ref="page_frame" />
+    <option name="frameColor" type="tuple" value="0.43, 0.35, 0.25, 1" />
+    <option name="frameSize" type="tuple" value="-1.14, -0.01, -0.61, -0.01" />
+  </widget>
+  <widget type="DirectFrame" name="equipment_panel">
+    <option name="parent" ref="page_frame" />
+    <option name="frameColor" type="tuple" value="0.97, 0.95, 0.89, 1" />
+    <option name="frameSize" type="tuple" value="-1.137, -0.013, -0.607, -0.013" />
+  </widget>
+  <widget type="DirectFrame" name="equipment_header">
+    <option name="parent" ref="page_frame" />
+    <option name="frameColor" type="tuple" value="0.35, 0.27, 0.19, 1" />
+    <option name="frameSize" type="tuple" value="-1.14, -0.01, -0.075, -0.01" />
+  </widget>
+  <widget type="DirectFrame" name="money_border">
+    <option name="parent" ref="page_frame" />
+    <option name="frameColor" type="tuple" value="0.43, 0.35, 0.25, 1" />
+    <option name="frameSize" type="tuple" value="0.03, 1.14, -0.61, -0.01" />
+  </widget>
+  <widget type="DirectFrame" name="money_panel">
+    <option name="parent" ref="page_frame" />
+    <option name="frameColor" type="tuple" value="0.97, 0.95, 0.89, 1" />
+    <option name="frameSize" type="tuple" value="0.033, 1.137, -0.607, -0.013" />
+  </widget>
+  <widget type="DirectFrame" name="money_header">
+    <option name="parent" ref="page_frame" />
+    <option name="frameColor" type="tuple" value="0.35, 0.27, 0.19, 1" />
+    <option name="frameSize" type="tuple" value="0.03, 1.14, -0.075, -0.01" />
+  </widget>
+  <widget type="DirectLabel" name="title_label">
+    <option name="parent" ref="page_frame" />
+    <option name="text" value="" />
+    <option name="text_font" ref="label_font" />
+    <option name="text_scale" type="tuple" value="0.065, 0.065" />
+    <option name="text_align" ref="LEFT_ALIGN" />
+    <option name="text_pos" type="tuple" value="0, 0" />
+    <option name="pos" type="tuple" value="-1.13, 0, 0.73" />
+    <option name="text_fg" ref="INK" />
+    <option name="frameColor" ref="TRANSPARENT" />
+  </widget>
+  <widget type="DirectLabel" name="identity_label">
+    <option name="parent" ref="page_frame" />
+    <option name="text" value="" />
+    <option name="text_font" ref="label_font" />
+    <option name="text_scale" type="tuple" value="0.038, 0.038" />
+    <option name="text_align" ref="LEFT_ALIGN" />
+    <option name="text_pos" type="tuple" value="0, 0" />
+    <option name="pos" type="tuple" value="-1.13, 0, 0.63" />
+    <option name="text_fg" ref="INK" />
+    <option name="frameColor" ref="TRANSPARENT" />
+  </widget>
+  <widget type="DirectLabel" name="combat_heading">
+    <option name="parent" ref="page_frame" />
+    <option name="text" value="COMBAT" />
+    <option name="text_font" ref="label_font" />
+    <option name="text_scale" type="tuple" value="0.032, 0.032" />
+    <option name="text_align" ref="LEFT_ALIGN" />
+    <option name="text_pos" type="tuple" value="0, 0" />
+    <option name="pos" type="tuple" value="-1.115, 0, 0.462" />
+    <option name="text_fg" type="tuple" value="1, 0.97, 0.89, 1" />
+    <option name="frameColor" ref="TRANSPARENT" />
+  </widget>
+  <widget type="DirectLabel" name="ability_heading">
+    <option name="parent" ref="page_frame" />
+    <option name="text" value="ABILITY SCORES" />
+    <option name="text_font" ref="label_font" />
+    <option name="text_scale" type="tuple" value="0.032, 0.032" />
+    <option name="text_align" ref="LEFT_ALIGN" />
+    <option name="text_pos" type="tuple" value="0, 0" />
+    <option name="pos" type="tuple" value="-0.325, 0, 0.462" />
+    <option name="text_fg" type="tuple" value="1, 0.97, 0.89, 1" />
+    <option name="frameColor" ref="TRANSPARENT" />
+  </widget>
+  <widget type="DirectLabel" name="saving_heading">
+    <option name="parent" ref="page_frame" />
+    <option name="text" value="SAVING THROWS" />
+    <option name="text_font" ref="label_font" />
+    <option name="text_scale" type="tuple" value="0.032, 0.032" />
+    <option name="text_align" ref="LEFT_ALIGN" />
+    <option name="text_pos" type="tuple" value="0, 0" />
+    <option name="pos" type="tuple" value="0.435, 0, 0.462" />
+    <option name="text_fg" type="tuple" value="1, 0.97, 0.89, 1" />
+    <option name="frameColor" ref="TRANSPARENT" />
+  </widget>
+  <widget type="DirectLabel" name="equipment_heading">
+    <option name="parent" ref="page_frame" />
+    <option name="text" value="EQUIPMENT" />
+    <option name="text_font" ref="label_font" />
+    <option name="text_scale" type="tuple" value="0.032, 0.032" />
+    <option name="text_align" ref="LEFT_ALIGN" />
+    <option name="text_pos" type="tuple" value="0, 0" />
+    <option name="pos" type="tuple" value="-1.115, 0, -0.058" />
+    <option name="text_fg" type="tuple" value="1, 0.97, 0.89, 1" />
+    <option name="frameColor" ref="TRANSPARENT" />
+  </widget>
+  <widget type="DirectLabel" name="money_heading">
+    <option name="parent" ref="page_frame" />
+    <option name="text" value="MONEY &amp; MOVEMENT" />
+    <option name="text_font" ref="label_font" />
+    <option name="text_scale" type="tuple" value="0.032, 0.032" />
+    <option name="text_align" ref="LEFT_ALIGN" />
+    <option name="text_pos" type="tuple" value="0, 0" />
+    <option name="pos" type="tuple" value="0.055, 0, -0.058" />
+    <option name="text_fg" type="tuple" value="1, 0.97, 0.89, 1" />
+    <option name="frameColor" ref="TRANSPARENT" />
+  </widget>
+  <widget type="DirectLabel" name="combat_label">
+    <option name="parent" ref="page_frame" />
+    <option name="text" value="" />
+    <option name="text_font" ref="label_font" />
+    <option name="text_scale" type="tuple" value="0.037, 0.037" />
+    <option name="text_align" ref="LEFT_ALIGN" />
+    <option name="text_pos" type="tuple" value="0, 0" />
+    <option name="pos" type="tuple" value="-1.10, 0, 0.40" />
+    <option name="text_fg" ref="INK" />
+    <option name="frameColor" ref="TRANSPARENT" />
+  </widget>
+  <widget type="DirectLabel" name="hp_outline">
+    <option name="parent" ref="page_frame" />
+    <option name="text" value="" />
+    <option name="text_font" ref="label_font" />
+    <option name="text_scale" type="tuple" value="0.037, 0.037" />
+    <option name="text_align" ref="LEFT_ALIGN" />
+    <option name="text_pos" type="tuple" value="0, 0" />
+    <option name="pos" type="tuple" value="-1.10, 0, 0.40" />
+    <option name="text_fg" ref="INK" />
+    <option name="frameColor" ref="TRANSPARENT" />
+  </widget>
+  <widget type="DirectLabel" name="hp_label">
+    <option name="parent" ref="page_frame" />
+    <option name="text" value="" />
+    <option name="text_font" ref="label_font" />
+    <option name="text_scale" type="tuple" value="0.037, 0.037" />
+    <option name="text_align" ref="LEFT_ALIGN" />
+    <option name="text_pos" type="tuple" value="0, 0" />
+    <option name="pos" type="tuple" value="-1.10, 0, 0.40" />
+    <option name="text_fg" ref="INK" />
+    <option name="frameColor" ref="TRANSPARENT" />
+  </widget>
+  <widget type="DirectLabel" name="hp_max_label">
+    <option name="parent" ref="page_frame" />
+    <option name="text" value="" />
+    <option name="text_font" ref="label_font" />
+    <option name="text_scale" type="tuple" value="0.037, 0.037" />
+    <option name="text_align" ref="LEFT_ALIGN" />
+    <option name="text_pos" type="tuple" value="0, 0" />
+    <option name="pos" type="tuple" value="-1.10, 0, 0.40" />
+    <option name="text_fg" ref="INK" />
+    <option name="frameColor" ref="TRANSPARENT" />
+  </widget>
+  <widget type="DirectLabel" name="ability_label">
+    <option name="parent" ref="page_frame" />
+    <option name="text" value="" />
+    <option name="text_font" ref="label_font" />
+    <option name="text_scale" type="tuple" value="0.037, 0.037" />
+    <option name="text_align" ref="LEFT_ALIGN" />
+    <option name="text_pos" type="tuple" value="0, 0" />
+    <option name="pos" type="tuple" value="-0.31, 0, 0.40" />
+    <option name="text_fg" ref="INK" />
+    <option name="frameColor" ref="TRANSPARENT" />
+  </widget>
+  <widget type="DirectLabel" name="saving_label">
+    <option name="parent" ref="page_frame" />
+    <option name="text" value="" />
+    <option name="text_font" ref="label_font" />
+    <option name="text_scale" type="tuple" value="0.034, 0.034" />
+    <option name="text_align" ref="LEFT_ALIGN" />
+    <option name="text_pos" type="tuple" value="0, 0" />
+    <option name="pos" type="tuple" value="0.45, 0, 0.40" />
+    <option name="text_fg" ref="INK" />
+    <option name="frameColor" ref="TRANSPARENT" />
+  </widget>
+  <widget type="DirectLabel" name="inventory_label">
+    <option name="parent" ref="page_frame" />
+    <option name="text" value="" />
+    <option name="text_font" ref="label_font" />
+    <option name="text_scale" type="tuple" value="0.037, 0.037" />
+    <option name="text_align" ref="LEFT_ALIGN" />
+    <option name="text_pos" type="tuple" value="0, 0" />
+    <option name="pos" type="tuple" value="-1.10, 0, -0.12" />
+    <option name="text_fg" ref="INK" />
+    <option name="frameColor" ref="TRANSPARENT" />
+  </widget>
+  <widget type="DirectLabel" name="money_label">
+    <option name="parent" ref="page_frame" />
+    <option name="text" value="" />
+    <option name="text_font" ref="label_font" />
+    <option name="text_scale" type="tuple" value="0.037, 0.037" />
+    <option name="text_align" ref="LEFT_ALIGN" />
+    <option name="text_pos" type="tuple" value="0, 0" />
+    <option name="pos" type="tuple" value="0.07, 0, -0.12" />
+    <option name="text_fg" ref="INK" />
+    <option name="frameColor" ref="TRANSPARENT" />
+  </widget>
+  <widget type="ActionBar" name="button_frame">
+    <option name="parent" ref="page_frame" />
+    <option name="frameColor" ref="TRANSPARENT" />
+    <option name="frameSize" type="tuple" value="0, 2, -0.09, 0.09" />
+    <option name="pos" type="tuple" value="-1.16, 0, -0.73" />
+  </widget>
+  <template name="character_picker">
+    <widget type="DirectOptionMenu" name="picker">
+      <option name="parent" ref="page_frame" />
+      <option name="items" ref="character_choices" />
+      <option name="initialitem" ref="initial_character" />
+      <option name="text_font" ref="label_font" />
+      <option name="scale" type="float" value="0.035" />
+      <option name="pos" type="tuple" value="0.48, 0, 0.72" />
+      <option name="frameColor" type="tuple" value="0.88, 0.83, 0.72, 1" />
+      <option name="command" callback="select_character_choice" />
+    </widget>
+  </template>
+  <template name="action_button">
+    <widget type="DirectButton" name="button">
+      <option name="parent" ref="button_frame" />
+      <option name="text" ref="button_text" />
+      <option name="text_font" ref="label_font" />
+      <option name="text_scale" ref="BUTTON_TEXT_SCALE" />
+      <option name="text_fg" ref="INK" />
+      <option name="frameColor" type="tuple" value="0.78, 0.58, 0.25, 0.92" />
+      <option name="relief" ref="FLAT" />
+      <option name="command" ref="button_command" />
+    </widget>
+    <add parent="button_frame" child="button" />
+  </template>
+</layout>

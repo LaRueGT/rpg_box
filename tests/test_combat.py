@@ -17,8 +17,8 @@ def make_session(position):
     party = Party()
     party.members.extend(
         SimpleNamespace(name=f"Test Adventurer {index}", armor_class=12,
-                        current_hp=8, max_hp=8)
-        for index in range(1, 5)
+                        current_hp=8, max_hp=8, model=model)
+        for index, model in enumerate(("fighter", "thief", "wizard", "cleric"), 1)
     )
     return GameSession(party, area_id=adventure.FIRST_ROOM_ID, position=position)
 
@@ -39,6 +39,8 @@ def test_combat_page_builds_tactical_view_and_releases_resources(tmp_path, posit
         )
         page.display()
         lens = page._camera.node().getLens()
+        assert page.viewport_widget.getParent() == page.art_frame
+        assert page.viewport_widget.lens_type == "orthographic"
         assert isinstance(lens, OrthographicLens)
         film_width, film_height = lens.getFilmSize()
         assert film_height == pytest.approx(24)
@@ -62,6 +64,10 @@ def test_combat_page_builds_tactical_view_and_releases_resources(tmp_path, posit
         floor_count = sum(node.getName().startswith("floor-") for node in page._room.getChildren())
         assert floor_count == len(adventure.FIRST_ROOM_MAP.cells)
         assert len(page._party_tokens) == 4
+        for token, model in zip(page._party_tokens, ("fighter", "thief", "wizard", "cleric")):
+            assert token.getTag("model") == model
+            assert not token.find("**/+GeomNode").isEmpty()
+            assert token.getTightBounds()[1].z > token.getTightBounds()[0].z
         assert not page._opponent_token.isEmpty()
         assert "COMBAT TEST" in page.story_label["text"]
 
@@ -91,6 +97,13 @@ def test_combat_page_builds_tactical_view_and_releases_resources(tmp_path, posit
         done = next(button for button in page.buttons._items if button["text"] == "Done")
         done["command"](*done["extraArgs"])
         assert received == [True]
+
+        del session.party.members[0].model
+        session.party.members[1].model = "invalid"
+        page._build_tokens()
+        assert [token.getTag("model") for token in page._party_tokens[-4:]] == [
+            "fighter", "fighter", "wizard", "cleric",
+        ]
 
         page.destroy()
         assert page._buffer is None

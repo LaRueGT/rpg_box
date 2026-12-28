@@ -1,0 +1,139 @@
+<layout>
+  <widget type="DirectFrame" name="screen_frame">
+    <option name="parent" ref="base_frame" />
+    <option name="frameColor" ref="WHITE" />
+    <option name="frameSize" ref="SAFE" />
+    <option name="frameTexture" ref="paper_texture" />
+    <widget type="DirectLabel" name="ability_label">
+      <option name="text" ref="initial_ability_text" />
+      <option name="text_font" ref="selection_font" />
+      <option name="text_scale" ref="BODY_TEXT_SCALE" />
+      <option name="text_align" ref="LEFT_ALIGN" />
+      <option name="text_pos" type="tuple" value="-1.12, 0.78" />
+      <option name="frameColor" ref="TRANSPARENT" />
+    </widget>
+    <widget type="DirectFrame" name="race_list_frame">
+      <option name="frameColor" type="tuple" value="0.25, 0.25, 0.25, 0" />
+      <option name="frameSize" type="tuple" value="0, 0.58, -0.80, 0" />
+      <option name="pos" type="tuple" value="-1.12, 0, 0.15" />
+      <widget type="DirectLabel" name="race_heading">
+        <option name="text" value="Choose Race" />
+        <option name="text_font" ref="selection_font" />
+        <option name="text_scale" ref="BODY" />
+        <option name="text_align" ref="LEFT_ALIGN" />
+        <option name="text_pos" type="tuple" value="0, 0" />
+        <option name="pos" type="tuple" value="0, 0, 0.05" />
+        <option name="frameColor" ref="TRANSPARENT" />
+      </widget>
+    </widget>
+    <widget type="DirectFrame" name="alignment_frame">
+      <option name="frameColor" type="tuple" value="0.25, 0.25, 0.25, 0" />
+      <option name="frameSize" type="tuple" value="0, 0.52, -0.30, 0" />
+      <option name="pos" type="tuple" value="-0.48, 0, 0.50" />
+      <widget type="DirectLabel" name="alignment_heading">
+        <option name="text" value="Choose Alignment" />
+        <option name="text_font" ref="selection_font" />
+        <option name="text_scale" ref="BODY" />
+        <option name="text_align" ref="LEFT_ALIGN" />
+        <option name="text_pos" type="tuple" value="0, 0" />
+        <option name="pos" type="tuple" value="0, 0, 0.05" />
+        <option name="frameColor" ref="TRANSPARENT" />
+      </widget>
+    </widget>
+    <widget type="DirectFrame" name="gender_frame">
+      <option name="frameColor" type="tuple" value="0.25, 0.25, 0.25, 0" />
+      <option name="frameSize" type="tuple" value="0, 0.52, -0.24, 0" />
+      <option name="pos" type="tuple" value="-0.48, 0, 0.05" />
+      <widget type="DirectLabel" name="gender_heading">
+        <option name="text" value="Choose Gender" />
+        <option name="text_font" ref="selection_font" />
+        <option name="text_scale" ref="BODY" />
+        <option name="text_align" ref="LEFT_ALIGN" />
+        <option name="text_pos" type="tuple" value="0, 0" />
+        <option name="pos" type="tuple" value="0, 0, 0.05" />
+        <option name="frameColor" ref="TRANSPARENT" />
+      </widget>
+    </widget>
+    <widget type="DirectFrame" name="class_list_frame">
+      <option name="frameColor" type="tuple" value="0.25, 0.25, 0.25, 0" />
+      <option name="frameSize" type="tuple" value="0, 1.03, -1.05, 0" />
+      <option name="pos" type="tuple" value="0.12, 0, 0.50" />
+      <widget type="DirectLabel" name="class_heading">
+        <option name="text" value="Choose Classes (Max 3)" />
+        <option name="text_font" ref="selection_font" />
+        <option name="text_scale" ref="BODY" />
+        <option name="text_align" ref="LEFT_ALIGN" />
+        <option name="text_pos" type="tuple" value="0, 0" />
+        <option name="pos" type="tuple" value="0, 0, 0.05" />
+        <option name="frameColor" ref="TRANSPARENT" />
+      </widget>
+    </widget>
+  </widget>
+  <widget type="ActionBar" name="button_frame">
+    <option name="parent" ref="base_frame" />
+    <option name="frameColor" ref="TRANSPARENT" />
+    <option name="frameSize" type="tuple" value="0, 2, -0.09, 0.09" />
+    <option name="pos" ref="BUTTON_ROW_POS" />
+  </widget>
+  <template name="action_button">
+    <widget type="DirectButton" name="button">
+      <option name="parent" ref="button_frame" />
+      <option name="text" ref="action_text" />
+      <option name="scale" ref="action_scale" />
+      <option name="command" ref="action_command" />
+      <option name="extraArgs" ref="action_args" />
+      <option name="text_font" ref="selection_font" />
+      <option name="text_align" ref="LEFT_ALIGN" />
+      <option name="text_fg" ref="action_color" />
+      <option name="text3_fg" ref="disabled_text_color" />
+    </widget>
+    <add parent="button_frame" child="button" />
+  </template>
+  <template name="radio_picker">
+    <widget type="HandRadioButton" name="button">
+      <option name="parent" ref="picker_parent" />
+      <option name="boxImage" ref="box_image" />
+      <option name="boxImageScale" type="float" value="0.5" />
+      <option name="boxRelief" ref="NONE" />
+      <option name="text" ref="picker_text" />
+      <option name="scale" ref="BODY" />
+      <option name="pos" ref="picker_pos" />
+      <option name="frameSize" ref="picker_frame_size" />
+      <option name="text_pos" ref="picker_text_pos" />
+      <option name="variable" ref="picker_variable" />
+      <option name="value" ref="picker_value" />
+      <option name="others" ref="picker_others" />
+      <option name="text_font" ref="selection_font" />
+      <option name="text_align" ref="LEFT_ALIGN" />
+      <option name="text_fg" ref="INK" />
+      <option name="boxPlacement" value="left" />
+      <option name="relief" ref="NONE" />
+      <option name="state" ref="picker_state" />
+      <option name="command" ref="picker_command" />
+      <option name="extraArgs" ref="picker_args" />
+      <option name="text3_fg" ref="disabled_text_color" />
+    </widget>
+  </template>
+  <template name="class_picker">
+    <widget type="HandCheckButton" name="button">
+      <option name="parent" ref="picker_parent" />
+      <option name="boxImage" ref="box_image" />
+      <option name="boxImageScale" type="float" value="0.5" />
+      <option name="boxRelief" ref="NONE" />
+      <option name="text" ref="picker_text" />
+      <option name="scale" ref="BODY" />
+      <option name="pos" ref="picker_pos" />
+      <option name="frameSize" ref="picker_frame_size" />
+      <option name="text_pos" ref="picker_text_pos" />
+      <option name="text_font" ref="selection_font" />
+      <option name="text_align" ref="LEFT_ALIGN" />
+      <option name="text_fg" ref="INK" />
+      <option name="boxPlacement" value="left" />
+      <option name="relief" ref="NONE" />
+      <option name="state" ref="picker_state" />
+      <option name="command" ref="picker_command" />
+      <option name="extraArgs" ref="picker_args" />
+      <option name="text3_fg" ref="disabled_text_color" />
+    </widget>
+  </template>
+</layout>

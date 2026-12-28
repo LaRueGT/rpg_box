@@ -1,9 +1,8 @@
 from direct.showbase.DirectObject import DirectObject
-from direct.gui.DirectGui import DirectButton, DirectCheckButton
-from direct.gui.DirectGui import DirectFrame, DirectLabel
-from DirectGuiExtension.DirectGridSizer import DirectGridSizer
 from direct.showbase.MessengerGlobal import messenger
 from rules.party_rules import PartyRules
+
+from ui.layout import LayoutLoader, ui_layout_values
 
 
 class PartyAssign(DirectObject):
@@ -13,47 +12,42 @@ class PartyAssign(DirectObject):
         super().__init__()
         self.base_window = base
         self.ui = ui
-        self.cover_label_frame = DirectFrame(parent=ui.base_frame,
-                                             frameColor=(.25, .25, .25, 1),
-                                             frameSize=ui.SAFE)
-        self.label = DirectLabel(parent=self.cover_label_frame,
-                                 text="Select up to 6 Characters",
-                                 text_font=ui.selection_font, text_scale=(ui.TITLE, ui.TITLE),
-                                 text_fg=ui.GOLD, text_align=2, pos=(0, 0, 0.72),
-                                 frameColor=(0, 0, 0, 0))
-        self.list_frame = DirectGridSizer(
-                                          numColumns=3,
-                                          numRows=max(1, (len(character_list) + 2) // 3),
-                                          parent=self.cover_label_frame,
-                                          frameColor=(0, 0, 0, 0), pos=(0, 0, 0.6))
-        self.button_frame = ui.make_button_row()
         self.party_rules = PartyRules(character_list, party_obj)
         self.check_buttons = {}
+        values = ui_layout_values(ui)
+        values["character_rows"] = max(1, (len(character_list) + 2) // 3)
+        self.layout = LayoutLoader(
+            self, ui, values=values,
+            handlers={
+                "handle_check": self.handle_check,
+                "handle_back": self.handle_back,
+            },
+        )
+        self.widgets = self.layout.load("party_assign.xml")
+        self.cover_label_frame = self.widgets["cover_label_frame"]
+        self.label = self.widgets["label"]
+        self.list_frame = self.widgets["list_frame"]
+        self.button_frame = self.widgets["button_frame"]
 
     def display_party_assign(self):
         # Clear previous frame if necessary
         for i, char in enumerate(self.party_rules.available_characters):
             is_in_party = self.party_rules.is_selected(char)
-
-            cb = DirectCheckButton(
-                parent=self.list_frame,
-                text=char.name,
-                scale=self.ui.BUTTON, text_font=self.ui.selection_font,
-                text_fg=(1, 1, 1, 1), relief=None,
-                indicatorValue=is_in_party,
-                command=self.handle_check,
-                extraArgs=[char],
+            instance_name = f"character_{i}"
+            self.widgets.update(
+                self.layout.instantiate_template(
+                    "character_checkbox", instance_name,
+                    values={
+                        "character_name": char.name,
+                        "is_selected": is_in_party,
+                        "callback_args": [char],
+                        "row": i // 3,
+                        "column": i % 3,
+                    },
+                )
             )
-            self.list_frame.addItem(cb, i // 3, i % 3)
+            cb = self.widgets[f"{instance_name}.check_button"]
             self.check_buttons[char] = cb
-
-        back_button = DirectButton(
-            parent=self.button_frame,
-            text="[B] Back to Menu",
-            scale=self.ui.BUTTON, text_font=self.ui.label_font,
-            command=self.handle_back,
-        )
-        self.button_frame.addItem(back_button)
 
     def handle_check(self, status, char):
         accepted = self.party_rules.set_selected(char, status)

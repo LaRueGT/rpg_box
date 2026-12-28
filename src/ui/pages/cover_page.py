@@ -1,10 +1,11 @@
 from direct.showbase.DirectObject import DirectObject
-from direct.gui.DirectGui import DirectButton, DirectFrame, DirectLabel
 from direct.showbase.MessengerGlobal import messenger
 from datetime import date
 from pathlib import Path
 import subprocess
 import sys
+
+from ui.layout import LayoutLoader, ui_layout_values
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 
@@ -26,14 +27,18 @@ class CoverMenu(DirectObject):
         #setup
         self.base_window = base
         self.ui = ui
-        self.cover_label_frame = DirectFrame(parent=ui.base_frame,
-                                             frameColor=(.25, .25, .25, 1),
-                                             frameSize=ui.SAFE)
-        self.cover_label = DirectLabel(parent=self.cover_label_frame,
-                                       text="Initial Text", text_font=ui.label_font,
-                                       text_scale=(ui.TITLE, ui.TITLE), text_fg=ui.GOLD,
-                                       text_align=2, pos=(0, 0, 0.12), frameColor=(0, 0, 0, 0))
-        self.button_frame = ui.make_button_row()
+        self.layout = LayoutLoader(
+            self, ui, values=ui_layout_values(ui),
+            handlers={
+                "handle_play_button": self.handle_play_button,
+                "handle_demo_button": self.handle_demo_button,
+                "handle_quit_button": self.handle_quit_button,
+            },
+        )
+        self.widgets = self.layout.load("cover.xml")
+        self.cover_label_frame = self.widgets["cover_label_frame"]
+        self.cover_label = self.widgets["cover_label"]
+        self.button_frame = self.widgets["button_frame"]
         self.accept('p', self.handle_play_button)
         self.accept('d', self.handle_demo_button)
         self.accept('q', self.handle_quit_button)
@@ -54,9 +59,3 @@ class CoverMenu(DirectObject):
     def display_cover_menu(self):
         commit_date = latest_commit_date()
         self.cover_label.setText(f"RPG Box v0 {commit_date}" if commit_date else "RPG Box v0")
-        play_button = self.ui.make_button(self.button_frame, "Play", self.handle_play_button, hotkey=True)
-        demo_button = self.ui.make_button(self.button_frame, "Demo", self.handle_demo_button, hotkey=True)
-        quit_button = self.ui.make_button(self.button_frame, "Quit", self.handle_quit_button, hotkey=True)
-        self.button_frame.addItem(play_button)
-        self.button_frame.addItem(demo_button)
-        self.button_frame.addItem(quit_button)

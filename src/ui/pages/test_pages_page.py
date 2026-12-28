@@ -1,6 +1,5 @@
 from pathlib import Path
 
-from direct.gui.DirectGui import DirectButton, DirectLabel
 from direct.showbase.DirectObject import DirectObject
 from direct.showbase.MessengerGlobal import messenger
 from panda3d.core import TexturePool
@@ -9,6 +8,7 @@ from tools.generate_drawings import ensure_drawings
 from tools.generate_paper import ensure_paper
 from tools.generate_sounds import generate_sounds
 from tools.generate_textures import ensure_exit_doorway, ensure_textures
+from ui.layout import LayoutLoader, ui_layout_values
 
 
 ASSETS_DIR = Path(__file__).resolve().parents[3] / "assets"
@@ -42,58 +42,40 @@ class TestPagesPage(DirectObject):
         super().__init__()
         self.base_window = base
         self.ui = ui
-        self.page_frame = ui.make_content_frame(
-            frame_color=ui.PANEL,
-            frame_size=(-1.08, 1.08, -.78, .78),
+        self.layout_loader = LayoutLoader(
+            self,
+            ui,
+            values=ui_layout_values(ui),
+            handlers={"select_page": self.select_page, "handle_back": self.handle_back},
         )
-        DirectLabel(
-            parent=self.page_frame,
-            text="TEST PAGES",
-            text_font=ui.label_font,
-            text_scale=ui.TITLE,
-            text_fg=ui.GOLD,
-            pos=(0, 0, .63),
-            frameColor=(0, 0, 0, 0),
-        )
+        self.widgets = self.layout_loader.load("test_pages.xml")
+        self.page_frame = self.widgets["page_frame"]
         for index, (label, state) in enumerate(self.PAGE_OPTIONS):
             column = index % 2
             row = index // 2
-            DirectButton(
-                parent=self.page_frame,
-                text=label,
-                text_font=ui.label_font,
-                scale=ui.SMALL,
-                pos=(-.53 if column == 0 else .53, 0, .36 - row * .105),
-                command=self.select_page,
-                extraArgs=[state],
+            self.layout_loader.instantiate_template(
+                "page_button",
+                f"page_option_{index}",
+                values={
+                    "button_text": label,
+                    "callback_args": [state],
+                    "button_pos": (-.53 if column == 0 else .53, 0, .36 - row * .105),
+                },
             )
         for index, (label, command) in enumerate((
             ("Regenerate Sounds", self.regenerate_sounds),
             ("Regenerate Textures", self.regenerate_textures),
             ("Regenerate UI", self.regenerate_ui),
         )):
-            DirectButton(
-                parent=self.page_frame, text=label, text_font=ui.label_font,
-                scale=ui.SMALL * .8, pos=((index - 1) * .7, 0, -.43),
-                command=command,
+            self.layout_loader.instantiate_template(
+                "tool_button",
+                f"tool_option_{index}",
+                values={
+                    "button_text": label,
+                    "button_command": command,
+                    "button_pos": ((index - 1) * .7, 0, -.43),
+                },
             )
-        DirectButton(
-            parent=self.page_frame,
-            text="[B] Back to Main Menu",
-            text_font=ui.label_font,
-            scale=ui.SMALL,
-            pos=(0, 0, -.58),
-            command=self.handle_back,
-        )
-        DirectLabel(
-            parent=self.page_frame,
-            text="Press F10 from any page to return here.",
-            text_font=ui.label_font,
-            text_scale=ui.SMALL,
-            text_fg=ui.PAPER,
-            pos=(0, 0, -.69),
-            frameColor=(0, 0, 0, 0),
-        )
 
     def select_page(self, state):
         if state in {value for _, value in self.PAGE_OPTIONS}:

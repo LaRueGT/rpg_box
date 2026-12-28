@@ -1,10 +1,9 @@
 import sys
 from direct.showbase.MessengerGlobal import messenger
-from direct.gui.DirectGui import DirectButton, DirectLabel
-from DirectGuiExtension.DirectGridSizer import DirectGridSizer
 from direct.showbase.DirectObject import DirectObject
 from model import party
-from panda3d.core import TextNode
+
+from ui.layout import LayoutLoader, ui_layout_values
 
 
 class MainMenu(DirectObject):
@@ -14,22 +13,28 @@ class MainMenu(DirectObject):
         self.base_window = base
         self.ui = ui
         self.enable_test_pages = enable_test_pages
-        self.text_frame = ui.make_content_frame(frame_color=ui.PANEL,
-                                                frame_size=(-1.08, 1.08, -.55, .70))
-        self.cover_label = DirectLabel(parent=self.text_frame, text_font=ui.label_font,
-                                       text="", text_scale=(ui.BODY, ui.BODY),
-                                       text_fg=ui.PAPER, text_align=TextNode.ALeft,
-                                       text_pos=(-.95, -.02), pos=(0, 0, 0.50),
-                                       frameColor=(0, 0, 0, 0))
+        self.layout = LayoutLoader(
+            self, ui, values=ui_layout_values(ui),
+            handlers={
+                "handle_create_button": self.handle_create_button,
+                "handle_delete_button": self.handle_delete_button,
+                "handle_modify_button": self.handle_modify_button,
+                "handle_view_button": self.handle_view_button,
+                "handle_play_button": self.handle_play_button,
+                "handle_assign_party_button": self.handle_assign_party_button,
+                "handle_load_button": self.handle_load_button,
+                "handle_save_button": self.handle_save_button,
+                "handle_quit_button": self.handle_quit_button,
+                "handle_test_pages_button": self.handle_test_pages_button,
+            },
+        )
+        self.widgets = self.layout.load("main_menu.xml")
+        self.text_frame = self.widgets["text_frame"]
+        self.cover_label = self.widgets["cover_label"]
+        self.button_frame = self.widgets["button_frame"]
         self.party: party.Party = party.Party()
         self.recruitable_characters = character_list if character_list is not None else []
-        self.button_frame = DirectGridSizer(numColumns=2, numRows=5,
-                                            itemMargin=[0.01, 0.01, 0.01, 0.01],
-                                            parent=ui.base_frame,
-                                            frameColor=(0, 0, 0, 0),
-                                            frameSize=(-1.12, 1.12, -.16, .16),
-                                            pos=(0, 0, -0.18), pad=(-.70, 0), boxAlign=TextNode.ACenter,
-                                            autoUpdateFrameSize=False)
+        self.test_pages_button = None
         self.accept('q', self.handle_quit_button)
         self.accept('escape', self.handle_quit_button)
         if self.enable_test_pages:
@@ -79,52 +84,13 @@ class MainMenu(DirectObject):
 
     def display_main_menu(self):
         self.update_party_display()
-        ##column 1
-        create_button = DirectButton(parent=self.button_frame, text="[C] Create Character", text_font=self.ui.label_font, scale=self.ui.BUTTON,
-                                     command=self.handle_create_button)
-        delete_button = DirectButton(parent=self.button_frame, text="[D] Delete Character", text_font=self.ui.label_font, scale=self.ui.BUTTON,
-                                     command=self.handle_delete_button)
-        modify_button = DirectButton(parent=self.button_frame, text="[M] Modify Character", text_font=self.ui.label_font, scale=self.ui.BUTTON,
-                                     command=self.handle_modify_button)
-        view_button = DirectButton(parent=self.button_frame, text="[V] View Character", text_font=self.ui.label_font, scale=self.ui.BUTTON,
-                                   command=self.handle_view_button)
-        play_button = DirectButton(parent=self.button_frame, text="[B] Begin Adventuring", text_font=self.ui.label_font, scale=self.ui.BUTTON,
-                                   command=self.handle_play_button)
-        ## column 2
-        assign_party_button = DirectButton(
-            parent=self.button_frame, text="[A] Assign Party", text_font=self.ui.label_font, scale=self.ui.BUTTON,
-            command=self.handle_assign_party_button)
-        load_button = DirectButton(parent=self.button_frame, text="[L] Load Saved Game", text_font=self.ui.label_font, scale=self.ui.BUTTON,
-                                   command=self.handle_load_button)
-        save_button = DirectButton(parent=self.button_frame, text="[S] Save Game", text_font=self.ui.label_font, scale=self.ui.BUTTON,
-                                   command=self.handle_save_button)
-        quit_button = DirectButton(parent=self.button_frame, text="[Q] Quit", text_font=self.ui.label_font, scale=self.ui.BUTTON, command=self.handle_quit_button)
-        test_pages_button = None
         if self.enable_test_pages:
-            test_pages_button = DirectButton(
-                parent=self.button_frame, text="[X] test pages",
-                text_font=self.ui.label_font, scale=self.ui.BUTTON,
-                command=self.handle_test_pages_button,
+            self.widgets.update(
+                self.layout.instantiate_template(
+                    "test_pages_button", "test_pages",
+                )
             )
-        # Fixed cells keep both columns aligned regardless of label length.
-        buttons = (create_button, delete_button, modify_button, view_button,
-                   play_button, assign_party_button, load_button, save_button,
-                   quit_button)
-        if test_pages_button is not None:
-            buttons += (test_pages_button,)
-        for button in buttons:
-            button['frameSize'] = (-7.0, 7.0, -1.35, 1.35)
-        self.button_frame.addItem(create_button, 0, 0)
-        self.button_frame.addItem(delete_button, 1, 0)
-        self.button_frame.addItem(modify_button, 2, 0)
-        self.button_frame.addItem(view_button, 3, 0)
-        self.button_frame.addItem(play_button, 4, 0)
-        self.button_frame.addItem(assign_party_button, 0, 1)
-        self.button_frame.addItem(load_button, 1, 1)
-        self.button_frame.addItem(save_button, 2, 1)
-        self.button_frame.addItem(quit_button, 3, 1)
-        if test_pages_button is not None:
-            self.button_frame.addItem(test_pages_button, 4, 1)
+            self.test_pages_button = self.widgets["test_pages.test_pages_button"]
 
     def update_party_display(self):
         """Refresh the party summary shown in the main-menu content frame."""

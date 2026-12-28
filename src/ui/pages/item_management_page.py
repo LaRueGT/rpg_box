@@ -1,6 +1,5 @@
 """DirectGUI item manager; game decisions remain in rules modules."""
 
-from direct.gui.DirectGui import DirectButton, DirectLabel
 from direct.showbase.DirectObject import DirectObject
 from direct.showbase.MessengerGlobal import messenger
 from model.inventory import Inventory
@@ -13,6 +12,8 @@ from rules.equipment_rules import (
     transfer_item,
     validate_encumbrance,
 )
+from ui.gui import asset_path
+from ui.layout import LayoutLoader, ui_layout_values
 
 
 class ItemManagement(DirectObject):
@@ -50,19 +51,21 @@ class ItemManagement(DirectObject):
         self.selected_index = 0
         self.selected_character = self.characters[0] if self.characters else None
         self.transfer_selection = None
-        self.page_frame = ui.make_grid_paper_page("item_management")
-        self.content = ui.make_content_frame(
-            frame_color=ui.PANEL, frame_size=(-1.18, 1.18, -0.70, 0.70)
+        self.layout_loader = LayoutLoader(
+            self,
+            ui,
+            values={
+                **ui_layout_values(ui),
+                "paper_texture": str(asset_path("ui/graph_sheet_item_management.png")),
+            },
         )
-        self.status = DirectLabel(
-            parent=self.content,
-            text="",
-            text_font=ui.label_font,
-            text_scale=0.04,
-            pos=(-1.08, 0, 0.58),
-            frameColor=(0, 0, 0, 0),
-        )
-        self.buttons = ui.make_button_row(frame_color=(0, 0, 0, 0))
+        self.widgets = self.layout_loader.load("item_management.xml")
+        self.page_frame = self.widgets["page_frame"]
+        self.content = self.widgets["content"]
+        self.status = self.widgets["status"]
+        self.buttons = self.widgets["buttons"]
+        self._template_instances = []
+        self._refresh_number = 0
         self.accept("escape", self.handle_back)
 
     def display(self):
@@ -72,65 +75,87 @@ class ItemManagement(DirectObject):
         # Refreshing the inventory must not append another copy of the Back
         # button to the persistent bottom bar.
         self.buttons.clear_items()
+        for instance_name in self._template_instances:
+            self.layout_loader.forget_instance(instance_name)
+        self._template_instances.clear()
         for child in list(self.content.getChildren()):
             if child != self.status:
                 child.removeNode()
-        back = DirectButton(
-            parent=self.buttons,
-            text="[B] Back" if self.available_items is None else "Leave remaining",
-            scale=self.ui.BUTTON if self.available_items is None else self.ui.SMALL,
-            text_font=self.ui.label_font,
-            command=self.handle_back,
+        self._refresh_number += 1
+        self._add_template(
+            "row_button",
+            "back",
+            {
+                "button_text": "[B] Back" if self.available_items is None else "Leave remaining",
+                "button_scale": self.ui.BUTTON if self.available_items is None else self.ui.SMALL,
+                "button_command": self.handle_back,
+                "button_args": [],
+            },
         )
-        self.buttons.addItem(back)
         if self.party is not None:
             pool_label = "Pool gold and items" if self.shop is None and self.available_items is not None else "Pool gold"
-            for label, command in ((pool_label, self.handle_pool), ("Share gold", self.handle_share)):
-                self.buttons.addItem(DirectButton(
-                    parent=self.buttons, text=label, scale=self.ui.SMALL,
-                    text_font=self.ui.label_font, command=command,
-                ))
-        if len(self.characters) > 1:
-            for text, step in (("Previous character", -1), ("Next character", 1)):
-                button = DirectButton(
-                    parent=self.buttons,
-                    text=text,
-                    scale=self.ui.SMALL,
-                    text_font=self.ui.label_font,
-                    command=self.select_character,
-                    extraArgs=[step],
+            for index, (label, command) in enumerate(
+                ((pool_label, self.handle_pool), ("Share gold", self.handle_share))
+            ):
+                self._add_template(
+                    "row_button", f"party_action_{index}",
+                    {
+                        "button_text": label,
+                        "button_scale": self.ui.SMALL,
+                        "button_command": command,
+                        "button_args": [],
+                    },
                 )
-                self.buttons.addItem(button)
+        if len(self.characters) > 1:
+            for index, (text, step) in enumerate(
+                (("Previous character", -1), ("Next character", 1))
+            ):
+                self._add_template(
+                    "row_button", f"character_navigation_{index}",
+                    {
+                        "button_text": text,
+                        "button_scale": self.ui.SMALL,
+                        "button_command": self.select_character,
+                        "button_args": [step],
+                    },
+                )
         char = self.selected_character
         if char is None:
             self.status["text"] = "No characters available."
             return
         for index, character in enumerate(self.characters):
-            DirectButton(
-                parent=self.content,
-                text=character.name or f"Character {index + 1}",
-                scale=self.ui.SMALL,
-                text_font=self.ui.label_font,
-                command=self.select_character_index,
-                extraArgs=[index],
-                pos=(-0.95 + (index % 4) * 0.62, 0, 0.66 - (index // 4) * 0.07),
+            self._add_template(
+                "content_button", f"character_{index}",
+                {
+                    "button_text": character.name or f"Character {index + 1}",
+                    "button_command": self.select_character_index,
+                    "button_args": [index],
+                    "button_pos": (-0.95 + (index % 4) * 0.62, 0, 0.66 - (index // 4) * 0.07),
+                    "button_frame_size": None,
+                },
             )
         if self.transfer_selection is not None:
             self.status["text"] = f"Give {self.transfer_selection.name} to whom?"
             for index, character in enumerate(c for c in self.characters if c is not char):
-                DirectButton(
-                    parent=self.content,
-                    text=f"Give to {character.name or 'Unnamed'}",
-                    scale=self.ui.SMALL,
-                    text_font=self.ui.label_font,
-                    command=self.confirm_transfer,
-                    extraArgs=[character],
-                    pos=(-0.6 + (index % 3) * 0.6, 0, 0.30 - (index // 3) * 0.08),
+                self._add_template(
+                    "content_button", f"transfer_target_{index}",
+                    {
+                        "button_text": f"Give to {character.name or 'Unnamed'}",
+                        "button_command": self.confirm_transfer,
+                        "button_args": [character],
+                        "button_pos": (-0.6 + (index % 3) * 0.6, 0, 0.30 - (index // 3) * 0.08),
+                        "button_frame_size": None,
+                    },
                 )
-            DirectButton(
-                parent=self.content, text="Cancel give", scale=self.ui.SMALL,
-                text_font=self.ui.label_font, command=self.cancel_transfer,
-                pos=(-0.6, 0, -0.15),
+            self._add_template(
+                "content_button", "cancel_transfer",
+                {
+                    "button_text": "Cancel give",
+                    "button_command": self.cancel_transfer,
+                    "button_args": [],
+                    "button_pos": (-0.6, 0, -0.15),
+                    "button_frame_size": None,
+                },
             )
             return
         lines = [
@@ -150,29 +175,31 @@ class ItemManagement(DirectObject):
         self.status["text"] = "\n".join(lines)
         for index, item in enumerate(char.inventory.items):
             y = 0.32 - index * 0.075
-            self._button(f"Equip {item.name}", self.handle_equip, item).setPos(
-                -0.62, 0, y
-            )
-            self._button("Drop", self.handle_drop, item).setPos(0.35, 0, y)
+            self._button(f"Equip {item.name}", self.handle_equip, item, (-0.62, 0, y))
+            self._button("Drop", self.handle_drop, item, (0.35, 0, y))
             if len(self.characters) > 1:
-                self._button("Give", self.handle_transfer, item).setPos(0.62, 0, y)
+                self._button("Give", self.handle_transfer, item, (0.62, 0, y))
             if self.shop is not None:
-                self._button("Sell", self.handle_sell, item).setPos(0.85, 0, y)
+                self._button("Sell", self.handle_sell, item, (0.85, 0, y))
                 if self.shop.definition.appraisal_fee is not None:
-                    self._button("Appraise", self.handle_appraise, item).setPos(1.05, 0, y)
-        DirectLabel(
-            parent=self.content,
-            text="SHOP" if self.shop is not None else ("TEST SHOP" if self.available_items is None else "AVAILABLE ITEMS"),
-            text_font=self.ui.label_font,
-            text_scale=0.04,
-            pos=(-1.08, 0, -0.40),
-            frameColor=(0, 0, 0, 0),
+                    self._button("Appraise", self.handle_appraise, item, (1.05, 0, y))
+        self._add_template(
+            "section_heading", "available_items_heading",
+            {
+                "heading_text": "SHOP" if self.shop is not None else (
+                    "TEST SHOP" if self.available_items is None else "AVAILABLE ITEMS"
+                ),
+                "heading_pos": (-1.08, 0, -0.40),
+            },
         )
         items = self.shop.definition.stock if self.shop is not None else (self.SHOP_ITEMS if self.available_items is None else self.available_items)
         for index, item in enumerate(items):
             label = f"Buy {item.name} ({item.gold_value * item.quantity} gp)" if self.shop is not None else f"Take {item.name}"
-            self._button(label, self.handle_buy if self.shop is not None else self.handle_shop, index if self.shop is not None else item).setPos(
-                -0.72 + (index % 3) * 0.55, 0, -0.50 - (index // 3) * 0.065
+            self._button(
+                label,
+                self.handle_buy if self.shop is not None else self.handle_shop,
+                index if self.shop is not None else item,
+                (-0.72 + (index % 3) * 0.55, 0, -0.50 - (index // 3) * 0.065),
             )
 
     def select_character(self, step):
@@ -184,16 +211,22 @@ class ItemManagement(DirectObject):
         self.selected_character = self.characters[self.selected_index]
         self.refresh()
 
-    def _button(self, text, command, item):
-        return DirectButton(
-            parent=self.content,
-            text=f"[{text[0]}] {text[1:]}",
-            scale=self.ui.SMALL,
-            text_font=self.ui.label_font,
-            frameSize=(-6.0, 6.0, -1.0, 1.0),
-            command=command,
-            extraArgs=[item],
+    def _button(self, text, command, item, pos):
+        return self._add_template(
+            "content_action_button", f"action_{len(self._template_instances)}",
+            {
+                "button_text": f"[{text[0]}] {text[1:]}",
+                "button_command": command,
+                "button_args": [item],
+                "button_pos": pos,
+            },
         )
+
+    def _add_template(self, template_name, name, values):
+        instance_name = f"refresh_{self._refresh_number}.{name}"
+        self._template_instances.append(instance_name)
+        widgets = self.layout_loader.instantiate_template(template_name, instance_name, values=values)
+        return next(iter(widgets.values()))
 
     def _message(self, text):
         self.status["text"] = text

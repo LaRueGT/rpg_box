@@ -1,0 +1,58 @@
+<layout>
+  <widget type="DirectFrame" name="page_frame">
+    <option name="parent" ref="base_frame" />
+    <option name="frameColor" ref="PANEL_GRAY" />
+    <option name="frameSize" ref="SAFE" />
+    <widget type="DirectLabel" name="label">
+      <option name="text" value="Select Characters to Delete" />
+      <option name="text_font" ref="selection_font" />
+      <option name="text_scale" ref="TITLE_TEXT_SCALE" />
+      <option name="text_fg" ref="GOLD" />
+      <option name="text_align" type="int" value="2" />
+      <option name="pos" type="tuple" value="0, 0, 0.72" />
+      <option name="frameColor" ref="TRANSPARENT" />
+    </widget>
+    <widget type="DirectGridSizer" name="list_frame">
+      <option name="parent" ref="page_frame" />
+      <option name="numColumns" type="int" value="3" />
+      <option name="numRows" ref="character_rows" />
+      <option name="frameColor" ref="TRANSPARENT" />
+      <option name="pos" type="tuple" value="0, 0, 0.6" />
+    </widget>
+  </widget>
+  <widget type="ActionBar" name="button_frame">
+    <option name="parent" ref="base_frame" />
+    <option name="frameColor" ref="TRANSPARENT" />
+    <option name="frameSize" type="tuple" value="0, 2, -0.09, 0.09" />
+    <option name="pos" ref="BUTTON_ROW_POS" />
+  </widget>
+  <widget type="DirectButton" name="delete_button">
+    <option name="parent" ref="button_frame" />
+    <option name="text" value="[D] Delete Selected" />
+    <option name="scale" ref="BUTTON" />
+    <option name="text_font" ref="label_font" />
+    <option name="command" callback="handle_delete" />
+  </widget>
+  <widget type="DirectButton" name="back_button">
+    <option name="parent" ref="button_frame" />
+    <option name="text" value="[B] Back to Menu" />
+    <option name="scale" ref="BUTTON" />
+    <option name="text_font" ref="label_font" />
+    <option name="command" callback="handle_back" />
+  </widget>
+  <add parent="button_frame" child="delete_button" />
+  <add parent="button_frame" child="back_button" />
+  <template name="character_checkbox">
+    <widget type="DirectCheckButton" name="check_button">
+      <option name="parent" ref="list_frame" />
+      <option name="text" ref="character_name" />
+      <option name="scale" ref="BUTTON" />
+      <option name="text_font" ref="selection_font" />
+      <option name="text_fg" ref="WHITE" />
+      <option name="relief" type="none" />
+      <option name="command" callback="handle_check" />
+      <option name="extraArgs" ref="callback_args" />
+    </widget>
+    <add parent="list_frame" child="check_button" row-ref="row" column-ref="column" />
+  </template>
+</layout>

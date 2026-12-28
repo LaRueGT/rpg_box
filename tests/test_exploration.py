@@ -140,6 +140,8 @@ def test_exploration_page_renders_room_and_releases_viewport(tmp_path):
         }
         assert page._buffer.getXSize() > 0
         assert page._buffer.getYSize() == 480
+        assert page.viewport_widget.getParent() == page.art_frame
+        assert page.viewport_widget.fill_parent
         assert page._buffer.getXSize() & (page._buffer.getXSize() - 1)
         viewport_ratio = page._buffer.getXSize() / page._buffer.getYSize()
         art_left, art_right, art_bottom, art_top = page.art_frame["frameSize"]
@@ -247,6 +249,7 @@ def test_exploration_page_renders_room_and_releases_viewport(tmp_path):
 
     assert all(existing_page._buffer is None for existing_page in pages)
     assert all(existing_page._camera is None for existing_page in pages)
+    assert all(existing_page._viewport_texture is None for existing_page in pages)
     assert all(existing_page._room.isEmpty() for existing_page in pages)
 
 

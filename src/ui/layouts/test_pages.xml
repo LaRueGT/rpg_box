@@ -1,0 +1,51 @@
+<layout>
+  <widget type="DirectFrame" name="page_frame">
+    <option name="parent" ref="base_frame" />
+    <option name="frameColor" ref="PANEL" />
+    <option name="frameSize" type="tuple" value="-1.08, 1.08, -0.78, 0.78" />
+    <widget type="DirectLabel" name="title">
+      <option name="text" value="TEST PAGES" />
+      <option name="text_font" ref="label_font" />
+      <option name="text_scale" ref="TITLE" />
+      <option name="text_fg" ref="GOLD" />
+      <option name="pos" type="tuple" value="0, 0, 0.63" />
+      <option name="frameColor" ref="TRANSPARENT" />
+    </widget>
+    <widget type="DirectLabel" name="footer">
+      <option name="text" value="Press F10 from any page to return here." />
+      <option name="text_font" ref="label_font" />
+      <option name="text_scale" ref="SMALL" />
+      <option name="text_fg" ref="PAPER" />
+      <option name="pos" type="tuple" value="0, 0, -0.69" />
+      <option name="frameColor" ref="TRANSPARENT" />
+    </widget>
+    <widget type="DirectButton" name="back_button">
+      <option name="text" value="[B] Back to Main Menu" />
+      <option name="text_font" ref="label_font" />
+      <option name="scale" ref="SMALL" />
+      <option name="pos" type="tuple" value="0, 0, -0.58" />
+      <option name="command" callback="handle_back" />
+    </widget>
+  </widget>
+  <template name="page_button">
+    <widget type="DirectButton" name="button">
+      <option name="parent" ref="page_frame" />
+      <option name="text" ref="button_text" />
+      <option name="text_font" ref="label_font" />
+      <option name="scale" ref="SMALL" />
+      <option name="pos" ref="button_pos" />
+      <option name="command" callback="select_page" />
+      <option name="extraArgs" ref="callback_args" />
+    </widget>
+  </template>
+  <template name="tool_button">
+    <widget type="DirectButton" name="button">
+      <option name="parent" ref="page_frame" />
+      <option name="text" ref="button_text" />
+      <option name="text_font" ref="label_font" />
+      <option name="scale" type="float" value="0.032" />
+      <option name="pos" ref="button_pos" />
+      <option name="command" ref="button_command" />
+    </widget>
+  </template>
+</layout>

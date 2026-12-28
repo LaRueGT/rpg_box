@@ -1,0 +1,58 @@
+<layout>
+  <widget type="DirectFrame" name="cover_label_frame">
+    <option name="parent" ref="base_frame" />
+    <option name="frameColor" ref="PANEL_GRAY" />
+    <option name="frameSize" ref="SAFE" />
+    <widget type="DirectLabel" name="cover_label">
+      <option name="text" value="Initial Text" />
+      <option name="text_font" ref="label_font" />
+      <option name="text_scale" ref="TITLE_TEXT_SCALE" />
+      <option name="text_fg" ref="GOLD" />
+      <option name="text_align" type="int" value="2" />
+      <option name="pos" type="tuple" value="0, 0, 0.12" />
+      <option name="frameColor" ref="TRANSPARENT" />
+    </widget>
+  </widget>
+  <widget type="ActionBar" name="button_frame">
+    <option name="parent" ref="base_frame" />
+    <option name="frameColor" ref="TRANSPARENT" />
+    <option name="frameSize" type="tuple" value="0, 2, -0.09, 0.09" />
+    <option name="pos" ref="BUTTON_ROW_POS" />
+  </widget>
+  <widget type="DirectButton" name="play_button">
+    <option name="parent" ref="button_frame" />
+    <option name="text" value="[P] Play" />
+    <option name="text_font" ref="label_font" />
+    <option name="text_scale" ref="BUTTON_TEXT_SCALE" />
+    <option name="text_fg" ref="INK" />
+    <option name="frameColor" type="tuple" value="0.78, 0.58, 0.25, 0.92" />
+    <option name="frameSize" type="tuple" value="-0.23, 0.23, -0.07, 0.07" />
+    <option name="relief" ref="FLAT" />
+    <option name="command" callback="handle_play_button" />
+  </widget>
+  <widget type="DirectButton" name="demo_button">
+    <option name="parent" ref="button_frame" />
+    <option name="text" value="[D] Demo" />
+    <option name="text_font" ref="label_font" />
+    <option name="text_scale" ref="BUTTON_TEXT_SCALE" />
+    <option name="text_fg" ref="INK" />
+    <option name="frameColor" type="tuple" value="0.78, 0.58, 0.25, 0.92" />
+    <option name="frameSize" type="tuple" value="-0.23, 0.23, -0.07, 0.07" />
+    <option name="relief" ref="FLAT" />
+    <option name="command" callback="handle_demo_button" />
+  </widget>
+  <widget type="DirectButton" name="quit_button">
+    <option name="parent" ref="button_frame" />
+    <option name="text" value="[Q] Quit" />
+    <option name="text_font" ref="label_font" />
+    <option name="text_scale" ref="BUTTON_TEXT_SCALE" />
+    <option name="text_fg" ref="INK" />
+    <option name="frameColor" type="tuple" value="0.78, 0.58, 0.25, 0.92" />
+    <option name="frameSize" type="tuple" value="-0.23, 0.23, -0.07, 0.07" />
+    <option name="relief" ref="FLAT" />
+    <option name="command" callback="handle_quit_button" />
+  </widget>
+  <add parent="button_frame" child="play_button" />
+  <add parent="button_frame" child="demo_button" />
+  <add parent="button_frame" child="quit_button" />
+</layout>

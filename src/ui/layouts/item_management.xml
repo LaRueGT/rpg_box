@@ -1,0 +1,71 @@
+<layout>
+  <widget type="DirectFrame" name="page_frame">
+    <option name="parent" ref="base_frame" />
+    <option name="frameColor" ref="WHITE" />
+    <option name="frameSize" ref="SAFE" />
+    <option name="frameTexture" ref="paper_texture" />
+  </widget>
+  <widget type="DirectFrame" name="content">
+    <option name="parent" ref="base_frame" />
+    <option name="frameColor" ref="PANEL" />
+    <option name="frameSize" type="tuple" value="-1.18, 1.18, -0.70, 0.70" />
+    <widget type="DirectLabel" name="status">
+      <option name="text" value="" />
+      <option name="text_font" ref="label_font" />
+      <option name="text_scale" ref="SMALL" />
+      <option name="pos" type="tuple" value="-1.08, 0, 0.58" />
+      <option name="frameColor" ref="TRANSPARENT" />
+    </widget>
+  </widget>
+  <widget type="ActionBar" name="buttons">
+    <option name="parent" ref="base_frame" />
+    <option name="frameColor" ref="TRANSPARENT" />
+    <option name="frameSize" type="tuple" value="0, 2, -0.09, 0.09" />
+    <option name="pos" ref="BUTTON_ROW_POS" />
+  </widget>
+  <template name="row_button">
+    <widget type="DirectButton" name="button">
+      <option name="parent" ref="buttons" />
+      <option name="text" ref="button_text" />
+      <option name="scale" ref="button_scale" />
+      <option name="text_font" ref="label_font" />
+      <option name="command" ref="button_command" />
+      <option name="extraArgs" ref="button_args" />
+    </widget>
+    <add parent="buttons" child="button" />
+  </template>
+  <template name="content_button">
+    <widget type="DirectButton" name="button">
+      <option name="parent" ref="content" />
+      <option name="text" ref="button_text" />
+      <option name="scale" ref="SMALL" />
+      <option name="text_font" ref="label_font" />
+      <option name="frameSize" ref="button_frame_size" />
+      <option name="command" ref="button_command" />
+      <option name="extraArgs" ref="button_args" />
+      <option name="pos" ref="button_pos" />
+    </widget>
+  </template>
+  <template name="content_action_button">
+    <widget type="DirectButton" name="button">
+      <option name="parent" ref="content" />
+      <option name="text" ref="button_text" />
+      <option name="scale" ref="SMALL" />
+      <option name="text_font" ref="label_font" />
+      <option name="frameSize" type="tuple" value="-6, 6, -1, 1" />
+      <option name="command" ref="button_command" />
+      <option name="extraArgs" ref="button_args" />
+      <option name="pos" ref="button_pos" />
+    </widget>
+  </template>
+  <template name="section_heading">
+    <widget type="DirectLabel" name="label">
+      <option name="parent" ref="content" />
+      <option name="text" ref="heading_text" />
+      <option name="text_font" ref="label_font" />
+      <option name="text_scale" ref="SMALL" />
+      <option name="pos" ref="heading_pos" />
+      <option name="frameColor" ref="TRANSPARENT" />
+    </widget>
+  </template>
+</layout>

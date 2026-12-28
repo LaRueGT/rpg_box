@@ -9,12 +9,12 @@ systems exist and gives those systems a small, stable UI boundary later.
 from pathlib import Path
 import textwrap
 
-from direct.gui.DirectGui import DirectButton, DirectFrame, DirectLabel, DirectScrolledFrame
 from direct.showbase.DirectObject import DirectObject
 from direct.showbase.MessengerGlobal import messenger
 from panda3d.core import CardMaker, Filename, TextNode
 
 from ui.pages.character_sheet_page import CharacterSheet
+from ui.layout import LayoutLoader, ui_layout_values
 
 
 class MatteMenu(DirectObject):
@@ -40,34 +40,40 @@ class MatteMenu(DirectObject):
         self.divider = -.12
         self.story_width = self.page_right - self.page_left
         self.text_width = max(43, int(self.story_width * 19.5))
-
-        self.art_frame = DirectFrame(
-            parent=ui.base_frame, frameColor=(.08, .05, .03, 1),
-            frameSize=(self.page_left, self.divider, -.22, .76), pos=(0, 0, 0), relief=1,
-        )
-        self.party_frame = DirectFrame(
-            parent=ui.base_frame, frameColor=ui.PANEL,
-            frameSize=(self.divider + .04, self.page_right, .20, .76), pos=(0, 0, 0), relief=1,
-        )
-        self.status_frame = DirectFrame(
-            parent=ui.base_frame, frameColor=ui.PANEL,
-            frameSize=(self.divider + .04, self.page_right, -.22, .16), pos=(0, 0, 0), relief=1,
-        )
-        self.story_frame = DirectScrolledFrame(
-            parent=ui.base_frame, frameColor=ui.PANEL,
-            frameSize=(self.page_left, self.page_right, -.78, -.27),
-            canvasSize=(self.page_left + .10, self.page_right - .10, -.50, .42),
-            scrollBarWidth=.035,
-        )
+        layout_values = ui_layout_values(ui)
+        layout_values.update({
+            "art_bounds": (self.page_left, self.divider, -.22, .76),
+            "party_bounds": (self.divider + .04, self.page_right, .20, .76),
+            "status_bounds": (self.divider + .04, self.page_right, -.22, .16),
+            "story_bounds": (self.page_left, self.page_right, -.78, -.27),
+            "story_canvas_size": (self.page_left + .10, self.page_right - .10, -.50, .42),
+            "prompt_pos": (self.page_right - .05, 0, -.81),
+        })
+        self.layout_loader = LayoutLoader(self, ui, values=layout_values)
+        self.widgets = self.layout_loader.load("matte_menu.xml")
+        self.art_frame = self.widgets["art_frame"]
+        self.party_frame = self.widgets["party_frame"]
+        self.status_frame = self.widgets["status_frame"]
+        self.status_label = self.widgets["status_label"]
+        self.story_frame = self.widgets["story_frame"]
+        self.prompt = self.widgets["prompt"]
+        self.buttons = self.widgets["buttons"]
         self.story_label = None
-        self.prompt = ui.make_label(
-            ui.base_frame, "", scale=ui.SMALL, pos=(self.page_right - .05, 0, -.81),
-            align=TextNode.ARight, color=ui.GOLD,
-        )
-        self.buttons = ui.make_button_row()
+        self._story_instance = None
+        self._story_revision = 0
+        self._party_instances = []
+        self._party_revision = 0
+        self._button_instances = []
+        self._button_revision = 0
         self._make_party_panel()
         self._make_status_panel()
         self._bind_inputs()
+
+    def _build_template(self, template_name, instance_name, values):
+        widgets = self.layout_loader.instantiate_template(
+            template_name, instance_name, values=values,
+        )
+        return next(iter(widgets.values()))
 
     def _bind_inputs(self):
         self.accept("enter", self.advance)
@@ -95,10 +101,6 @@ class MatteMenu(DirectObject):
         return list(pages or [{"text": ""}])
 
     def _make_party_panel(self):
-        self.ui.make_label(self.party_frame, "NAME                 AC",
-                           scale=self.ui.SMALL, pos=(-.05, 0, .66), color=self.ui.GOLD)
-        self.ui.make_label(self.party_frame, "HP", scale=self.ui.SMALL,
-                           pos=(.93, 0, .66), align=TextNode.ARight, color=self.ui.GOLD)
         self.party_labels = []
         self.party_hp_labels = []
         self._refresh_party_panel()
@@ -106,8 +108,12 @@ class MatteMenu(DirectObject):
     def _refresh_party_panel(self):
         for label in self.party_labels + self.party_hp_labels:
             label.destroy()
+        for instance_name in self._party_instances:
+            self.layout_loader.forget_instance(instance_name)
+        self._party_instances.clear()
         self.party_labels.clear()
         self.party_hp_labels.clear()
+        self._party_revision += 1
         members = self.session.party.members
         self.selected_member_index = min(self.selected_member_index, max(0, len(members) - 1))
         for index, member in enumerate(members):
@@ -116,11 +122,17 @@ class MatteMenu(DirectObject):
             except (AttributeError, TypeError, ValueError):
                 ac = "-"
             selected = index == self.selected_member_index
-            label = self.ui.make_label(
-                self.party_frame, f"{member.name or 'Unnamed':<18.18} {ac:>3}",
-                scale=self.ui.SMALL, pos=(-.05, 0, .58 - index * .06),
-                color=(1, 1, 1, 1) if selected else self.ui.PAPER,
+            name_instance = f"party_{self._party_revision}_{index}_name"
+            label = self._build_template(
+                "party_text", name_instance,
+                {
+                    "party_text": f"{member.name or 'Unnamed':<18.18} {ac:>3}",
+                    "party_pos": (-.05, 0, .58 - index * .06),
+                    "party_align": TextNode.ALeft,
+                    "party_color": (1, 1, 1, 1) if selected else self.ui.PAPER,
+                },
             )
+            self._party_instances.append(name_instance)
             if selected:
                 label["text_shadow"] = (1, 1, 1, 1)
                 label.component("text0").textNode.setShadow(.04, 0)
@@ -130,18 +142,33 @@ class MatteMenu(DirectObject):
             if wounded:
                 hp_color = ((1, 0, 0, 1) if member.current_hp * 4 <= member.max_hp
                             else (1, 1, 0, 1))
-            hp_label = self.ui.make_label(
-                self.party_frame, str(member.current_hp), scale=self.ui.SMALL,
-                pos=(.93, 0, .58 - index * .06), align=TextNode.ARight, color=hp_color,
+            hp_instance = f"party_{self._party_revision}_{index}_hp"
+            hp_label = self._build_template(
+                "party_text", hp_instance,
+                {
+                    "party_text": str(member.current_hp),
+                    "party_pos": (.93, 0, .58 - index * .06),
+                    "party_align": TextNode.ARight,
+                    "party_color": hp_color,
+                },
             )
+            self._party_instances.append(hp_instance)
             if wounded:
                 hp_label["text_shadow"] = hp_color
                 hp_label.component("text0").textNode.setShadow(.04, 0)
             self.party_hp_labels.append(hp_label)
         if not members:
-            self.party_labels.append(self.ui.make_label(
-                self.party_frame, "(no party)", scale=self.ui.SMALL,
-                pos=(-.05, 0, .58), color=self.ui.PAPER))
+            instance_name = f"party_{self._party_revision}_empty"
+            self.party_labels.append(self._build_template(
+                "party_text", instance_name,
+                {
+                    "party_text": "(no party)",
+                    "party_pos": (-.05, 0, .58),
+                    "party_align": TextNode.ALeft,
+                    "party_color": self.ui.PAPER,
+                },
+            ))
+            self._party_instances.append(instance_name)
 
     def _select_member(self, offset):
         if self.session.party.members:
@@ -178,10 +205,7 @@ class MatteMenu(DirectObject):
         self._bind_inputs()
 
     def _make_status_panel(self):
-        self.status_label = self.ui.make_label(
-            self.status_frame, self._status_text(),
-            scale=self.ui.SMALL, pos=(-.05, 0, .10), color=self.ui.PAPER,
-        )
+        self.status_label["text"] = self._status_text()
 
     def _status_text(self):
         area = self.session.area_id.replace("_", " ").upper()
@@ -212,7 +236,8 @@ class MatteMenu(DirectObject):
 
     def _set_story(self, text):
         if self.story_label:
-            self.story_label.removeNode()
+            self.story_label.destroy()
+            self.layout_loader.forget_instance(self._story_instance)
         lines = str(text or "").splitlines() or [""]
         # DirectLabel wraps at render time, so include wrapped lines when
         # sizing the canvas; otherwise long prose would be clipped without a
@@ -222,12 +247,16 @@ class MatteMenu(DirectObject):
         canvas_left = self.page_left + .10
         canvas_right = self.page_right - .10
         self.story_frame["canvasSize"] = (canvas_left, canvas_right, -line_count * .065, .42)
-        self.story_label = DirectLabel(
-            parent=self.story_frame.getCanvas(), text=str(text or ""),
-            text_font=self.ui.label_font, text_scale=(self.ui.BODY, self.ui.BODY),
-            text_fg=self.ui.PAPER, text_align=TextNode.ALeft,
-            text_wordwrap=self.text_width, pos=(canvas_left + .02, 0, .35),
-            frameColor=(0, 0, 0, 0),
+        self._story_revision += 1
+        self._story_instance = f"story_{self._story_revision}"
+        self.story_label = self._build_template(
+            "story_text", self._story_instance,
+            {
+                "story_canvas": self.story_frame.getCanvas(),
+                "story_text": str(text or ""),
+                "story_width": self.text_width,
+                "story_pos": (canvas_left + .02, 0, .35),
+            },
         )
         self.story_frame.verticalScroll["value"] = 0
 
@@ -250,6 +279,9 @@ class MatteMenu(DirectObject):
         self._set_story(page.get("text", "") if isinstance(page, dict) else page)
         self.prompt["text"] = "[ENTER / SPACE] CONTINUE"
         self.buttons.clear_items()
+        for instance_name in self._button_instances:
+            self.layout_loader.forget_instance(instance_name)
+        self._button_instances.clear()
         self._add_button("View", self._view_member)
         if (isinstance(self.scene, dict) and self.scene.get("show_choices_immediately")
                 and self.page_index == len(self.pages) - 1):
@@ -282,10 +314,17 @@ class MatteMenu(DirectObject):
             self._add_button(label, self.handle_choice, value)
 
     def _add_button(self, label, command, value=None):
-        button = DirectButton(parent=self.buttons, text=label, scale=self.ui.BUTTON,
-                              text_font=self.ui.label_font, command=command,
-                              extraArgs=[] if value is None else [value])
-        self.buttons.addItem(button)
+        self._button_revision += 1
+        instance_name = f"scene_button_{self._button_revision}"
+        self._build_template(
+            "scene_button", instance_name,
+            {
+                "button_text": label,
+                "button_command": command,
+                "button_args": [] if value is None else [value],
+            },
+        )
+        self._button_instances.append(instance_name)
 
     def handle_choice(self, choice):
         messenger.send("matte_menu_choice", [choice])

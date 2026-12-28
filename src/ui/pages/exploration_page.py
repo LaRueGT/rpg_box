@@ -12,6 +12,7 @@ from model.world_map import DIRECTION_OFFSETS
 from rules import adventure
 from tools.generate_textures import ensure_exit_doorway, make_normal_map
 from ui.gui import asset_path
+from ui.layout import LayoutLoader
 from ui.pages.matte_menu_page import MatteMenu
 
 
@@ -78,12 +79,15 @@ void main() {
 class ExplorationPage(MatteMenu):
     """Keep the encounter UI while rendering a small room in its art panel."""
 
+    VIEWPORT_LAYOUT = "exploration.xml"
+
     def __init__(self, base, ui, session, scene=None, texture_paths=None):
         super().__init__(base, ui, session, scene=scene)
         self._room = self.base_window.render.attachNewNode(PandaNode("exploration-room"))
         self._buffer = None
         self._camera = None
-        self._viewport_texture = Texture("exploration-viewport")
+        self._viewport_texture = None
+        self.viewport_widget = None
         self._normal_maps = {}
         self._normal_stage = TextureStage("stone-normal")
         self._normal_stage.setMode(TextureStage.MNormal)
@@ -101,7 +105,7 @@ class ExplorationPage(MatteMenu):
         ]
         self._build_room()
         self._build_lighting()
-        self._build_viewport()
+        self._build_viewport_layout()
 
     def _bind_inputs(self):
         super()._bind_inputs()
@@ -281,37 +285,33 @@ class ExplorationPage(MatteMenu):
             label_node.setPos(-(lower.x + upper.x) * scale / 2, -.16,
                               2.2 - (lower.z + upper.z) * scale / 2)
 
-    def _build_viewport(self):
-        frame = tuple(self.art_frame["frameSize"])
-        viewport_width = round(
-            VIEW_HEIGHT * (frame[1] - frame[0]) / (frame[3] - frame[2])
+    def _build_viewport_layout(self):
+        self.viewport_layout = LayoutLoader(
+            self,
+            self.ui,
+            values={
+                "art_frame": self.art_frame,
+                "base_window": self.base_window,
+                "scene": self._room,
+            },
         )
-        self._buffer = self.base_window.win.makeTextureBuffer(
-            "exploration-viewport", viewport_width, VIEW_HEIGHT, self._viewport_texture,
-        )
-        if self._buffer is None:
-            raise RuntimeError("Unable to create the exploration viewport")
-        self._buffer.setSort(-1)
-        self._buffer.setClearColorActive(True)
-        self._buffer.setClearColor(SKY_BLUE)
-        self._camera = self.base_window.makeCamera(self._buffer, scene=self._room)
+        self.viewport_widgets = self.viewport_layout.load(self.VIEWPORT_LAYOUT)
+        self.viewport_widget = self.viewport_widgets["viewport"]
+        self._buffer = self.viewport_widget._buffer
+        self._camera = self.viewport_widget._camera
+        self._viewport_texture = self.viewport_widget.texture
         self._sync_view()
-        lens = self._camera.node().getLens()
-        lens.setFov(75)
-        lens.setAspectRatio(viewport_width / VIEW_HEIGHT)
 
-        self._art_card = self._buffer.getTextureCard()
-        self._art_card.reparentTo(self.art_frame)
-        self._art_card.setScale(
-            (frame[1] - frame[0]) / 2,
-            1,
-            (frame[3] - frame[2]) / 2,
-        )
-        self._art_card.setPos(
-            (frame[0] + frame[1]) / 2,
-            0,
-            (frame[2] + frame[3]) / 2,
-        )
+    @property
+    def _art_card(self):
+        viewport = getattr(self, "viewport_widget", None)
+        if viewport is not None:
+            return viewport._art_card
+        return getattr(self, "_matte_art_card", None)
+
+    @_art_card.setter
+    def _art_card(self, card):
+        self._matte_art_card = card
 
     def _sync_view(self):
         x, y = self.session.position
@@ -417,12 +417,14 @@ class ExplorationPage(MatteMenu):
         """Keep the live 3D viewport in place instead of showing page art."""
 
     def destroy(self):
-        if self._camera is not None:
-            self._camera.removeNode()
-            self._camera = None
-        if self._buffer is not None:
-            self.base_window.graphicsEngine.removeWindow(self._buffer)
-            self._buffer = None
+        if self.viewport_widget is not None:
+            self.viewport_widget.destroy()
+            self.viewport_widget = None
+        self._buffer = None
+        self._camera = None
+        self._viewport_texture = None
+        self.viewport_layout.widgets.clear()
+        self.viewport_layout.values.clear()
         if not self._room.isEmpty():
             self._room.removeNode()
         super().destroy()

@@ -158,6 +158,21 @@ def test_character_controls_and_page_textures(tmp_path, monkeypatch):
             setattr(character, stat, 10)
         second = Chargen(base, ui, character)
         second.display_second_page()
+        assert character.model == "fighter"
+        assert [button['text'] for button in second.model_buttons] == [
+            "Fighter", "Thief", "Wizard", "Cleric"]
+        for choice, button in zip(second.MODEL_CHOICES, second.model_buttons):
+            button.commandFunc(None)
+            assert character.model == choice
+            assert second.selected_model == [choice]
+        second.handle_reset_button()
+        assert character.model == "cleric"
+        completed = []
+        monkeypatch.setattr(chargen_page.messenger, "send",
+                            lambda event, args: completed.append((event, args)))
+        second.handle_name_submit("  Hero  ")
+        assert completed == [("chargen_done", [character])]
+        assert character.name == "Hero" and character.model == "cleric"
         assert all(button.getScale().getX() >= .07
                    for button in (*second.stat_dec_buttons.values(),
                                   *second.stat_inc_buttons.values()))
@@ -171,5 +186,10 @@ def test_character_controls_and_page_textures(tmp_path, monkeypatch):
         assert second.name_entry['relief'] is None
         assert second.name_entry.getState().getAttrib(
             TransparencyAttrib.getClassType()).getMode() == TransparencyAttrib.MAlpha
+        ui.clear_gui()
+        reopened = Chargen(base, ui, character)
+        reopened.display_second_page()
+        assert reopened.selected_model == ["cleric"]
+        assert reopened.model_buttons[-1].indicator.guiItem.getState() == 1
     finally:
         base.destroy()

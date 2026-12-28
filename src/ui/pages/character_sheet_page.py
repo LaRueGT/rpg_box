@@ -1,13 +1,12 @@
 """Character sheet display used by the main-menu View Character action."""
 
-from direct.gui.DirectGui import DirectFrame, DirectLabel
-from direct.gui.DirectOptionMenu import DirectOptionMenu
 from direct.showbase.DirectObject import DirectObject
 from direct.showbase.MessengerGlobal import messenger
 from panda3d.core import TextNode
 
 from rules import ability_rules, leveling_rules
 from rules.character_creation import ABILITY_ATTRS
+from ui.layout import LayoutLoader, ui_layout_values
 
 
 class CharacterSheet(DirectObject):
@@ -32,76 +31,64 @@ class CharacterSheet(DirectObject):
         self.back_event = back_event
         self.allow_items = allow_items
 
-        self.page_frame = DirectFrame(parent=ui.base_frame, frameColor=(.95, .92, .84, 1),
-                                      frameSize=ui.SAFE)
-        self._make_panel((-1.22, 1.22, -.84, .85), (.30, .23, .15, 1))
-        self._make_panel((-1.21, 1.21, -.83, .84), (.97, .95, .89, 1))
-        self.title_label = self._make_label(self.page_frame, .065, (-1.13, 0, .73))
-        self.identity_label = self._make_label(self.page_frame, .038, (-1.13, 0, .63))
-        self._section("COMBAT", (-1.14, -.39, .03, .51))
-        self._section("ABILITY SCORES", (-.35, .37, .03, .51))
-        self._section("SAVING THROWS", (.41, 1.14, .03, .51))
-        self._section("EQUIPMENT", (-1.14, -.01, -.61, -.01))
-        self._section("MONEY & MOVEMENT", (.03, 1.14, -.61, -.01))
-        self.combat_label = self._make_label(self.page_frame, .037, (-1.10, 0, .40))
-        self.hp_outline = self._make_label(self.page_frame, .037, (-1.10, 0, .40))
-        self.hp_label = self._make_label(self.page_frame, .037, (-1.10, 0, .40))
-        self.hp_max_label = self._make_label(self.page_frame, .037, (-1.10, 0, .40))
+        self.layout_loader = LayoutLoader(
+            self,
+            ui,
+            values=ui_layout_values(ui),
+            handlers={"select_character_choice": self.select_character_choice},
+        )
+        self.widgets = self.layout_loader.load("character_sheet.xml")
+        self.page_frame = self.widgets["page_frame"]
+        self.title_label = self.widgets["title_label"]
+        self.identity_label = self.widgets["identity_label"]
+        self.combat_label = self.widgets["combat_label"]
+        self.hp_outline = self.widgets["hp_outline"]
+        self.hp_label = self.widgets["hp_label"]
+        self.hp_max_label = self.widgets["hp_max_label"]
         self.hp_outline["text_shadow"] = ui.INK
         self.hp_outline.component("text0").textNode.setShadow(.09, -.09)
         self.hp_outline.hide()
-        self.ability_label = self._make_label(self.page_frame, .037, (-.31, 0, .40))
-        self.saving_label = self._make_label(self.page_frame, .034, (.45, 0, .40))
-        self.inventory_label = self._make_label(self.page_frame, .037, (-1.10, 0, -.12))
-        self.money_label = self._make_label(self.page_frame, .037, (.07, 0, -.12))
-        self.button_frame = ui.make_button_row(parent=self.page_frame)
-        self.button_frame.setPos(-1.16, 0, -.73)
+        self.ability_label = self.widgets["ability_label"]
+        self.saving_label = self.widgets["saving_label"]
+        self.inventory_label = self.widgets["inventory_label"]
+        self.money_label = self.widgets["money_label"]
+        self.button_frame = self.widgets["button_frame"]
         self.accept("escape", self.handle_back)
 
     def display_character_sheet(self):
         """Create the picker and render the first available character."""
         if self.characters:
-            choices = [f"{index + 1}. {(character.name or 'Unnamed')[:22]}"
-                       for index, character in enumerate(self.characters)]
-            self.character_picker = DirectOptionMenu(
-                parent=self.page_frame, items=choices,
-                initialitem=self.characters.index(self.selected_character),
-                text_font=self.ui.label_font, scale=.035, pos=(.48, 0, .72),
-                frameColor=(.88, .83, .72, 1),
-                command=lambda choice: self.select_character(self.characters[choices.index(choice)]),
+            self.character_choices = [
+                f"{index + 1}. {(character.name or 'Unnamed')[:22]}"
+                for index, character in enumerate(self.characters)
+            ]
+            picker_widgets = self.layout_loader.instantiate_template(
+                "character_picker", "character_picker",
+                values={
+                    "character_choices": self.character_choices,
+                    "initial_character": self.characters.index(self.selected_character),
+                },
             )
+            self.character_picker = picker_widgets["character_picker.picker"]
 
-        back_button = self.ui.make_button(
-            self.button_frame, "[B] Back" if not self.allow_items else "[B] Back to Menu", self.handle_back)
-        self.button_frame.addItem(back_button)
+        self.layout_loader.instantiate_template(
+            "action_button",
+            "back_button",
+            values={
+                "button_text": "[B] Back" if not self.allow_items else "[B] Back to Menu",
+                "button_command": self.handle_back,
+            },
+        )
         if self.allow_items:
-            items_button = self.ui.make_button(self.button_frame, "[M] Manage Items", self.handle_items)
-            self.button_frame.addItem(items_button)
+            self.layout_loader.instantiate_template(
+                "action_button",
+                "items_button",
+                values={"button_text": "[M] Manage Items", "button_command": self.handle_items},
+            )
         self.refresh_sheet()
 
-    def _make_panel(self, frame_size, color):
-        DirectFrame(
-            parent=self.page_frame, frameColor=color,
-            frameSize=frame_size, pos=(0, 0, 0),
-        )
-
-    def _section(self, title, bounds):
-        left, right, bottom, top = bounds
-        self._make_panel(bounds, (.43, .35, .25, 1))
-        self._make_panel((left + .003, right - .003, bottom + .003, top - .003),
-                         (.97, .95, .89, 1))
-        self._make_panel((left, right, top - .065, top), (.35, .27, .19, 1))
-        label = self._make_label(self.page_frame, .032, (left + .025, 0, top - .048))
-        label["text"] = title
-        label["text_fg"] = (1, .97, .89, 1)
-
-    def _make_label(self, parent, scale, pos):
-        return DirectLabel(
-            parent=parent, text="", text_font=self.ui.label_font,
-            text_scale=(scale, scale),
-            text_align=TextNode.ALeft, text_pos=(0, 0), pos=pos,
-            text_fg=self.ui.INK, frameColor=(0, 0, 0, 0),
-        )
+    def select_character_choice(self, choice):
+        self.select_character(self.characters[self.character_choices.index(choice)])
 
     def select_character(self, character):
         self.selected_character = character

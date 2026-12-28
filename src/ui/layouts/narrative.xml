@@ -1,0 +1,23 @@
+<layout>
+  <widget type="DirectFrame" name="art_frame">
+    <option name="parent" ref="base_frame" />
+    <option name="frameColor" ref="TRANSPARENT" />
+    <option name="frameSize" type="tuple" value="-1.18, 1.18, -0.62, 0.70" />
+  </widget>
+  <widget type="DirectFrame" name="text_frame">
+    <option name="parent" ref="base_frame" />
+    <option name="frameColor" ref="PANEL" />
+    <option name="frameSize" type="tuple" value="-1.18, 1.18, -0.18, 0.18" />
+    <option name="pos" type="tuple" value="0, 0, -0.68" />
+    <widget type="DirectLabel" name="text_label">
+      <option name="text" value="Initial Text" />
+      <option name="text_font" ref="label_font" />
+      <option name="text_scale" ref="BODY_TEXT_SCALE" />
+      <option name="text_align" type="int" value="0" />
+      <option name="text_wordwrap" type="int" value="42" />
+      <option name="text_pos" type="tuple" value="-1.08, 0.08" />
+      <option name="text_fg" ref="PAPER" />
+      <option name="frameColor" ref="TRANSPARENT" />
+    </widget>
+  </widget>
+</layout>

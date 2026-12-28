@@ -3,9 +3,9 @@ from direct.showbase.MessengerGlobal import messenger
 from direct.task import Task
 from direct.task.TaskManagerGlobal import taskMgr
 from panda3d.core import CardMaker
-from panda3d.core import NodePath, TextNode
-from direct.gui.DirectGui import DirectLabel
+from panda3d.core import NodePath
 from ui.gui import asset_path
+from ui.layout import LayoutLoader, ui_layout_values
 
 
 class Narrative(DirectObject):
@@ -23,15 +23,11 @@ class Narrative(DirectObject):
         #setup
         self.base_window = base
         self.ui = ui
-        self.art_frame = ui.make_content_frame(frame_color=(0, 0, 0, 0))
-        self.text_frame = ui.make_content_frame(frame_color=ui.PANEL,
-                                                 frame_size=(-1.18, 1.18, -.18, .18),
-                                                 pos=(0, 0, -0.68))
-        self.label = DirectLabel(parent=self.text_frame, text_font=ui.label_font,
-                                 text="Initial Text", text_scale=(ui.BODY, ui.BODY),
-                                 text_align=TextNode.ALeft, text_wordwrap=42,
-                                 text_pos=(-1.08, 0.08), text_fg=ui.PAPER,
-                                 frameColor=(0, 0, 0, 0))
+        self.layout_loader = LayoutLoader(self, ui, values=ui_layout_values(ui))
+        self.widgets = self.layout_loader.load("narrative.xml")
+        self.art_frame = self.widgets["art_frame"]
+        self.text_frame = self.widgets["text_frame"]
+        self.label = self.widgets["text_label"]
         self.accept('enter', self.page_turn)
         self.accept('space', self.page_turn)
 

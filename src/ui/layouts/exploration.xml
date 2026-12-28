@@ -1,0 +1,13 @@
+<layout>
+  <widget type="Viewport3D" name="viewport">
+    <option name="parent" ref="art_frame" />
+    <option name="base" ref="base_window" />
+    <option name="scene" ref="scene" />
+    <option name="fillParent" type="bool" value="true" />
+    <option name="pixelHeight" type="int" value="480" />
+    <option name="textureName" value="exploration-viewport" />
+    <option name="clearColor" type="tuple" value="0.48, 0.72, 0.92, 1" />
+    <option name="lensType" value="perspective" />
+    <option name="fieldOfView" type="float" value="75" />
+  </widget>
+</layout>

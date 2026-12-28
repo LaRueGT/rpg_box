@@ -23,6 +23,8 @@ class Widget(dict):
     def removeNode(self):
         self["parent"].children.remove(self)
 
+    destroy = removeNode
+
     def setPos(self, *args):
         pass
 
@@ -33,16 +35,46 @@ class Widget(dict):
         pass
 
 
+class FakeLayoutLoader:
+    def __init__(self, page, ui, values=None):
+        self.widgets = {}
+
+    def load(self, layout_name):
+        base_frame = Widget()
+        self.widgets["page_frame"] = Widget(parent=base_frame)
+        self.widgets["content"] = Widget(parent=base_frame)
+        self.widgets["status"] = Widget(parent=self.widgets["content"], text="")
+        self.widgets["buttons"] = Widget(parent=base_frame)
+        return self.widgets
+
+    def instantiate_template(self, template_name, instance_name, values=None, overrides=None):
+        values = values or {}
+        parent = self.widgets["buttons"] if template_name == "row_button" else self.widgets["content"]
+        widget = Widget(
+            parent=parent,
+            text=values.get("button_text", values.get("heading_text", "")),
+            command=values.get("button_command"),
+            extraArgs=values.get("button_args", []),
+            pos=values.get("button_pos", values.get("heading_pos")),
+        )
+        name = f"{instance_name}.button"
+        self.widgets[name] = widget
+        return {name: widget}
+
+    def forget_instance(self, instance_name):
+        for name in tuple(self.widgets):
+            if name.startswith(f"{instance_name}."):
+                del self.widgets[name]
+
+
 @pytest.fixture
 def make_page(monkeypatch):
-    monkeypatch.setattr(page_module, "DirectButton", Widget)
-    monkeypatch.setattr(page_module, "DirectLabel", Widget)
+    monkeypatch.setattr(page_module, "LayoutLoader", FakeLayoutLoader)
     monkeypatch.setattr(page_module.ItemManagement, "accept", lambda *args: None)
     ui = SimpleNamespace(
-        PANEL=None, BUTTON=1, SMALL=1, label_font=None,
-        make_grid_paper_page=lambda *args: Widget(),
-        make_content_frame=lambda **kwargs: Widget(),
-        make_button_row=lambda **kwargs: Widget(),
+        PANEL=None, BUTTON=1, SMALL=1, BODY=1, TITLE=1, INK=None, GOLD=None, PAPER=None,
+        SAFE=(-1, 1, -1, 1), base_frame=Widget(), screen_bounds=(-1.33, 1.33, -1, 1),
+        label_font=None,
     )
     return lambda characters, **kwargs: page_module.ItemManagement(
         object(), ui, characters, **kwargs

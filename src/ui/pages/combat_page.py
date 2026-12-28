@@ -1,11 +1,12 @@
 """Presentation-only tactical view for the combat test encounter."""
 
 import math
+from pathlib import Path
 
 from direct.showbase.MessengerGlobal import messenger
-from panda3d.core import (Geom, GeomNode, GeomTriangles, GeomVertexData,
+from panda3d.core import (Filename, Geom, GeomNode, GeomTriangles, GeomVertexData,
                           GeomVertexFormat, GeomVertexWriter, LineSegs,
-                          OrthographicLens, TransparencyAttrib)
+                          TransparencyAttrib)
 
 from rules import adventure
 from ui.pages.exploration_page import ExplorationPage, TILE_SIZE
@@ -14,16 +15,19 @@ from ui.pages.exploration_page import ExplorationPage, TILE_SIZE
 GRID_SIZE = 5
 CAMERA_PITCH = -60
 CAMERA_OFFSET = 18
-CAMERA_FILM_HEIGHT = 24
 CUTAWAY_ALPHA = .4
 PARTY_OFFSETS = ((-GRID_SIZE / 2, -GRID_SIZE / 2),
                  (GRID_SIZE / 2, -GRID_SIZE / 2),
                  (-GRID_SIZE / 2, GRID_SIZE / 2),
                  (GRID_SIZE / 2, GRID_SIZE / 2))
+PLAYER_MODELS = frozenset(("fighter", "thief", "wizard", "cleric"))
+MODEL_DIR = Path(__file__).resolve().parents[3] / "assets" / "models"
 
 
 class CombatPage(ExplorationPage):
     """Show a temporary grid-based combat composition over the exploration map."""
+
+    VIEWPORT_LAYOUT = "combat.xml"
 
     def __init__(self, base, ui, session, scene=None, texture_paths=None):
         super().__init__(base, ui, session, scene=scene, texture_paths=texture_paths)
@@ -52,11 +56,6 @@ class CombatPage(ExplorationPage):
                 height)
 
     def _configure_camera(self):
-        lens = OrthographicLens()
-        aspect = self._buffer.getXSize() / self._buffer.getYSize()
-        lens.setFilmSize(CAMERA_FILM_HEIGHT * aspect, CAMERA_FILM_HEIGHT)
-        lens.setNearFar(1, 200)
-        self._camera.node().setLens(lens)
         self._camera.setPos(*self._combat_camera_position(self.session.position))
         self._camera.setH(0)
         self._camera.setP(CAMERA_PITCH)
@@ -129,9 +128,20 @@ class CombatPage(ExplorationPage):
         for index, member in enumerate(members):
             offset_x, offset_y = PARTY_OFFSETS[index % len(PARTY_OFFSETS)]
             name = getattr(member, "name", None) or "Party"
-            token = self._make_token(self._room, f"combat-party-{index + 1}",
-                                     (.25, .78, .88, 1))
-            token.setPos(center_x + offset_x, center_y + offset_y, .08)
+            model_name = getattr(member, "model", "fighter")
+            if model_name not in PLAYER_MODELS:
+                model_name = "fighter"
+            path = MODEL_DIR / f"{model_name}.egg"
+            token = self.base_window.loader.loadModel(str(Filename.fromOsSpecific(str(path))))
+            if token is None or token.isEmpty():
+                raise RuntimeError(f"Unable to load model: {path}")
+            token.reparentTo(self._room)
+            token.setName(f"combat-party-{index + 1}")
+            token.setPos(center_x + offset_x, center_y + offset_y, .02)
+            token.setScale(1.5)
+            token.setLightOff(1)
+            token.setShaderOff(1)
+            token.setTag("model", model_name)
             token.setTag("combatant", name)
             self._party_tokens.append(token)
 

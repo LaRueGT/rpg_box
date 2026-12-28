@@ -1,8 +1,7 @@
 from direct.showbase.DirectObject import DirectObject
-from direct.gui.DirectGui import DirectButton, DirectCheckButton
-from direct.gui.DirectGui import DirectFrame, DirectLabel
-from DirectGuiExtension.DirectGridSizer import DirectGridSizer
 from direct.showbase.MessengerGlobal import messenger
+
+from ui.layout import LayoutLoader, ui_layout_values
 
 
 class DeleteCharacter(DirectObject):
@@ -18,56 +17,38 @@ class DeleteCharacter(DirectObject):
         ]
         self.selected_characters = set()
         self.check_buttons = {}
-
-        self.page_frame = DirectFrame(
-            parent=ui.base_frame,
-            frameColor=(.25, .25, .25, 1),
-            frameSize=ui.SAFE,
+        values = ui_layout_values(ui)
+        values["character_rows"] = max(1, (len(self.available_characters) + 2) // 3)
+        self.layout = LayoutLoader(
+            self, ui, values=values,
+            handlers={
+                "handle_check": self.handle_check,
+                "handle_delete": self.handle_delete,
+                "handle_back": self.handle_back,
+            },
         )
-        self.label = DirectLabel(
-            parent=self.page_frame,
-            text="Select Characters to Delete",
-            text_font=ui.selection_font,
-            text_scale=(ui.TITLE, ui.TITLE), text_fg=ui.GOLD,
-            text_align=2, pos=(0, 0, 0.72),
-        )
-        self.list_frame = DirectGridSizer(
-            numColumns=3,
-            numRows=max(1, (len(self.available_characters) + 2) // 3),
-            parent=self.page_frame,
-            frameColor=(0, 0, 0, 0),
-            pos=(0, 0, 0.6),
-        )
-        self.button_frame = ui.make_button_row()
+        self.widgets = self.layout.load("delete_character.xml")
+        self.page_frame = self.widgets["page_frame"]
+        self.label = self.widgets["label"]
+        self.list_frame = self.widgets["list_frame"]
+        self.button_frame = self.widgets["button_frame"]
 
     def display_delete_characters(self):
         for index, character in enumerate(self.available_characters):
-            check_button = DirectCheckButton(
-                parent=self.list_frame,
-                text=character.name,
-                scale=self.ui.BUTTON,
-                text_font=self.ui.selection_font,
-                text_fg=(1, 1, 1, 1), relief=None,
-                command=self.handle_check,
-                extraArgs=[character],
+            instance_name = f"character_{index}"
+            self.widgets.update(
+                self.layout.instantiate_template(
+                    "character_checkbox", instance_name,
+                    values={
+                        "character_name": character.name,
+                        "callback_args": [character],
+                        "row": index // 3,
+                        "column": index % 3,
+                    },
+                )
             )
-            self.list_frame.addItem(check_button, index // 3, index % 3)
+            check_button = self.widgets[f"{instance_name}.check_button"]
             self.check_buttons[character] = check_button
-
-        delete_button = DirectButton(
-            parent=self.button_frame,
-            text="[D] Delete Selected",
-            scale=self.ui.BUTTON, text_font=self.ui.label_font,
-            command=self.handle_delete,
-        )
-        back_button = DirectButton(
-            parent=self.button_frame,
-            text="[B] Back to Menu",
-            scale=self.ui.BUTTON, text_font=self.ui.label_font,
-            command=self.handle_back,
-        )
-        self.button_frame.addItem(delete_button)
-        self.button_frame.addItem(back_button)
 
     def handle_check(self, status, character):
         if status:

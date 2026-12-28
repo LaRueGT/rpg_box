@@ -1,0 +1,121 @@
+<layout>
+  <widget type="DirectFrame" name="text_frame">
+    <option name="parent" ref="base_frame" />
+    <option name="frameColor" ref="PANEL" />
+    <option name="frameSize" type="tuple" value="-1.08, 1.08, -0.55, 0.70" />
+    <widget type="DirectLabel" name="cover_label">
+      <option name="text_font" ref="label_font" />
+      <option name="text" value="" />
+      <option name="text_scale" ref="BODY_TEXT_SCALE" />
+      <option name="text_fg" ref="PAPER" />
+      <option name="text_align" ref="LEFT_ALIGN" />
+      <option name="text_pos" type="tuple" value="-0.95, -0.02" />
+      <option name="pos" type="tuple" value="0, 0, 0.50" />
+      <option name="frameColor" ref="TRANSPARENT" />
+    </widget>
+  </widget>
+  <widget type="DirectGridSizer" name="button_frame">
+    <option name="parent" ref="base_frame" />
+    <option name="numColumns" type="int" value="2" />
+    <option name="numRows" type="int" value="5" />
+    <option name="itemMargin" type="list" value="0.01, 0.01, 0.01, 0.01" />
+    <option name="frameColor" ref="TRANSPARENT" />
+    <option name="frameSize" type="tuple" value="-1.12, 1.12, -0.16, 0.16" />
+    <option name="pos" type="tuple" value="0, 0, -0.18" />
+    <option name="pad" type="tuple" value="-0.335, 0" />
+    <option name="boxAlign" ref="CENTER_ALIGN" />
+    <option name="autoUpdateFrameSize" type="bool" value="false" />
+  </widget>
+  <widget type="DirectButton" name="create_button">
+    <option name="parent" ref="button_frame" />
+    <option name="text" value="[C] Create Character" />
+    <option name="text_font" ref="label_font" />
+    <option name="scale" ref="BUTTON" />
+    <option name="command" callback="handle_create_button" />
+    <option name="frameSize" type="tuple" value="-7, 7, -1.35, 1.35" />
+  </widget>
+  <widget type="DirectButton" name="delete_button">
+    <option name="parent" ref="button_frame" />
+    <option name="text" value="[D] Delete Character" />
+    <option name="text_font" ref="label_font" />
+    <option name="scale" ref="BUTTON" />
+    <option name="command" callback="handle_delete_button" />
+    <option name="frameSize" type="tuple" value="-7, 7, -1.35, 1.35" />
+  </widget>
+  <widget type="DirectButton" name="modify_button">
+    <option name="parent" ref="button_frame" />
+    <option name="text" value="[M] Modify Character" />
+    <option name="text_font" ref="label_font" />
+    <option name="scale" ref="BUTTON" />
+    <option name="command" callback="handle_modify_button" />
+    <option name="frameSize" type="tuple" value="-7, 7, -1.35, 1.35" />
+  </widget>
+  <widget type="DirectButton" name="view_button">
+    <option name="parent" ref="button_frame" />
+    <option name="text" value="[V] View Character" />
+    <option name="text_font" ref="label_font" />
+    <option name="scale" ref="BUTTON" />
+    <option name="command" callback="handle_view_button" />
+    <option name="frameSize" type="tuple" value="-7, 7, -1.35, 1.35" />
+  </widget>
+  <widget type="DirectButton" name="play_button">
+    <option name="parent" ref="button_frame" />
+    <option name="text" value="[B] Begin Adventuring" />
+    <option name="text_font" ref="label_font" />
+    <option name="scale" ref="BUTTON" />
+    <option name="command" callback="handle_play_button" />
+    <option name="frameSize" type="tuple" value="-7, 7, -1.35, 1.35" />
+  </widget>
+  <widget type="DirectButton" name="assign_party_button">
+    <option name="parent" ref="button_frame" />
+    <option name="text" value="[A] Assign Party" />
+    <option name="text_font" ref="label_font" />
+    <option name="scale" ref="BUTTON" />
+    <option name="command" callback="handle_assign_party_button" />
+    <option name="frameSize" type="tuple" value="-7, 7, -1.35, 1.35" />
+  </widget>
+  <widget type="DirectButton" name="load_button">
+    <option name="parent" ref="button_frame" />
+    <option name="text" value="[L] Load Saved Game" />
+    <option name="text_font" ref="label_font" />
+    <option name="scale" ref="BUTTON" />
+    <option name="command" callback="handle_load_button" />
+    <option name="frameSize" type="tuple" value="-7, 7, -1.35, 1.35" />
+  </widget>
+  <widget type="DirectButton" name="save_button">
+    <option name="parent" ref="button_frame" />
+    <option name="text" value="[S] Save Game" />
+    <option name="text_font" ref="label_font" />
+    <option name="scale" ref="BUTTON" />
+    <option name="command" callback="handle_save_button" />
+    <option name="frameSize" type="tuple" value="-7, 7, -1.35, 1.35" />
+  </widget>
+  <widget type="DirectButton" name="quit_button">
+    <option name="parent" ref="button_frame" />
+    <option name="text" value="[Q] Quit" />
+    <option name="text_font" ref="label_font" />
+    <option name="scale" ref="BUTTON" />
+    <option name="command" callback="handle_quit_button" />
+    <option name="frameSize" type="tuple" value="-7, 7, -1.35, 1.35" />
+  </widget>
+  <add parent="button_frame" child="create_button" row="0" column="0" />
+  <add parent="button_frame" child="delete_button" row="1" column="0" />
+  <add parent="button_frame" child="modify_button" row="2" column="0" />
+  <add parent="button_frame" child="view_button" row="3" column="0" />
+  <add parent="button_frame" child="play_button" row="4" column="0" />
+  <add parent="button_frame" child="assign_party_button" row="0" column="1" />
+  <add parent="button_frame" child="load_button" row="1" column="1" />
+  <add parent="button_frame" child="save_button" row="2" column="1" />
+  <add parent="button_frame" child="quit_button" row="3" column="1" />
+  <template name="test_pages_button">
+    <widget type="DirectButton" name="test_pages_button">
+      <option name="parent" ref="button_frame" />
+      <option name="text" value="[X] test pages" />
+      <option name="text_font" ref="label_font" />
+      <option name="scale" ref="BUTTON" />
+      <option name="command" callback="handle_test_pages_button" />
+      <option name="frameSize" type="tuple" value="-7, 7, -1.35, 1.35" />
+    </widget>
+    <add parent="button_frame" child="test_pages_button" row="4" column="1" />
+  </template>
+</layout>

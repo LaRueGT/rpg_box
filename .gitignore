@@ -5,6 +5,7 @@ __pycache__/
 *.py[cod]
 
 /feedback/
+/docs/references/
 /assets/ui/graph_sheet_*.png
 /assets/ui/hand_box_*.png
 /assets/ui/hand_radio_*.png

@@ -3,26 +3,13 @@
 from types import SimpleNamespace
 
 import pytest
+from direct.showbase.ShowBase import ShowBase
+from panda3d.core import loadPrcFileData
 
 import master_fsm
 from master_fsm import MasterFSM
 from model.game_session import GameSession
 from model.party import Party
-
-
-class FakeWidget(dict):
-    def __init__(self, **kwargs):
-        super().__init__(kwargs)
-        self.command = kwargs.get("command")
-        self.extra_args = kwargs.get("extraArgs", [])
-
-
-class FakeGridSizer:
-    def __init__(self, **kwargs):
-        self.items = []
-
-    def addItem(self, item, *position):
-        self.items.append((item, position))
 
 
 class FakeTaskManager:
@@ -118,12 +105,12 @@ def test_main_menu_exposes_test_button_and_x_shortcut_only_when_enabled(
     monkeypatch, enabled
 ):
     from ui.pages import main_menu_page
+    from ui.gui import GuiRoot
 
     accepted_events = []
     sent_events = []
-    monkeypatch.setattr(main_menu_page, "DirectButton", FakeWidget)
-    monkeypatch.setattr(main_menu_page, "DirectLabel", FakeWidget)
-    monkeypatch.setattr(main_menu_page, "DirectGridSizer", FakeGridSizer)
+    loadPrcFileData("", "window-type offscreen\naudio-library-name null")
+    base = ShowBase()
     monkeypatch.setattr(
         main_menu_page.MainMenu, "accept",
         lambda self, event, handler: accepted_events.append(event), raising=False,
@@ -132,30 +119,19 @@ def test_main_menu_exposes_test_button_and_x_shortcut_only_when_enabled(
         main_menu_page.messenger, "send",
         lambda event: sent_events.append(event),
     )
+    try:
+        menu = main_menu_page.MainMenu(base, GuiRoot(base), enable_test_pages=enabled)
+        menu.display_main_menu()
 
-    class FakeUI:
-        base_frame = object()
-        label_font = object()
-        BODY = 0.05
-        BUTTON = 0.05
-        PAPER = (1, 1, 1, 1)
-        PANEL = (0, 0, 0, 1)
-
-        def make_content_frame(self, **kwargs):
-            return object()
-
-    menu = main_menu_page.MainMenu(object(), FakeUI(), enable_test_pages=enabled)
-    menu.display_main_menu()
-    buttons = [item for item, _ in menu.button_frame.items]
-    test_buttons = [button for button in buttons if button.get("text") == "[X] test pages"]
-
-    assert bool(test_buttons) is enabled
-    assert ("x" in accepted_events) is enabled
-    if enabled:
-        test_buttons[0].command()
-        assert sent_events == ["test_pages_requested"]
-    else:
-        assert sent_events == []
+        assert bool(menu.test_pages_button) is enabled
+        assert ("x" in accepted_events) is enabled
+        if enabled:
+            menu.test_pages_button["command"]()
+            assert sent_events == ["test_pages_requested"]
+        else:
+            assert sent_events == []
+    finally:
+        base.destroy()
 
 
 def test_page_picker_lists_every_planned_screen():

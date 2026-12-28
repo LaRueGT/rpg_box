@@ -1,0 +1,185 @@
+<layout>
+  <widget type="DirectFrame" name="screen_frame">
+    <option name="parent" ref="base_frame" />
+    <option name="frameColor" ref="WHITE" />
+    <option name="frameSize" ref="SAFE" />
+    <option name="frameTexture" ref="paper_texture" />
+    <widget type="DirectFrame" name="ability_frame">
+      <option name="frameColor" type="tuple" value="0.25, 0.25, 0.25, 0" />
+      <option name="frameSize" type="tuple" value="0, 0.72, -0.70, 0" />
+      <option name="pos" type="tuple" value="-1.12, 0, 0.56" />
+      <widget type="DirectLabel" name="ability_heading">
+        <option name="text" value="Adjust Ability Scores" />
+        <option name="text_font" ref="selection_font" />
+        <option name="text_scale" type="float" value="0.07" />
+        <option name="text_align" ref="LEFT_ALIGN" />
+        <option name="pos" type="tuple" value="0, 0, 0" />
+        <option name="frameColor" ref="TRANSPARENT" />
+      </widget>
+      <widget type="DirectLabel" name="points_label">
+        <option name="text" value="Points Available: 0" />
+        <option name="text_font" ref="selection_font" />
+        <option name="text_scale" type="float" value="0.05" />
+        <option name="text_align" ref="LEFT_ALIGN" />
+        <option name="pos" type="tuple" value="0, 0, -0.08" />
+        <option name="frameColor" ref="TRANSPARENT" />
+      </widget>
+    </widget>
+    <widget type="DirectLabel" name="modifiers_label">
+      <option name="text" value="Ability Score Modifiers" />
+      <option name="text_font" ref="selection_font" />
+      <option name="text_scale" ref="BODY" />
+      <option name="text_align" ref="LEFT_ALIGN" />
+      <option name="pos" type="tuple" value="0.12, 0, 0.78" />
+      <option name="frameColor" ref="TRANSPARENT" />
+    </widget>
+    <widget type="DirectLabel" name="attacks_label">
+      <option name="text" value="Attack Values" />
+      <option name="text_font" ref="selection_font" />
+      <option name="text_scale" ref="BODY" />
+      <option name="text_align" ref="LEFT_ALIGN" />
+      <option name="pos" type="tuple" value="0.12, 0, 0.12" />
+      <option name="frameColor" ref="TRANSPARENT" />
+    </widget>
+    <widget type="DirectLabel" name="hp_label">
+      <option name="text" value="HP: ROLL READY" />
+      <option name="text_font" ref="selection_font" />
+      <option name="text_scale" ref="BODY" />
+      <option name="text_align" ref="LEFT_ALIGN" />
+      <option name="pos" type="tuple" value="0.12, 0, -0.22" />
+      <option name="frameColor" ref="TRANSPARENT" />
+    </widget>
+    <widget type="DirectLabel" name="model_heading">
+      <option name="text" value="Choose Model" />
+      <option name="text_font" ref="selection_font" />
+      <option name="text_scale" ref="BODY" />
+      <option name="text_align" ref="LEFT_ALIGN" />
+      <option name="pos" type="tuple" value="0.12, 0, -0.34" />
+      <option name="frameColor" ref="TRANSPARENT" />
+    </widget>
+  </widget>
+  <widget type="ActionBar" name="button_frame">
+    <option name="parent" ref="base_frame" />
+    <option name="frameColor" ref="TRANSPARENT" />
+    <option name="frameSize" type="tuple" value="0, 2, -0.09, 0.09" />
+    <option name="pos" ref="BUTTON_ROW_POS" />
+  </widget>
+  <template name="action_button">
+    <widget type="DirectButton" name="button">
+      <option name="parent" ref="button_frame" />
+      <option name="text" ref="action_text" />
+      <option name="scale" ref="action_scale" />
+      <option name="command" ref="action_command" />
+      <option name="extraArgs" ref="action_args" />
+      <option name="text_font" ref="selection_font" />
+      <option name="text_align" ref="LEFT_ALIGN" />
+      <option name="text_fg" ref="action_color" />
+      <option name="text3_fg" ref="disabled_text_color" />
+    </widget>
+    <add parent="button_frame" child="button" />
+  </template>
+  <template name="radio_picker">
+    <widget type="HandRadioButton" name="button">
+      <option name="parent" ref="picker_parent" />
+      <option name="boxImage" ref="box_image" />
+      <option name="boxImageScale" type="float" value="0.5" />
+      <option name="boxRelief" ref="NONE" />
+      <option name="text" ref="picker_text" />
+      <option name="scale" ref="BODY" />
+      <option name="pos" ref="picker_pos" />
+      <option name="frameSize" ref="picker_frame_size" />
+      <option name="text_pos" ref="picker_text_pos" />
+      <option name="variable" ref="picker_variable" />
+      <option name="value" ref="picker_value" />
+      <option name="others" ref="picker_others" />
+      <option name="text_font" ref="selection_font" />
+      <option name="text_align" ref="LEFT_ALIGN" />
+      <option name="text_fg" ref="INK" />
+      <option name="boxPlacement" value="left" />
+      <option name="relief" ref="NONE" />
+      <option name="state" ref="picker_state" />
+      <option name="command" ref="picker_command" />
+      <option name="extraArgs" ref="picker_args" />
+      <option name="text3_fg" ref="disabled_text_color" />
+    </widget>
+  </template>
+  <template name="stat_row">
+    <widget type="DirectLabel" name="stat_label">
+      <option name="parent" ref="ability_frame" />
+      <option name="text" ref="stat_name" />
+      <option name="text_font" ref="selection_font" />
+      <option name="text_scale" ref="SMALL" />
+      <option name="text_align" ref="LEFT_ALIGN" />
+      <option name="pos" ref="stat_pos" />
+      <option name="frameColor" ref="TRANSPARENT" />
+    </widget>
+    <widget type="DirectButton" name="decrement">
+      <option name="parent" ref="ability_frame" />
+      <option name="text" value="-" />
+      <option name="scale" type="float" value="0.075" />
+      <option name="text_font" ref="selection_font" />
+      <option name="pos" ref="decrement_pos" />
+      <option name="command" callback="adjust_stat" />
+      <option name="extraArgs" ref="decrement_args" />
+      <option name="text3_fg" ref="disabled_text_color" />
+      <option name="relief" ref="NONE" />
+    </widget>
+    <widget type="DirectLabel" name="value">
+      <option name="parent" ref="ability_frame" />
+      <option name="text" ref="stat_value" />
+      <option name="text_font" ref="selection_font" />
+      <option name="text_scale" ref="BODY" />
+      <option name="text_align" ref="CENTER_ALIGN" />
+      <option name="pos" ref="value_pos" />
+      <option name="frameColor" ref="TRANSPARENT" />
+    </widget>
+    <widget type="DirectButton" name="increment">
+      <option name="parent" ref="ability_frame" />
+      <option name="text" value="+" />
+      <option name="scale" type="float" value="0.075" />
+      <option name="text_font" ref="selection_font" />
+      <option name="pos" ref="increment_pos" />
+      <option name="command" callback="adjust_stat" />
+      <option name="extraArgs" ref="increment_args" />
+      <option name="text3_fg" ref="disabled_text_color" />
+      <option name="relief" ref="NONE" />
+    </widget>
+  </template>
+  <template name="name_entry_row">
+    <widget type="DirectBoxSizer" name="row">
+      <option name="parent" ref="screen_frame" />
+      <option name="orientation" ref="HORIZONTAL" />
+      <option name="frameColor" ref="TRANSPARENT" />
+      <option name="pos" type="tuple" value="-0.55, 0, -0.67" />
+      <widget type="DirectLabel" name="name_label">
+        <option name="text" value="Character Name: " />
+        <option name="text_font" ref="selection_font" />
+        <option name="text_scale" ref="BODY" />
+        <option name="frameColor" ref="TRANSPARENT" />
+      </widget>
+      <widget type="DirectEntry" name="name_entry">
+        <option name="text_font" ref="selection_font" />
+        <option name="scale" ref="BODY" />
+        <option name="width" type="int" value="15" />
+        <option name="numLines" type="int" value="1" />
+        <option name="focus" type="int" value="1" />
+        <option name="cursorKeys" type="int" value="1" />
+        <option name="relief" ref="NONE" />
+        <option name="image" ref="entry_image" />
+        <option name="image_scale" type="tuple" value="7.5, 1, 0.5" />
+        <option name="image_pos" type="tuple" value="7.5, 0, -0.2" />
+        <option name="command" callback="handle_name_submit" />
+      </widget>
+      <widget type="DirectButton" name="submit_button">
+        <option name="text" value="[S] Submit" />
+        <option name="scale" ref="BUTTON" />
+        <option name="text_font" ref="selection_font" />
+        <option name="command" callback="handle_name_submit" />
+        <option name="relief" ref="NONE" />
+      </widget>
+    </widget>
+    <add parent="row" child="name_label" />
+    <add parent="row" child="name_entry" />
+    <add parent="row" child="submit_button" />
+  </template>
+</layout>
