@@ -141,10 +141,10 @@ The loader uses an explicit constructor registry. It currently includes the
 DirectGUI controls used in the project (`DirectButton`, `DirectCheckButton`,
 `DirectEntry`, `DirectFrame`, `DirectLabel`, `DirectOptionMenu`,
 `DirectRadioButton`, and `DirectScrolledFrame`), `OnscreenImage`, the project
-controls (`ActionBar`, `HandCheckButton`, `HandRadioButton`), and the used
-`DirectBoxSizer`, `DirectGridSizer`, and `Viewport3D`. Add a new constructor to
-the registry in `src/ui/layout.py` deliberately before referencing it from a
-layout.
+controls (`ActionBar`, `FittedContentFrame`, `HandCheckButton`,
+`HandRadioButton`), and the used `DirectBoxSizer`, `DirectGridSizer`, and
+`Viewport3D`. Add a new constructor to the registry in `src/ui/layout.py`
+deliberately before referencing it from a layout.
 
 ### Nested 3D viewports
 
@@ -163,6 +163,19 @@ their viewport placement and lens settings in `exploration.xml` and
 `combat.xml`. Their Python pages still own the 3D world, camera movement, and
 gameplay; page teardown calls `Viewport3D.destroy()` to release the output and
 camera.
+
+### Fitted text content
+
+`FittedContentFrame` is a transparent nested frame for labels that must stay
+within a responsive panel. The layout loader registers its child widgets, and
+the frame measures their local bounds and uniformly scales and positions the
+whole group inside the parent's current `frameSize`, with the configured
+`fitMargin`. The labels retain their normal DirectGUI text components, and
+their original size is never enlarged. It rechecks while the page is active, so
+changed text, rebuilt party rows, and resized panels are handled. Call
+`destroy()` with the page to stop its geometry task. The shared matte layout
+uses fitted containers for the party list and area/status indicator; matte,
+exploration, and combat therefore share the same containment behavior.
 
 Unknown widgets, malformed typed options, unresolved references, and unbound
 callbacks raise `LayoutError` during layout construction.

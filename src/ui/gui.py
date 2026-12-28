@@ -1,12 +1,14 @@
 """Shared DirectGUI design system using explicit Aspect2D coordinates."""
 from pathlib import Path
 import random
+from itertools import count
 
 from direct.gui.DirectGui import DirectButton, DirectFrame, DirectLabel
 from direct.gui.DirectCheckButton import DirectCheckButton
 from direct.gui.DirectRadioButton import DirectRadioButton
 from direct.gui import DirectGuiGlobals as DGG
-from panda3d.core import Filename, NodePath, TextNode, TextureStage, TransparencyAttrib
+from direct.task import Task
+from panda3d.core import Filename, NodePath, Point3, TextNode, TextureStage, TransparencyAttrib
 
 from tools.sounds.generate_sounds import generate_sounds
 
@@ -80,6 +82,103 @@ class ActionBar(DirectFrame):
         self.addItem(label)
         for text, value in choices:
             self.addItem(ui.make_button(self, text, command, [value]))
+
+
+_CONTENT_FIT_TASK_IDS = count()
+
+
+class FittedContentFrame(DirectFrame):
+    """Keep registered text widgets within this frame's parent bounds."""
+
+    def __init__(self, *args, **kwargs):
+        self._layout_parent = kwargs.get("parent")
+        self.base = kwargs.pop("base", None)
+        self.fit_margin = float(kwargs.pop("fitMargin", 0.025))
+        self.fill_parent = kwargs.pop("fillParent", True)
+        if self.base is None:
+            raise ValueError("FittedContentFrame requires an explicit base object")
+        if self.fit_margin < 0:
+            raise ValueError("FittedContentFrame fitMargin cannot be negative")
+        self._content_widgets = []
+        self._destroyed = False
+        self._collapsed = False
+        kwargs.setdefault("frameColor", (0, 0, 0, 0))
+        super().__init__(*args, **kwargs)
+        self.initialiseoptions(FittedContentFrame)
+        self._fit_task_name = f"content-fit-{next(_CONTENT_FIT_TASK_IDS)}"
+        self.base.taskMgr.add(self._fit_task, self._fit_task_name)
+
+    def register_content_widget(self, widget):
+        if not any(registered is widget for registered in self._content_widgets):
+            self._content_widgets.append(widget)
+
+    def unregister_content_widget(self, widget):
+        self._content_widgets = [
+            entry for entry in self._content_widgets if entry is not widget
+        ]
+
+    def fit_content(self):
+        """Fit whole child widgets into the current parent frame."""
+        if self._destroyed or self.isEmpty():
+            return
+        parent = self._layout_parent
+        target_bounds = tuple(self["frameSize"])
+        if self.fill_parent and parent is not None and not parent.isEmpty():
+            try:
+                parent_bounds = tuple(parent["frameSize"])
+            except (KeyError, TypeError):
+                parent_bounds = None
+            if parent_bounds is not None:
+                target_bounds = parent_bounds
+                if tuple(self["frameSize"]) != parent_bounds:
+                    self["frameSize"] = parent_bounds
+
+        left, right, bottom, top = target_bounds
+        if right <= left or top <= bottom:
+            self.hide()
+            self._collapsed = True
+            return
+        if self._collapsed:
+            self.show()
+            self._collapsed = False
+
+        points = []
+        self._content_widgets = [widget for widget in self._content_widgets if not widget.isEmpty()]
+        for widget in self._content_widgets:
+            x_min, x_max, z_min, z_max = widget.getBounds()
+            matrix = widget.getMat(self)
+            points.extend(matrix.xformPoint(Point3(x, 0, z))
+                          for x in (x_min, x_max) for z in (z_min, z_max))
+        if not points:
+            return
+
+        x_min = min(point.x for point in points)
+        x_max = max(point.x for point in points)
+        z_min = min(point.z for point in points)
+        z_max = max(point.z for point in points)
+        margin_x = min(self.fit_margin, (right - left) * .45)
+        margin_z = min(self.fit_margin, (top - bottom) * .45)
+        width = max(x_max - x_min, 1e-9)
+        height = max(z_max - z_min, 1e-9)
+        scale = min(1.0, (right - left - 2 * margin_x) / width,
+                    (top - bottom - 2 * margin_z) / height)
+        self.setScale(scale)
+        self.setPos(left + margin_x - x_min * scale, 0,
+                    top - margin_z - z_max * scale)
+
+    def _fit_task(self, task):
+        if self._destroyed or self.isEmpty():
+            return Task.done
+        self.fit_content()
+        return Task.cont
+
+    def destroy(self):
+        if self._destroyed:
+            return
+        self._destroyed = True
+        self.base.taskMgr.remove(self._fit_task_name)
+        self._content_widgets.clear()
+        super().destroy()
 
 
 class GuiRoot:

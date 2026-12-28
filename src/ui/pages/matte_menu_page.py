@@ -41,10 +41,16 @@ class MatteMenu(DirectObject):
         self.story_width = self.page_right - self.page_left
         self.text_width = max(43, int(self.story_width * 19.5))
         layout_values = ui_layout_values(ui)
+        party_bounds = (self.divider + .04, self.page_right, .20, .76)
+        status_bounds = (self.divider + .04, self.page_right, -.22, .16)
         layout_values.update({
+            "base_window": base,
             "art_bounds": (self.page_left, self.divider, -.22, .76),
-            "party_bounds": (self.divider + .04, self.page_right, .20, .76),
-            "status_bounds": (self.divider + .04, self.page_right, -.22, .16),
+            "party_bounds": party_bounds,
+            "status_bounds": status_bounds,
+            "party_heading_pos": (party_bounds[0] + .04, 0, party_bounds[3] - .08),
+            "party_hp_heading_pos": (party_bounds[1] - .04, 0, party_bounds[3] - .08),
+            "status_text_pos": (status_bounds[0] + .05, 0, status_bounds[3] - .07),
             "story_bounds": (self.page_left, self.page_right, -.78, -.27),
             "story_canvas_size": (self.page_left + .10, self.page_right - .10, -.50, .42),
             "prompt_pos": (self.page_right - .05, 0, -.81),
@@ -53,7 +59,9 @@ class MatteMenu(DirectObject):
         self.widgets = self.layout_loader.load("matte_menu.xml")
         self.art_frame = self.widgets["art_frame"]
         self.party_frame = self.widgets["party_frame"]
+        self.party_content = self.widgets["party_content"]
         self.status_frame = self.widgets["status_frame"]
+        self.status_content = self.widgets["status_content"]
         self.status_label = self.widgets["status_label"]
         self.story_frame = self.widgets["story_frame"]
         self.prompt = self.widgets["prompt"]
@@ -107,6 +115,7 @@ class MatteMenu(DirectObject):
 
     def _refresh_party_panel(self):
         for label in self.party_labels + self.party_hp_labels:
+            self.party_content.unregister_content_widget(label)
             label.destroy()
         for instance_name in self._party_instances:
             self.layout_loader.forget_instance(instance_name)
@@ -116,6 +125,9 @@ class MatteMenu(DirectObject):
         self._party_revision += 1
         members = self.session.party.members
         self.selected_member_index = min(self.selected_member_index, max(0, len(members) - 1))
+        heading = self.widgets["party_heading"]
+        hp_heading = self.widgets["hp_heading"]
+        row_top = heading.getZ() - .10
         for index, member in enumerate(members):
             try:
                 ac = member.armor_class
@@ -127,7 +139,7 @@ class MatteMenu(DirectObject):
                 "party_text", name_instance,
                 {
                     "party_text": f"{member.name or 'Unnamed':<18.18} {ac:>3}",
-                    "party_pos": (-.05, 0, .58 - index * .06),
+                    "party_pos": (heading.getX(), 0, row_top - index * .06),
                     "party_align": TextNode.ALeft,
                     "party_color": (1, 1, 1, 1) if selected else self.ui.PAPER,
                 },
@@ -147,7 +159,7 @@ class MatteMenu(DirectObject):
                 "party_text", hp_instance,
                 {
                     "party_text": str(member.current_hp),
-                    "party_pos": (.93, 0, .58 - index * .06),
+                    "party_pos": (hp_heading.getX(), 0, row_top - index * .06),
                     "party_align": TextNode.ARight,
                     "party_color": hp_color,
                 },
@@ -163,12 +175,13 @@ class MatteMenu(DirectObject):
                 "party_text", instance_name,
                 {
                     "party_text": "(no party)",
-                    "party_pos": (-.05, 0, .58),
+                    "party_pos": (heading.getX(), 0, row_top),
                     "party_align": TextNode.ALeft,
                     "party_color": self.ui.PAPER,
                 },
             ))
             self._party_instances.append(instance_name)
+        self.party_content.fit_content()
 
     def _select_member(self, offset):
         if self.session.party.members:
@@ -206,6 +219,7 @@ class MatteMenu(DirectObject):
 
     def _make_status_panel(self):
         self.status_label["text"] = self._status_text()
+        self.status_content.fit_content()
 
     def _status_text(self):
         area = self.session.area_id.replace("_", " ").upper()
@@ -337,6 +351,8 @@ class MatteMenu(DirectObject):
         self.ignoreAll()
         if self._character_sheet is not None:
             self._character_sheet.ignoreAll()
+        self.party_content.destroy()
+        self.status_content.destroy()
         if self._art_card is not None:
             self._art_card.removeNode()
             self._art_card = None

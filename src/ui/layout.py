@@ -12,7 +12,7 @@ from DirectGuiExtension.DirectBoxSizer import DirectBoxSizer
 from DirectGuiExtension.DirectGridSizer import DirectGridSizer
 from panda3d.core import TextNode
 
-from ui.gui import ActionBar, HandCheckButton, HandRadioButton
+from ui.gui import ActionBar, FittedContentFrame, HandCheckButton, HandRadioButton
 from ui.viewport import Viewport3D
 
 
@@ -35,6 +35,7 @@ _WIDGETS = {
     "DirectGridSizer": DirectGridSizer,
     "HandCheckButton": HandCheckButton,
     "HandRadioButton": HandRadioButton,
+    "FittedContentFrame": FittedContentFrame,
     "Viewport3D": Viewport3D,
 }
 _NUMBER = re.compile(r"^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$")
@@ -199,6 +200,9 @@ class LayoutLoader:
             widget = self.widget_registry[widget_type](**options)
         except (TypeError, ValueError) as error:
             raise LayoutError(f"Could not create {widget_type} widget {name!r}: {error}") from error
+        parent = options.get("parent")
+        if isinstance(parent, FittedContentFrame):
+            parent.register_content_widget(widget)
         if (
             "frameSize" in options
             and options["frameSize"] is not None
