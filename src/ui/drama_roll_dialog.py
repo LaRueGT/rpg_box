@@ -6,6 +6,7 @@ from direct.gui.DirectGui import DirectFrame
 from direct.gui.OnscreenImage import OnscreenImage
 from panda3d.core import TextureStage, TransparencyAttrib
 
+from tools.generate_drama_dice import generate_assets
 from ui.gui import asset_path
 
 
@@ -65,6 +66,7 @@ class DramaRollDialog:
     """Show a die, target disclosure, and one-shot roll/result controls."""
 
     def __init__(self, base, ui, encounter, roll, on_continue, result=None):
+        generate_assets(missing_only=True)
         self.ui = ui
         self.encounter = encounter
         self.roll_callback = roll

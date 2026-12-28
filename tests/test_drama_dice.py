@@ -328,3 +328,22 @@ def test_generation_is_byte_deterministic(generated_dice):
     before = {path: path.read_bytes() for path in generated_paths}
     dice.generate_assets(generated_dice["d4"].parents[3])
     assert all(path.read_bytes() == contents for path, contents in before.items())
+
+
+def test_missing_only_generation_preserves_existing_assets_and_creates_missing_ones(
+    tmp_path,
+):
+    generated = dice.generate_assets(tmp_path)
+    icon = generated["d4_icon"]
+    model = generated["d4"]
+    missing_roll_faces = generated["d20_roll_faces"]
+    icon.write_bytes(b"customized icon")
+    model.write_text("customized model", encoding="utf-8")
+    missing_roll_faces.unlink()
+
+    regenerated = dice.generate_assets(tmp_path, missing_only=True)
+
+    assert icon.read_bytes() == b"customized icon"
+    assert model.read_text(encoding="utf-8") == "customized model"
+    assert missing_roll_faces.is_file()
+    assert regenerated["d4_icon"] == icon

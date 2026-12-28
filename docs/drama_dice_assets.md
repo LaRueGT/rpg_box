@@ -36,6 +36,10 @@ The percentile ones die is marked 1–10 and the tens die 00, 10, …, 90. Treat
 the ones die's 10 as zero when combining the pair; `00` on the tens die with
 `10` on the ones die represents 100.
 
+All PNGs in `assets/textures/drama_dice/` are generated and ignored by Git.
+The quarter source photographs remain tracked. When a drama-roll dialog opens,
+it generates any missing dice images and leaves existing files untouched.
+
 ## Result-facing die sprites
 
 Each `*_roll_faces.png` is a transparent four-column atlas of rendered die
@@ -86,7 +90,9 @@ and a silver quarter. The options control the die body, number and pip
 markings, bevels/outlines, and the photographic quarter tint respectively. An
 optional `--output-root` writes the same relative asset folders under another
 project root; quarter source images are read from this repository's
-`assets/textures/drama_dice/source/` folder.
+`assets/textures/drama_dice/source/` folder. Add `--missing-only` to generate
+only absent files, for example after cloning the repository; without it, all
+PNG and model outputs are regenerated using the selected palette.
 
 ## Model notes
 

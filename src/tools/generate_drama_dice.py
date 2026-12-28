@@ -703,8 +703,9 @@ def generate_assets(
     mark_color: str = DEFAULT_MARK,
     edge_color: str = DEFAULT_EDGE,
     metal_color: str = DEFAULT_METAL,
+    missing_only: bool = False,
 ) -> dict[str, Path]:
-    """Generate all dice assets under root using the requested palette."""
+    """Generate dice assets under root, optionally leaving existing files untouched."""
     body, mark, edge, metal = map(
         _rgb, (body_color, mark_color, edge_color, metal_color)
     )
@@ -713,6 +714,9 @@ def generate_assets(
     texture_dir.mkdir(parents=True, exist_ok=True)
     model_dir.mkdir(parents=True, exist_ok=True)
     generated: dict[str, Path] = {}
+
+    def should_generate(path: Path) -> bool:
+        return not missing_only or not path.exists()
 
     dice = {
         "d4": (*_tetrahedron(), tuple(str(value) for value in range(1, 5)), False),
@@ -729,28 +733,34 @@ def generate_assets(
     }
     for name, (vertices, faces, labels, pips) in dice.items():
         image_path = texture_dir / f"{name}_faces.png"
-        _make_face_atlas(image_path, vertices, faces, labels, body, mark, edge, pips)
+        if should_generate(image_path):
+            _make_face_atlas(
+                image_path, vertices, faces, labels, body, mark, edge, pips
+            )
         model_path = model_dir / f"{name}.egg"
-        _write_model(
-            model_path,
-            name,
-            vertices,
-            faces,
-            f"../../textures/drama_dice/{name}_faces.png",
-        )
+        if should_generate(model_path):
+            _write_model(
+                model_path,
+                name,
+                vertices,
+                faces,
+                f"../../textures/drama_dice/{name}_faces.png",
+            )
         icon_path = texture_dir / f"{name}.png"
-        _draw_die_icon(icon_path, vertices, faces, labels, body, mark, edge, pips)
+        if should_generate(icon_path):
+            _draw_die_icon(icon_path, vertices, faces, labels, body, mark, edge, pips)
         roll_faces_path = texture_dir / f"{name}_roll_faces.png"
-        _make_roll_face_atlas(
-            roll_faces_path,
-            vertices,
-            faces,
-            labels,
-            body,
-            mark,
-            edge,
-            pips,
-        )
+        if should_generate(roll_faces_path):
+            _make_roll_face_atlas(
+                roll_faces_path,
+                vertices,
+                faces,
+                labels,
+                body,
+                mark,
+                edge,
+                pips,
+            )
         generated[name] = model_path
         generated[f"{name}_icon"] = icon_path
         generated[f"{name}_faces"] = image_path
@@ -758,23 +768,28 @@ def generate_assets(
 
     heads = texture_dir / "coin_heads.png"
     tails = texture_dir / "coin_tails.png"
-    _draw_coin_face(heads, "heads", metal)
-    _draw_coin_face(tails, "tails", metal)
+    if should_generate(heads):
+        _draw_coin_face(heads, "heads", metal)
+    if should_generate(tails):
+        _draw_coin_face(tails, "tails", metal)
     coin_model = model_dir / "coinflip.egg"
-    _make_coin_model(coin_model, metal)
+    if should_generate(coin_model):
+        _make_coin_model(coin_model, metal)
     coin_icon = texture_dir / "coinflip.png"
-    _make_coin_icon(heads, tails, coin_icon)
+    if should_generate(coin_icon):
+        _make_coin_icon(heads, tails, coin_icon)
     generated.update(
         coinflip=coin_model, coinflip_icon=coin_icon, coin_heads=heads, coin_tails=tails
     )
 
     percentile_icon = texture_dir / "percentile.png"
-    percentile = Image.new("RGBA", (ICON_SIZE, ICON_SIZE), (0, 0, 0, 0))
-    for name, x in (("d10_percentile_tens", 10), ("d10", 262)):
-        die = Image.open(texture_dir / f"{name}.png").convert("RGBA")
-        die = die.resize((240, 240), Image.Resampling.LANCZOS)
-        percentile.alpha_composite(die, (x, 110))
-    percentile.save(percentile_icon)
+    if should_generate(percentile_icon):
+        percentile = Image.new("RGBA", (ICON_SIZE, ICON_SIZE), (0, 0, 0, 0))
+        for name, x in (("d10_percentile_tens", 10), ("d10", 262)):
+            die = Image.open(texture_dir / f"{name}.png").convert("RGBA")
+            die = die.resize((240, 240), Image.Resampling.LANCZOS)
+            percentile.alpha_composite(die, (x, 110))
+        percentile.save(percentile_icon)
     generated["percentile_icon"] = percentile_icon
 
     return generated
@@ -802,6 +817,11 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--metal-color", default=DEFAULT_METAL, help="six-digit hex quarter tint color"
     )
+    parser.add_argument(
+        "--missing-only",
+        action="store_true",
+        help="create missing assets without replacing existing files",
+    )
     return parser
 
 
@@ -813,6 +833,7 @@ def main() -> None:
         args.mark_color,
         args.edge_color,
         args.metal_color,
+        args.missing_only,
     )
     print(f"Generated {len(generated)} drama-dice assets under {args.output_root}")
 

@@ -11,6 +11,7 @@ from panda3d.core import PNMImage, TextureStage, loadPrcFileData
 from model.game_session import GameSession
 from model.party import Party
 from rules import adventure, encounters
+from ui import drama_roll_dialog
 from ui.drama_roll_dialog import DramaRollDialog, face_uv_range
 
 
@@ -181,10 +182,14 @@ def test_encounter_exploration_ui_round_trip():
         base.destroy()
 
 
-def test_drama_roll_dialog_locks_exploration_and_resumes_without_rerolling():
+def test_drama_roll_dialog_locks_exploration_and_resumes_without_rerolling(
+    monkeypatch,
+):
     from master_fsm import MasterFSM
 
     loadPrcFileData("", "window-type offscreen\naudio-library-name null")
+    ensure_assets = Mock(wraps=drama_roll_dialog.generate_assets)
+    monkeypatch.setattr(drama_roll_dialog, "generate_assets", ensure_assets)
     base = ShowBase()
     fsm = None
     try:
@@ -208,6 +213,7 @@ def test_drama_roll_dialog_locks_exploration_and_resumes_without_rerolling():
         assert fsm.game_session.active_encounter_id == "test_coinflip"
         dialog = fsm.drama_roll_dialog
         assert dialog is not None
+        ensure_assets.assert_called_with(missing_only=True)
         play_coin_ting = Mock()
         dialog.ui.play_coin_ting = play_coin_ting
         play_dice_roll = Mock()
