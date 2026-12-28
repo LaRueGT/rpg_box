@@ -499,6 +499,7 @@ class MasterFSM(FSM, DirectObject):
 
     def enterCombat(self):
         self.accept('combat_done', self.handle_combat_done)
+        # This test view only returns to its caller; it does not resolve an authored combat effect.
         self.combat_page = combat_page.CombatPage(
             self.base_window,
             self.ui,

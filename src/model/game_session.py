@@ -10,6 +10,7 @@ from model.item import Item
 class GameSession:
     """Keep the party's current adventure location and event flags together."""
 
+    # Future active combat state belongs here so it survives page transitions.
     party: Party
     area_id: str = "dungeon_entrance"
     position: tuple[int, int] = (0, 0)

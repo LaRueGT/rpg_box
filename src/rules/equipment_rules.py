@@ -56,6 +56,7 @@ def unequip_item(character, slot):
 
 
 def armor_class(character) -> int:
+    # Future attack resolution should reuse this equipment-derived descending AC.
     armor = _equipped(character, EquipmentSlot.BODY_ARMOR)
     if armor is None:
         base = 9

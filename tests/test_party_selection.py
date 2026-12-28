@@ -10,7 +10,6 @@ from model.game_session import GameSession
 from model.party import Party
 from tools.generate_textures import ensure_textures
 from ui.gui import GuiRoot
-from ui.pages.combat_page import CombatPage
 from ui.pages.exploration_page import ExplorationPage
 from ui.pages.matte_menu_page import MatteMenu
 
@@ -135,7 +134,7 @@ def _assert_text_within_frame(frame, labels):
                 assert bottom - 0.001 <= point.z <= top + 0.001
 
 
-@pytest.mark.parametrize("page_type", ["matte", "exploration", "combat"])
+@pytest.mark.parametrize("page_type", ["matte", "exploration"])
 def test_party_and_status_text_remain_inside_responsive_panels(tmp_path, page_type):
     loadPrcFileData("", "window-type offscreen\naudio-library-name null")
     base = ShowBase()
@@ -151,10 +150,8 @@ def test_party_and_status_text_remain_inside_responsive_panels(tmp_path, page_ty
         textures = ensure_textures(tmp_path)
         if page_type == "matte":
             page = MatteMenu(base, ui, session, scene={"text": ""})
-        elif page_type == "exploration":
-            page = ExplorationPage(base, ui, session, texture_paths=textures)
         else:
-            page = CombatPage(base, ui, session, scene={"text": ""}, texture_paths=textures)
+            page = ExplorationPage(base, ui, session, texture_paths=textures)
         page.display()
 
         page.status_label["text"] = (

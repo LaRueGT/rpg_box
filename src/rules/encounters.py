@@ -50,6 +50,7 @@ class Recruit:
 
 @dataclass(frozen=True)
 class Combat:
+    # Authored combat effects are parsed, but await a session-owned combat lifecycle.
     combat_id: str
 
 

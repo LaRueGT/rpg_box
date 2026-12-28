@@ -54,6 +54,9 @@ def test_exploration_page_renders_room_and_releases_viewport(tmp_path):
         assert page._shadow_light.node().isShadowCaster()
         floor = page._room.find("**/floor-*")
         assert floor.findTextureStage("stone-normal") is not None
+        floor_grid_input = floor.getShaderInput("floor_grid")
+        assert floor_grid_input.getVector().getX() == pytest.approx(0)
+        assert not ExplorationPage.FLOOR_GRID_ENABLED
         vertex_format = floor.node().getGeom(0).getVertexData().getFormat()
         assert vertex_format.hasColumn("tangent")
         assert vertex_format.hasColumn("binormal")

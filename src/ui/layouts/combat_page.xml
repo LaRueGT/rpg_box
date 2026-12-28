@@ -1,0 +1,61 @@
+<layout>
+  <widget type="DirectFrame" name="viewport_frame">
+    <option name="parent" ref="base_frame" />
+    <option name="frameColor" type="tuple" value="0.08, 0.05, 0.03, 1" />
+    <option name="frameSize" ref="viewport_bounds" />
+    <option name="pos" ref="viewport_pos" />
+    <option name="relief" type="int" value="1" />
+  </widget>
+  <widget type="DirectFrame" name="text_frame">
+    <option name="parent" ref="base_frame" />
+    <option name="frameColor" ref="PANEL" />
+    <option name="frameSize" ref="text_bounds" />
+    <option name="pos" ref="text_pos" />
+    <option name="relief" type="int" value="1" />
+    <widget type="DirectLabel" name="combat_title">
+      <option name="text" value="COMBAT" />
+      <option name="text_font" ref="label_font" />
+      <option name="text_scale" ref="BODY_TEXT_SCALE" />
+      <option name="text_fg" ref="GOLD" />
+      <option name="text_align" ref="LEFT_ALIGN" />
+      <option name="pos" ref="title_pos" />
+      <option name="frameColor" ref="TRANSPARENT" />
+    </widget>
+    <widget type="DirectLabel" name="member_label">
+      <option name="text" value="No party" />
+      <option name="text_font" ref="label_font" />
+      <option name="text_scale" ref="BODY_TEXT_SCALE" />
+      <option name="text_fg" ref="PAPER" />
+      <option name="text_align" ref="LEFT_ALIGN" />
+      <option name="text_wordwrap" ref="member_wordwrap" />
+      <option name="pos" ref="member_pos" />
+      <option name="frameColor" ref="TRANSPARENT" />
+    </widget>
+    <widget type="DirectScrolledFrame" name="story_frame">
+      <option name="frameColor" ref="PANEL" />
+      <option name="frameSize" ref="story_bounds" />
+      <option name="canvasSize" ref="story_canvas_size" />
+      <option name="scrollBarWidth" type="float" value="0.035" />
+    </widget>
+  </widget>
+  <widget type="ActionBar" name="buttons">
+    <option name="parent" ref="base_frame" />
+    <option name="frameColor" ref="TRANSPARENT" />
+    <option name="frameSize" ref="buttons_bounds" />
+    <option name="pos" ref="buttons_pos" />
+  </widget>
+  <template name="combat_action">
+    <widget type="DirectButton" name="button">
+      <option name="parent" ref="buttons" />
+      <option name="text" ref="button_text" />
+      <option name="scale" ref="BUTTON" />
+      <option name="text_font" ref="label_font" />
+      <option name="text_fg" ref="INK" />
+      <option name="frameColor" type="tuple" value="0.78, 0.58, 0.25, 0.92" />
+      <option name="relief" ref="FLAT" />
+      <option name="command" ref="button_command" />
+      <option name="extraArgs" ref="button_args" />
+    </widget>
+    <add parent="buttons" child="button" />
+  </template>
+</layout>

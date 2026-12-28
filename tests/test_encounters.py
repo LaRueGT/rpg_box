@@ -136,6 +136,15 @@ def test_encounter_exploration_ui_round_trip():
         messenger.send("s")
         messenger.send("w")
         assert fsm.state == "Exploration"
+        messenger.send("combat_test_requested")
+        assert fsm.state == "Combat"
+        combat_page = fsm.combat_page
+        assert "COMBAT TEST" in combat_page.story_label["text"]
+        done = next(button for button in combat_page.buttons._items
+                    if button["text"] == "Done")
+        done["command"](*done["extraArgs"])
+        assert fsm.state == "Exploration"
+        assert fsm.combat_page is None
     finally:
         if fsm is not None:
             fsm.request("Off")

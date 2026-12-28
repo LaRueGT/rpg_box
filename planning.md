@@ -6,16 +6,18 @@ Build a small, replayable party-based fantasy adventure in the spirit of the cla
 
 The guiding rule is: prove one complete play loop before expanding the world. Every feature should be judged by whether it makes that loop more playable, testable, or authorable.
 
-## Current state (2026-12-22)
+## Current state (2026-12-28)
 
--    Cover, intro/demo, main menu, party assignment, deletion, character sheet
+-    Core screen and navigation flows for cover, intro/demo, main menu, party assignment, deletion, character sheet, creation, and inventory
+-    All current DirectGUI page trees are XML-backed, including cover, menu, party, creation, sheet, inventory, narrative/test pages, and the shared matte scene layout; typed options, named controls, callbacks, radio groups, and reusable templates keep presentation definitions separate from page behavior
+-    Exploration and combat use responsive `Viewport3D` widgets; exploration retains its matte composition, while combat has a standalone viewport-and-text layout with a replaceable bottom action bar
 -    Character creation flow: race, alignment, class, stats, adjustments, HP
 -    Shared UI styling and reusable bottom action bar
 -    Initial equipment/inventory model and equipment rules
 -    Foundational ability, encumbrance, combat, saving throw, and leveling rules
 -    Rules/UI separation is started; model and rules do not depend on Panda3D
 -    In-memory `GameSession` and entrance choice leading to a basic 3D room viewport
--    Presentation-only combat test view reachable from exploration and Test Pages; it reuses the first-room scene with a north-facing orthographic camera, 5-foot grid, translucent half-height foreground walls, sample party/opponent tokens, and a Done return
+-    Presentation-only combat test view reachable from exploration and Test Pages; it reuses the first-room scene with a mirrored, angled perspective camera, a five-foot material grid on traversable floors, tiled stone beyond map bounds, boundary-aware framing, translucent foreground cutaways, sample party/opponent tokens, and a temporary Done return action
 -    Placeholder brick and cobblestone textures generated on adventure entry
 -    Generated stone-doorway art shown in the standard left-hand matte-menu panel
 -    Exploration viewport fills the art panel with matching camera aspect and padding-aware texture coordinates
@@ -42,26 +44,77 @@ The guiding rule is: prove one complete play loop before expanding the world. Ev
 -   [~] General damage, direct item rewards, recruitment, and combat effects are defined but not executable; saving-throw damage is supported on encounter entry. Encounter subtypes are descriptive, not general gameplay implementations
 -   [~] Normal entrance teleport is authored in encounter data, independently of map start; the legacy exit path selects the first exterior doorway. Re-entry starts at the entrance destination rather than resuming the prior room position
 -   [~] Movement and free cardinal turning are in adventure rules; camera presentation remains UI-owned, and page cleanup is still uneven
--   [~] Automated tests cover movement, encounters, commerce, presentation and generated assets, among other areas. The latest full-suite run passed 254 tests; a complete manual playthrough is not documented
+-   [~] Automated tests cover movement, encounters, commerce, presentation, XML layouts, responsive viewports, and generated assets, among other areas. The latest recorded full-suite run passed 273 tests and failed `tests/test_exploration.py::test_exploration_page_renders_room_and_releases_viewport` on its graphics-window-count expectation; a complete manual playthrough and cross-size UI review are not documented
 -   [ ] Persistent character/game saves; session resume does not survive restarting the application
 
 ## Plan assessment and recommended order
 
-The treasure and shop loops are implemented but not yet established as fun or reliable through a documented manual playthrough. The combat test view is a presentation prototype, not an executable encounter: its test guard, grid, camera, cutaway walls, and controls do not implement turn order, movement, attacks, damage, victory, or defeat. Validate gameplay, visual rendering (including the combat view), and the new audio and asset workflow before adding breadth. Avoid generalized page cleanup, multiple-door support, or new encounter infrastructure unless a concrete failure blocks that work.
+The treasure and shop loops are implemented but not yet established as fun or reliable through a documented manual playthrough. The combat test view is a presentation prototype, not an executable encounter: it shows a standalone 3D viewport on the left and text on the right, with a perspective tabletop camera, boundary-aware panning, a five-foot material grid on traversable floor, a tiled exterior floor without grid lines, foreground wall cutaways, sample tokens, and a temporary Done action. It is not started by the authored guard encounter and does not implement turn order, movement, attacks, damage, victory, or defeat. The UI direction is sufficiently established to plan the rules separately; validate gameplay, visual rendering (including combat), and the new audio and asset workflow before adding implementation breadth. Avoid generalized page cleanup, multiple-door support, or new encounter infrastructure unless a concrete failure blocks that work.
+
+The XML-driven UI migration is complete for the current DirectGUI page trees, including the nested exploration/combat viewports and fitted party/status content. The next UI investment is validation, not another abstraction layer: visually inspect representative screens at supported sizes, check readability/contrast and navigation, and verify repeated page creation/destruction. XML is an authoring boundary for fixed presentation; dynamic data, rules, 3D scenes, and responsive calculations remain in Python. Do not build a visual editor or a more general layout framework until real authoring friction demonstrates the need.
 
 ### Recommended next steps
 
-1.  Use the 254-passing-test run as the current baseline; manually play the party-to-room loop, including guard, chest and distribution, trap, shop transactions, exit, revisits, and in-memory resume. Also enter and leave the combat test view from exploration and Test Pages, checking that it displays the expected room and returns without changing the exploration session. Record blockers, confusing interactions, and platform/window size.
-2.  During the playtest, check party selection and sheets, HP contrast, long names, movement audio versus blocked moves, button sounds, and lighting/shadows. Visually validate the combat camera, grid coverage/alignment, and foreground wall transparency at supported sizes; its automated tests cover scene setup and cleanup, not rendered appearance. Exercise the three Test Pages regeneration controls, missing-sound startup and re-entry to regenerated views; note audible/visual failures and any platform limitations.
-3.  Harden demonstrated failures with focused tests, including partial/rejected pickups, shop funds and carrying limits, trap outcomes, and transitions where needed. Decide how zero-HP characters and recovery should work before expanding damage encounters; reconcile `docs/encounters.md` and `docs/map_object_placement.md` with the implemented trap and search behavior.
-4.  Then author a small non-combat objective and ending: add one encounter choice that sets a flag, then present a conclusion on return to the entrance. Implement only the minimal flag-dependent routing needed, with tests; no general quest or combat system.
-5.  Playtest that complete short loop before deciding whether persistence, another area, or a combat slice is the most valuable next investment.
+1.  Review the recorded 273-passing-test baseline and investigate the remaining exploration graphics-window-count assertion before treating the suite as green. In parallel, manually inspect representative XML screens (party assignment, creation, sheet, inventory, matte, exploration, combat, and test pages) at supported window sizes; check readable text and contrast, long names/status text, resizing, navigation, and repeated entry/exit for leaked widgets, tasks, cameras, or buffers. Record platform and window size with any visual issue, and add focused regressions for reproducible failures.
+2.  Manually play the party-to-room loop, including guard, chest and distribution, trap, shop transactions, exit, revisits, and in-memory resume. Also enter and leave the combat test view from exploration and Test Pages, checking that it displays the expected room and returns without changing the exploration session. Record blockers and confusing interactions.
+3.  During that playtest, check party selection and sheets, HP contrast, long names, movement audio versus blocked moves, button sounds, lighting/shadows, and combat camera framing, floor grid, cutaways, and exterior floor. Exercise the three Test Pages regeneration controls, missing-sound startup, and re-entry to regenerated views; automated viewport tests cover setup and cleanup, not rendered appearance.
+4.  Harden demonstrated gameplay failures with focused tests, including partial/rejected pickups, shop funds and carrying limits, trap outcomes, and transitions where needed. Decide how zero-HP characters and recovery should work before expanding damage encounters; reconcile `docs/encounters.md` and `docs/map_object_placement.md` with the implemented trap and search behavior.
+5.  Document a staged combat-rules roadmap before implementation, prioritizing encounter state, initiative and turns, tactical movement, armor, and melee while recording dependencies and unresolved rules/data decisions. Keep morale, missile, and spell phases visible in the intended round sequence but defer their implementation; this planning work does not make the combat test view executable.
+6.  Author a small non-combat objective and ending as a separate near-term gameplay priority: add one encounter choice that sets a flag, then present a conclusion on return to the entrance. Implement only the minimal flag-dependent routing needed, with tests; no general quest system.
+7.  Playtest that complete short loop before choosing the implementation timing for combat rules, persistence, or another area.
 
 ## Near-term milestone: one playable dungeon room
 
-The implemented prototype supports selecting a party, entering the room, encountering the guard and rocks-fall trap, searching the chest, distributing rolled treasure, using a shop, viewing party sheets, and returning to exploration. A separate Test Combat view can be entered from exploration or Test Pages; it reuses the first room and presents a 5-foot grid, sample combatants, and a cutaway tactical camera, then returns to its caller. This is only a visual test: it is not started by the authored guard encounter and does not resolve or mutate an encounter. One-time completion is recorded on encounter resolution, before distribution; taking items is per-item, and remaining chest contents can be revisited by searching again.
+The implemented prototype supports selecting a party, entering the room, encountering the guard and rocks-fall trap, searching the chest, distributing rolled treasure, using a shop, viewing party sheets, and returning to exploration. A separate Test Combat view can be entered from exploration or Test Pages; it reuses the first-room scene in a standalone viewport-and-text layout, frames the angled perspective camera near the party while minimizing visible out-of-bounds map, shades a five-foot grid only on traversable floor, tiles the surrounding floor without grid lines, cuts away foreground walls, displays sample tokens, and returns to its caller with a temporary Done action. This remains a visual test: it is not started by the authored guard encounter and does not resolve or mutate an encounter or implement combat rules. One-time completion is recorded on encounter resolution, before distribution; taking items is per-item, and remaining chest contents can be revisited by searching again.
 
 This is not yet a verified playable milestone. Manually play through party creation or selection, entrance, movement, chest, distribution, shop, exit and resume; check rejected pickups, revisits, partial and empty treasure, and confusing feedback. Separately inspect the combat test view at supported sizes and confirm its exploration/Test Pages return paths. Fix reproducible blockers and transition/resource leaks rather than requiring a general page-cleanup rewrite. The item page's Give action selects the first other character, and container/quantity controls are limited. Failed container moves and transfers need correctness review. `data/tables/treasure_table.csv` is not the encounter treasure source. Disk saves and combat mechanics are not required for this room.
+
+## Combat rules roadmap (planning only)
+
+Combat should follow the user's OSE/B/X-inspired procedure, with the refinements below treated as the project's requested rules. The current combat test view is presentation-only; none of these mechanics are implemented. Before coding, record the exact OSE reference/edition and resolve the open interpretations below rather than implying the prototype already follows them.
+
+### Ten-second round procedure
+
+1. **Declarations:** Before initiative, each spellcaster announces a planned spell. A declared spell is lost if its caster takes damage or fails a saving throw before their side's spellcasting phase. A caster cannot move during a round in which they cast. Any combatant already engaged within five feet of an enemy also declares either a Fighting Withdrawal or Retreat.
+2. **Side initiative:** Determine which side acts first. Resolve that side's entire turn before giving the other side the same ordered set of phases.
+3. **Each side's phases:**
+   1. **Monster morale:** If a morale check is triggered (examples: the first death on a side or half the force becoming incapacitated), roll 2d6; a result higher than the monster's Morale score means the monsters flee or surrender.
+   2. **Movement:** Unengaged combatants move up to encounter speed, typically one third of dungeon exploration speed. Engaged combatants carry out their declared option: Fighting Withdrawal moves backward at half encounter speed if a clear path exists; Retreat moves at full speed and gives opponents an immediate attack at +2 to hit, ignoring shield AC.
+   3. **Missile attacks:** Combatants not engaged in melee may fire ranged weapons. Apply the requested range modifiers (+1 short, 0 medium, -1 long), Dexterity, and cover.
+   4. **Spellcasting:** Resolve declared spells that have not been disrupted; casters do not move in a casting round.
+   5. **Melee attacks:** Combatants within five feet of an enemy make close-combat attacks, applying Strength modifiers to attack and damage.
+
+Morale, missile attacks, and spell effects remain explicit in the round order and eventual integration design, but are deferred beyond the initial initiative/movement/armor/melee implementation slice. The Retreat reaction is a movement requirement, not a second initiative phase.
+
+### Incremental implementation milestones
+
+1. **Dedicated combat state and encounter lifecycle.** Introduce a rules/model combat state separate from `CombatPage`, held as the active combat on `GameSession`. Define combatant identity and side, map/position, round and phase, initiative, declarations, per-round resources/results, and the link to the originating encounter. Make `rules/encounters.py` and `master_fsm.py` responsible for starting and resolving combat; have `CombatPage` render state and dispatch player actions. Define what stays in memory during an encounter and how victory, defeat, flight, or surrender returns through existing encounter flow; disk persistence is not currently available.
+   - **Accept when:** encounter entry creates exactly one active state with valid sides and positions; page entry/re-entry does not reset or own it; completion hands a defined outcome back to encounter flow and clears/resolves the state; model/rules tests run without Panda3D.
+2. **Declarations, side initiative, and phase advancement.** Add a ten-second round lifecycle with declarations committed before initiative, side initiative, and explicit advancement through morale, movement, missile, spellcasting, and melee slots for the winning side and then the other side. Start with deferred-phase hooks rather than implementing morale, missile attacks, or spell effects. Reset per-round declarations/resources at the proper boundary and define how a round advances the session clock.
+   - **Accept when:** deterministic dice tests prove each side's initiative order and a complete phase trace; declarations precede initiative, one side completes all phases before the other, deferred phases can be skipped cleanly, and the new round resets only round-scoped state. Initiative dice, modifiers, and ties remain decisions until resolved.
+3. **Five-foot tactical movement.** Use encounter speed (the reference table gives 40 feet per round for 120-foot turn speed, i.e. one third) rather than treating `Character.movement_rate` as encounter speed. Resolve each ten-foot `WorldMap` cell into five-foot tactical positions and enforce map boundaries, occupancy, and legal paths. Determine engagement from the agreed five-foot adjacency rule. Implement ordinary movement, Fighting Withdrawal at half speed with a clear backward path, and Retreat at full speed; record/queue the immediate +2 reaction while melee resolution is supplied by milestone 4.
+   - **Accept when:** focused tests cover movement budget, five-foot subcells, map edges and walls, occupied destinations, path obstruction, an unengaged move, valid/blocked Fighting Withdrawal, and full-speed Retreat that requests the correctly modified reaction. Use `WorldMap.boundary_at` as the map-boundary authority.
+4. **Equipment-aware descending AC and melee.** Combine existing THAC0 lookup foundations with equipped armor/shield and Dexterity AC adjustments, Strength attack/damage modifiers, weapon damage, `Character.damage_taken`, and incapacitation. Connect player intent/results to the existing action bar and encounter flow. Complete the Retreat reaction here so its +2 attack modifier is applied while shield AC is ignored.
+   - **Accept when:** deterministic cases cover armor and shield changes to descending AC, normal and retreat defenses, attack modifiers and hit/miss edges, weapon damage, HP changes and incapacitation; combat actions produce visible, state-backed feedback without moving rule ownership into the page.
+5. **Deferred phase behavior.** After the core slice, implement the previously reserved morale, missile, and spell phases against the established state/turn contracts: morale triggers and 2d6 outcomes; non-engaged missile attacks with range, Dexterity, and cover modifiers; spell declaration, interruption after damage or a failed save before casting, and no movement during a casting round.
+   - **Accept when:** each phase has deterministic tests for its trigger/eligibility, modifiers and negative cases, and remains in the same declared side/phase order.
+
+### Existing foundations, dependencies, and open decisions
+
+- `GameSession` currently holds adventure location, encounter IDs, flags, and clock, but no combat state. The encounter `Combat` effect is a definition, not an executable combat lifecycle. Keep the future state dedicated and rules-owned: `encounters.py`/`master_fsm.py` start and resolve it; `CombatPage` only presents it and sends actions.
+- Reuse `rules/combat_rules.py`'s THAC0 table/lookup, `rules/ability_rules.py`'s Strength, Dexterity, and initiative modifiers, `rules/equipment_rules.py`'s descending armor/shield calculations, and `Character.damage_taken`/`current_hp`. `Item` and `data/tables/weapons_table.csv` currently have no weapon damage dice.
+- `Character.movement_rate` and `rules/encumbrance_rules.py` represent exploration/turn movement; `data/tables/movement_table.csv` separately records encounter rates. `WorldMap` cells are ten feet and `WorldMap.boundary_at` describes their edges, so tactical five-foot positions must bridge rather than replace the existing exploration map.
+- Resolve before implementation: the exact OSE reference/edition and 1e refinements; initiative dice, modifiers and ties; how the ten-second round affects the session clock; morale triggers, whose Morale score is checked, and flee versus surrender outcomes; five-foot adjacency, diagonals, occupancy and movement costs; clear-path rules and the number/timing of Retreat reactions; source and representation for weapon damage; attack-roll edge cases; zero-HP outcomes; enemy definitions/stats; and combat exit/victory/defeat handoff. Keep these as decisions, not assumed implemented rules.
+
+```mermaid
+graph LR
+Encounter --> Session
+Session --> CombatState
+CombatPage --> CombatRules
+CombatRules --> CombatState
+CombatRules --> MapEquipment
+CombatState --> CombatPage
+```
 
 ## Content and data architecture
 
@@ -105,7 +158,7 @@ These are options, not commitments or prerequisites; choose based on playtest fi
 -    Add save/load for `GameSession`; then add campaign/world progression
 -    Add a country/wilderness map using the same area/transition contracts
 -    Add town/camp screens and travel procedures
--    Extract repeated character-selection grids and character-creation pickers, and consider a shared encounter layout with interchangeable art and 3D components; prefer composition and avoid building a UI framework in advance
+-    Extract shared character-selection/picker or scene-composition components only if continued page work reveals duplicated behavior that XML templates and existing widgets do not handle; prefer composition and avoid building a UI framework in advance
 -    Review the two-way model/rules dependencies and introduce application services where they clarify ownership rather than add indirection.
 -    Improve startup paths, asset preparation and shutdown as needed for reliable distribution and testing; preserve selected-character context when navigating from the character sheet to item management.
 -    Build an editor only after authoring the first adventure exposes the actual editing pain points

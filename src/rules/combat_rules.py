@@ -5,6 +5,7 @@ from rules import dice
 
 
 def get_attack_values(thaco):
+    # Future melee resolution can reuse this THAC0 lookup with target AC and modifiers.
     return THACO_DATA[thaco]
 
 THACO_DATA = {

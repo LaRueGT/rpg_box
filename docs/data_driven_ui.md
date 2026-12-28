@@ -7,6 +7,11 @@ viewports, use `src/ui/layouts/*.xml` to describe their widget trees and
 placement. Page classes still own game state, dynamic data, event handlers, and
 decisions; they pass those values into `LayoutLoader` explicitly. The XML files
 are resolved relative to `src/ui/layout.py`, not the current working directory.
+Pages create a `LayoutLoader` with explicit values and handler bindings, then
+call `load("layout.xml")`; `load_file(path)` and `load_xml(text)` are available
+for controlled file loading and tests. The named `load()` form accepts a file
+directly inside `src/ui/layouts/` (not a nested path). The loader does not
+discover page attributes or bind methods by name on its own.
 
 ## Layout structure
 
@@ -28,10 +33,30 @@ through to that constructor:
 </layout>
 ```
 
+Direct children of `<layout>` may be `<widget>`, `<radio-group>`, `<template>`,
+or `<add>` elements. Radio-group names are declared before widgets are built;
+templates are stored for explicit instantiation and are not built by `load()`.
+The returned widget map (also available as `loader.widgets`) contains named
+controls, including nested controls. Names are unique within one loaded layout.
+
 Nested widgets inherit their enclosing widget as `parent` unless an explicit
 `parent` option is provided. Top-level widgets normally reference
 `base_frame`. A control's `name` is available in the loader's widget map and
 can be used as an option reference by later widgets.
+
+Typical page setup looks like this:
+
+```python
+values = ui_layout_values(ui)
+values.update({"party_name": member.name})
+loader = LayoutLoader(
+    self,
+    ui,
+    values=values,
+    handlers={"handle_confirm": self.handle_confirm},
+)
+widgets = loader.load("main_menu.xml")
+```
 
 ### Typed values and references
 
@@ -52,9 +77,14 @@ the XML:
 `ui_layout_values(ui)` registers the shared theme names such as `SAFE`,
 `BUTTON`, `GOLD`, `label_font`, and `selection_font`. Each page can add local
 runtime names, such as `character_rows` or a template's `character_name`.
-References resolve only against those supplied values, named widgets, or
-declared radio groups; XML does not evaluate Python expressions or import
-objects.
+Callers must pass the returned theme values (and any page-specific values) to
+`LayoutLoader`; it does not add them implicitly. References resolve against
+values supplied by the page, declared radio groups (`group.name`), and named
+widgets already constructed in the current layout. A widget can refer to its
+parent and earlier controls, but not a later, not-yet-built widget. XML does not
+evaluate Python expressions or import objects. Tuple/list values are simple
+comma-separated scalars, not a quoted or nested serialization format; use a
+runtime `ref` for complex objects or strings that need commas.
 
 ### Callbacks, groups, and sizers
 
@@ -68,6 +98,9 @@ The page passes an explicit handler map to `LayoutLoader`. Keep dynamic
 arguments in `extraArgs`, registered as normal values. A radio group is declared
 once and attached to radio controls with the `radio-group` widget attribute;
 the loader supplies the shared mutable list as DirectGUI's `others` option.
+Callbacks are not looked up on the page automatically: each callback name must
+be present and callable in the supplied handler map. A callback option cannot
+also specify a `ref`, `type`, or literal `value`.
 
 Use `<add>` to express container ordering and grid coordinates. Without
 coordinates it calls `addItem(widget)`; a grid item uses both `row` and
@@ -79,7 +112,8 @@ coordinates it calls `addItem(widget)`; a grid item uses both `row` and
 
 Keep the row/column order used by the target sizer. The XML names DirectGUI
 options unchanged, including their established capitalization and specialized
-option sets.
+option sets. `<add>` must provide both integer coordinates or neither; it is a
+layout-level element or a direct child of a template, not a child of a widget.
 
 ### Coordinates, frames, and the tutorial reference
 
@@ -96,9 +130,9 @@ copying the tutorial's limited parser.
 places the widget relative to its parent, and the widget's scale applies to its
 local dimensions. A child nested in a frame therefore uses that frame's local
 coordinate space; its position is not an absolute screen coordinate. For a
-control with an explicit `frameSize`, the loader reapplies the option after
-construction so text initialization cannot leave stale measured bounds for a
-containing sizer.
+DirectFrame-derived control with an explicit non-`None` `frameSize`, the loader
+reapplies the option after construction so text initialization cannot leave
+stale measured bounds for a containing sizer.
 
 Sizers reparent and position their children. `DirectGridSizer` measures each
 child's frame bounds and scale, then adds `itemMargin` to determine cell sizes;
@@ -127,13 +161,17 @@ widgets = layout.instantiate_template(
 
 Created widget names are prefixed with the instance name (for example,
 `character_0.check_button`). Runtime option overrides are useful when a
-control's value is derived by Python rather than stored in the XML. The current
+control's value is derived by Python rather than stored in the XML; they are
+applied after construction through that widget's `configure()` method, so use
+references for constructor-time or non-configurable options. The method returns
+the template's top-level controls, while nested controls are also available by
+their prefixed names in `loader.widgets`. The current
 party, deletion, item-management, character-creation, and matte-scene screens
 use templates for data-driven controls while preserving their existing Python
-selection rules. When a refresh disposes a template's controls, call
-`forget_instance(instance_name)` after the owning page has removed those nodes;
-this drops the loader's references so the same layout can safely create new
-instances during later refreshes.
+selection rules. Template instance names must be unique while registered. When
+a refresh disposes an instance, the owning page must first destroy/remove its
+widgets, then call `forget_instance(instance_name)`. That method only drops the
+loader's name references; it does not destroy controls or their resources.
 
 ## Supported widget constructors
 
@@ -146,15 +184,36 @@ controls (`ActionBar`, `FittedContentFrame`, `HandCheckButton`,
 `Viewport3D`. Add a new constructor to the registry in `src/ui/layout.py`
 deliberately before referencing it from a layout.
 
+Project controls keep their implementation-specific behavior while accepting
+their normal constructor options: `HandCheckButton` and `HandRadioButton`
+support transparent image indicators (for example, hand artwork supplied
+through `boxImage`), and `ActionBar` provides fixed-size, explicitly positioned
+cells plus a `show_choices()` helper. These are registered constructors, not
+special XML syntax; their dynamic choice data and callbacks are still supplied
+by Python.
+
 ### Nested 3D viewports
 
 `Viewport3D` is a `DirectFrame`-compatible widget registered by
 `src/ui/layout.py`. It owns its texture buffer, camera, texture card, geometry
 sync task, and teardown. Put it under a frame with the normal nested `parent`
-reference; `fillParent="true"` copies the parent's `frameSize` and follows later
-bound changes. Otherwise, set `frameSize` and `pos` directly, just as for other
-widgets. Frame geometry and transforms determine the buffer aspect ratio, while
-`pixelHeight` controls its render resolution.
+reference, and provide explicit runtime references for `base` and `scene`:
+
+```xml
+<widget type="Viewport3D" name="room_view">
+  <option name="parent" ref="art_frame" />
+  <option name="base" ref="base_window" />
+  <option name="scene" ref="room_root" />
+  <option name="fillParent" type="bool" value="true" />
+  <option name="pixelHeight" type="int" value="480" />
+</widget>
+```
+
+`fillParent="true"` copies the parent's `frameSize`, positions the viewport at
+the parent's origin, and follows later bound changes. Otherwise, set
+`frameSize` and `pos` directly, just as for other widgets. The viewport
+recalculates its projected dimensions/aspect as its bounds or transforms
+change; `pixelHeight` controls render resolution, not on-screen size.
 
 The viewport supports `lensType="perspective"` with `fieldOfView`, or
 `lensType="orthographic"` with `filmHeight`; `near`, `far`, `clearColor`, and
@@ -166,19 +225,37 @@ camera.
 
 ### Fitted text content
 
-`FittedContentFrame` is a transparent nested frame for labels that must stay
-within a responsive panel. The layout loader registers its child widgets, and
-the frame measures their local bounds and uniformly scales and positions the
-whole group inside the parent's current `frameSize`, with the configured
-`fitMargin`. The labels retain their normal DirectGUI text components, and
-their original size is never enlarged. It rechecks while the page is active, so
-changed text, rebuilt party rows, and resized panels are handled. Call
-`destroy()` with the page to stop its geometry task. The shared matte layout
-uses fitted containers for the party list and area/status indicator; matte,
-exploration, and combat therefore share the same containment behavior.
+`FittedContentFrame` is a transparent nested frame for a group of direct child
+controls that should fit within a responsive panel. The layout loader registers
+those children, and the frame measures their local bounds and uniformly scales
+and positions the group inside the parent's current `frameSize`, with the
+configured `fitMargin` (default `0.025`). By default, `fillParent` copies the
+parent's bounds; set it to `false` to fit inside the content frame's own bounds
+instead. It never enlarges the original content. This is a layout fit, not
+clipping: it does not constrain unrelated descendants, and it cannot promise
+pixel-level clipping of text or content outside the registered widgets'
+measured bounds. It rechecks while active, so changed text, rebuilt party rows,
+and resized panels are handled. Call `destroy()` with the page to stop its
+geometry task. The shared matte layout uses fitted containers for the party
+list and area/status indicator; matte, exploration, and combat share that
+behavior.
 
-Unknown widgets, malformed typed options, unresolved references, and unbound
-callbacks raise `LayoutError` during layout construction.
+### Scope and limitations
+
+XML covers the registered control tree, literal/typed constructor options,
+named references, callback bindings, template structure, and sizer placement.
+It is not a general constraint-layout language: there are no XML loops,
+conditionals, expressions, arbitrary Python imports, automatic hot reload, or
+automatic screen-size design rules. Keep conditions, dynamic collections,
+game-state calculations, and page-specific refresh/teardown in Python; expose
+only explicit values and handlers to the loader. A constructor must be added to
+the explicit registry before XML can use it, and control-specific option
+validity still depends on that constructor. `Viewport3D` describes the
+rendering widget and its geometry/lens configuration, not the world scene or
+gameplay.
+
+Unknown widgets, malformed typed options, unresolved references, invalid
+structure, and unbound callbacks raise `LayoutError` during layout construction.
 
 ## Migrating another page
 
@@ -188,8 +265,10 @@ callbacks raise `LayoutError` during layout construction.
    runtime values and callback methods needed by its layout.
 3. Use a template for controls repeated from runtime data instead of creating
    each repeated control directly in Python.
-4. Add offscreen tests for the widget options, callback arguments, and relevant
-   navigation flow.
+4. Add offscreen tests for widget options, callback arguments, dynamic refresh
+   and teardown; manually inspect text, contrast, and responsive geometry at
+   supported window sizes because offscreen geometry tests do not replace
+   rendered visual review.
 
 All current DirectGUI page trees and the exploration/combat viewport widgets
 are described by XML. Runtime calculations, dynamic data, event handlers,

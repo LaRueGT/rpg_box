@@ -63,6 +63,7 @@ uniform sampler2D p3d_Texture0;
 uniform sampler2D p3d_Texture1;
 uniform vec2 stone_uv_scale;
 uniform float surface_alpha;
+uniform float floor_grid;
 varying vec2 uv;
 varying vec3 normal, tangent, binormal, light_direction;
 void main() {
@@ -71,18 +72,23 @@ void main() {
     vec3 mapped = normalize(tangent * n.x + binormal * n.y + face_normal * n.z);
     float diffuse = max(dot(mapped, light_direction), 0.0);
     vec3 lighting = vec3(0.42) + vec3(0.85, 0.82, 0.76) * diffuse;
-    gl_FragColor = texture2D(p3d_Texture0, uv * stone_uv_scale) * vec4(lighting, surface_alpha);
+    vec4 stone = texture2D(p3d_Texture0, uv * stone_uv_scale);
+    vec2 grid_distance = abs(fract(uv * 2.0 + 0.5) - 0.5);
+    float grid_line = 1.0 - smoothstep(0.012, 0.025, min(grid_distance.x, grid_distance.y));
+    stone.rgb *= 1.0 - 0.65 * grid_line * floor_grid;
+    gl_FragColor = stone * vec4(lighting, surface_alpha);
 }
 """)
 
 
-class ExplorationPage(MatteMenu):
-    """Keep the encounter UI while rendering a small room in its art panel."""
+class RoomViewportMixin:
+    """Share the rendered room and viewport resources between adventure pages."""
 
-    VIEWPORT_LAYOUT = "exploration.xml"
+    FLOOR_GRID_ENABLED = False
 
-    def __init__(self, base, ui, session, scene=None, texture_paths=None):
-        super().__init__(base, ui, session, scene=scene)
+    def _init_room_viewport(self, base, ui, texture_paths, viewport_parent, layout_name):
+        self.base_window = base
+        self.ui = ui
         self._room = self.base_window.render.attachNewNode(PandaNode("exploration-room"))
         self._buffer = None
         self._camera = None
@@ -97,22 +103,13 @@ class ExplorationPage(MatteMenu):
         ]
         self._exit_texture = self._load_texture(ensure_exit_doorway(
             self._texture_path(texture_paths, "gray_brick", 1)))
-        self._exit_pending = False
-        self._search_pending = False
         self._floor_textures = [
             self._load_texture(self._texture_path(texture_paths, "cobblestone_road", index))
             for index in range(2)
         ]
         self._build_room()
         self._build_lighting()
-        self._build_viewport_layout()
-
-    def _bind_inputs(self):
-        super()._bind_inputs()
-        self.accept("w", self._move_forward)
-        self.accept("a", self._turn_left)
-        self.accept("s", self._turn_around)
-        self.accept("d", self._turn_right)
+        self._build_viewport_layout(viewport_parent, layout_name)
 
     @staticmethod
     def _texture_path(texture_paths, material, index):
@@ -138,7 +135,7 @@ class ExplorationPage(MatteMenu):
         return texture
 
     def _make_surface(self, name, frame, position, texture, heading=0, pitch=0,
-                      texture_scale=(1, 1)):
+                      texture_scale=(1, 1), floor_grid=0.0):
         card = CardMaker(name)
         card.setFrame(*frame)
         surface = self._room.attachNewNode(card.generate())
@@ -164,6 +161,7 @@ class ExplorationPage(MatteMenu):
         surface.setShader(STONE_SHADER)
         surface.setShaderInput("stone_uv_scale", texture_scale)
         surface.setShaderInput("surface_alpha", 1.0)
+        surface.setShaderInput("floor_grid", floor_grid)
         surface.setTexScale(TextureStage.getDefault(), *texture_scale)
         surface.setTexScale(self._normal_stage, *texture_scale)
         return surface
@@ -193,6 +191,7 @@ class ExplorationPage(MatteMenu):
                 f"floor-{cell.id}",
                 (-half_tile, half_tile, -half_tile, half_tile),
                 (x, y, 0), texture, pitch=-90,
+                floor_grid=1.0 if self.FLOOR_GRID_ENABLED else 0.0,
             )
 
         wall_frame = (-half_tile, half_tile, 0, WALL_HEIGHT)
@@ -285,22 +284,21 @@ class ExplorationPage(MatteMenu):
             label_node.setPos(-(lower.x + upper.x) * scale / 2, -.16,
                               2.2 - (lower.z + upper.z) * scale / 2)
 
-    def _build_viewport_layout(self):
+    def _build_viewport_layout(self, viewport_parent, layout_name):
         self.viewport_layout = LayoutLoader(
             self,
             self.ui,
             values={
-                "art_frame": self.art_frame,
+                "viewport_parent": viewport_parent,
                 "base_window": self.base_window,
                 "scene": self._room,
             },
         )
-        self.viewport_widgets = self.viewport_layout.load(self.VIEWPORT_LAYOUT)
+        self.viewport_widgets = self.viewport_layout.load(layout_name)
         self.viewport_widget = self.viewport_widgets["viewport"]
         self._buffer = self.viewport_widget._buffer
         self._camera = self.viewport_widget._camera
         self._viewport_texture = self.viewport_widget.texture
-        self._sync_view()
 
     @property
     def _art_card(self):
@@ -312,6 +310,39 @@ class ExplorationPage(MatteMenu):
     @_art_card.setter
     def _art_card(self, card):
         self._matte_art_card = card
+
+    def _destroy_room_viewport(self):
+        if self.viewport_widget is not None:
+            self.viewport_widget.destroy()
+            self.viewport_widget = None
+        self._buffer = None
+        self._camera = None
+        self._viewport_texture = None
+        if getattr(self, "viewport_layout", None) is not None:
+            self.viewport_layout.widgets.clear()
+            self.viewport_layout.values.clear()
+        if not self._room.isEmpty():
+            self._room.removeNode()
+
+
+class ExplorationPage(MatteMenu, RoomViewportMixin):
+    """Keep the encounter UI while rendering a small room in its art panel."""
+
+    VIEWPORT_LAYOUT = "exploration.xml"
+
+    def __init__(self, base, ui, session, scene=None, texture_paths=None):
+        super().__init__(base, ui, session, scene=scene)
+        self._exit_pending = False
+        self._search_pending = False
+        self._init_room_viewport(base, ui, texture_paths, self.art_frame, self.VIEWPORT_LAYOUT)
+        self._sync_view()
+
+    def _bind_inputs(self):
+        super()._bind_inputs()
+        self.accept("w", self._move_forward)
+        self.accept("a", self._turn_left)
+        self.accept("s", self._turn_around)
+        self.accept("d", self._turn_right)
 
     def _sync_view(self):
         x, y = self.session.position
@@ -417,14 +448,5 @@ class ExplorationPage(MatteMenu):
         """Keep the live 3D viewport in place instead of showing page art."""
 
     def destroy(self):
-        if self.viewport_widget is not None:
-            self.viewport_widget.destroy()
-            self.viewport_widget = None
-        self._buffer = None
-        self._camera = None
-        self._viewport_texture = None
-        self.viewport_layout.widgets.clear()
-        self.viewport_layout.values.clear()
-        if not self._room.isEmpty():
-            self._room.removeNode()
+        self._destroy_room_viewport()
         super().destroy()

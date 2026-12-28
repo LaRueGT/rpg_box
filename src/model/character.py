@@ -59,6 +59,7 @@ class Character:
 
     @property
     def movement_rate(self):
+        # This is exploration turn speed; tactical rounds use the separate encounter rate.
         from rules.encumbrance_rules import movement_rate
 
         return movement_rate(self.encumbrance)

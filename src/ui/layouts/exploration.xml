@@ -1,6 +1,6 @@
 <layout>
   <widget type="Viewport3D" name="viewport">
-    <option name="parent" ref="art_frame" />
+    <option name="parent" ref="viewport_parent" />
     <option name="base" ref="base_window" />
     <option name="scene" ref="scene" />
     <option name="fillParent" type="bool" value="true" />
