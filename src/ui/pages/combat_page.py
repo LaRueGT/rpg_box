@@ -8,11 +8,14 @@ import textwrap
 from direct.showbase.DirectObject import DirectObject
 from direct.showbase.MessengerGlobal import messenger
 from direct.task import Task
-from panda3d.core import (Filename, Geom, GeomNode, GeomTriangles, GeomVertexData,
-                          GeomVertexFormat, GeomVertexWriter, Point2, Point3,
-                          TransparencyAttrib)
+from panda3d.core import Filename, Point2, Point3, TransparencyAttrib
 
 from rules import adventure
+from rules.combat_spawning import (
+    enemy_spawn_positions,
+    party_spawn_positions,
+    tactical_square_cell,
+)
 from ui.layout import LayoutLoader, ui_layout_values
 from ui.pages.exploration_page import RoomViewportMixin, TILE_SIZE
 
@@ -28,10 +31,6 @@ CAMERA_PAN_RANGE = GRID_SPAN / 2
 CAMERA_COVERAGE_TOLERANCE = .02
 CAMERA_FRAME_MARGIN = .97
 CUTAWAY_ALPHA = .4
-PARTY_OFFSETS = ((-GRID_SIZE / 2, -GRID_SIZE / 2),
-                 (GRID_SIZE / 2, -GRID_SIZE / 2),
-                 (-GRID_SIZE / 2, GRID_SIZE / 2),
-                 (GRID_SIZE / 2, GRID_SIZE / 2))
 PLAYER_MODELS = frozenset(("fighter", "thief", "wizard", "cleric"))
 MODEL_DIR = Path(__file__).resolve().parents[3] / "assets" / "models"
 LAYOUT_TASK_IDS = count()
@@ -59,6 +58,7 @@ class CombatPage(DirectObject, RoomViewportMixin):
         self._layout_aspect = None
         self._framing_aspect = None
         self._combat_map = adventure.FIRST_ROOM_MAP
+        self._prepare_spawn_positions()
         self._layout_task_name = f"combat-layout-{next(LAYOUT_TASK_IDS)}"
         values = ui_layout_values(ui)
         values.update({"base_window": base, **self._layout_values(base.getAspectRatio())})
@@ -348,41 +348,41 @@ class CombatPage(DirectObject, RoomViewportMixin):
             self._cutaway_walls.append(wall)
 
     @staticmethod
-    def _make_token(parent, name, color, radius=1.15):
-        segments = 24
-        data = GeomVertexData(name, GeomVertexFormat.getV3(), Geom.UHStatic)
-        vertices = GeomVertexWriter(data, "vertex")
-        vertices.addData3(0, 0, 0)
-        for step in range(segments + 1):
-            angle = 2 * math.pi * step / segments
-            vertices.addData3(math.cos(angle) * radius, math.sin(angle) * radius, 0)
-        triangles = GeomTriangles(Geom.UHStatic)
-        for index in range(1, segments + 1):
-            triangles.addVertices(0, index, index + 1)
-        triangles.closePrimitive()
-        geom = Geom(data)
-        geom.addPrimitive(triangles)
-        node = GeomNode(name)
-        node.addGeom(geom)
-        token = parent.attachNewNode(node)
-        token.setName(name)
-        token.setColor(*color)
-        token.setLightOff(1)
-        token.setTwoSided(True)
-        return token
-
-    @staticmethod
     def _cell_center(position):
         x, y = position
         return ((x - 1) * TILE_SIZE - TILE_SIZE / 2,
                 (y - 1) * TILE_SIZE - TILE_SIZE / 2)
 
+    def _tactical_square_center(self, square):
+        cell_position = tactical_square_cell(square)
+        center_x, center_y = self._cell_center(cell_position)
+        return (
+            center_x + (square[0] % 2 - .5) * GRID_SIZE,
+            center_y + (square[1] % 2 - .5) * GRID_SIZE,
+        )
+
+    def _prepare_spawn_positions(self):
+        members = self.session.party.members or [None]
+        self._party_spawn_squares = party_spawn_positions(
+            self._combat_map, self.session.position, self.session.facing, len(members)
+        )
+        self._enemy_spawn_squares = enemy_spawn_positions(
+            self._combat_map, self._party_spawn_squares, enemy_count=1
+        )
+        self._opponent_square = self._enemy_spawn_squares[0]
+
+    @staticmethod
+    def _heading_toward(source, target):
+        dx = target[0] - source[0]
+        dy = target[1] - source[1]
+        return math.degrees(math.atan2(dx, -dy))
+
     def _build_tokens(self):
         # These sample figures illustrate the test view; they are not rules-owned combatants.
-        center_x, center_y = self._cell_center(self.session.position)
         members = self.session.party.members or [None]
+        if len(self._party_spawn_squares) != len(members):
+            self._prepare_spawn_positions()
         for index, member in enumerate(members):
-            offset_x, offset_y = PARTY_OFFSETS[index % len(PARTY_OFFSETS)]
             name = getattr(member, "name", None) or "Party"
             model_name = getattr(member, "model", "fighter")
             if model_name not in PLAYER_MODELS:
@@ -393,7 +393,9 @@ class CombatPage(DirectObject, RoomViewportMixin):
                 raise RuntimeError(f"Unable to load model: {path}")
             token.reparentTo(self._room)
             token.setName(f"combat-party-{index + 1}")
-            token.setPos(center_x + offset_x, center_y + offset_y, .02)
+            square = self._party_spawn_squares[index]
+            token.setPos(*self._tactical_square_center(square), .02)
+            token.setH(self._heading_toward(square, self._opponent_square))
             token.setScale(1.5)
             token.setLightOff(1)
             token.setShaderOff(1)
@@ -401,29 +403,22 @@ class CombatPage(DirectObject, RoomViewportMixin):
             token.setTag("combatant", name)
             self._party_tokens.append(token)
 
-        opponent_cell = self._opponent_cell()
-        if opponent_cell is not None:
-            opponent_x, opponent_y = self._cell_center(opponent_cell)
-            self._opponent_token = self._make_token(
-                self._room, "combat-opponent-test-guard", (.9, .24, .2, 1), radius=1.4,
-            )
-            self._opponent_token.setPos(opponent_x, opponent_y, .1)
-            self._opponent_token.setTag("combatant", "Test Guard")
-
-    def _opponent_cell(self):
-        x, y = self.session.position
-        world_map = adventure.FIRST_ROOM_MAP
-        for distance in range(1, world_map.bounds[3] - y + 1):
-            position = (x, y + distance)
-            if world_map.cell_at(position) is not None:
-                return position
-        available = [cell for cell in world_map.cells if cell.position != self.session.position]
-        if not available:
-            return None
-        cell = min(available, key=lambda candidate: (
-            abs(candidate.x - x) + abs(candidate.y - y), -candidate.y, candidate.x,
-        ))
-        return cell.position
+        opponent_x, opponent_y = self._tactical_square_center(self._opponent_square)
+        path = MODEL_DIR / "goblin_guard.egg"
+        self._opponent_token = self.base_window.loader.loadModel(
+            str(Filename.fromOsSpecific(str(path)))
+        )
+        if self._opponent_token is None or self._opponent_token.isEmpty():
+            raise RuntimeError(f"Unable to load model: {path}")
+        self._opponent_token.reparentTo(self._room)
+        self._opponent_token.setName("combat-opponent-test-guard")
+        self._opponent_token.setPos(opponent_x, opponent_y, .02)
+        self._opponent_token.setScale(1.5)
+        self._opponent_token.setLightOff(1)
+        self._opponent_token.setShaderOff(1)
+        self._opponent_token.setTwoSided(True)
+        self._opponent_token.setTag("model", "goblin_guard")
+        self._opponent_token.setTag("combatant", "Test Guard")
 
     def _show_page(self):
         self._set_story(

@@ -11,6 +11,7 @@ from panda3d.core import (GeomVertexReader, OrthographicLens, PerspectiveLens,
 from model.game_session import GameSession
 from model.party import Party
 from rules import adventure
+from rules.combat_spawning import nearest_tactical_distance, tactical_squares
 from tools.generate_textures import ensure_textures
 from ui import gui
 from ui.pages.combat_page import CombatPage, GRID_SPAN
@@ -24,6 +25,28 @@ def make_session(position):
         for index, model in enumerate(("fighter", "thief", "wizard", "cleric"), 1)
     )
     return GameSession(party, area_id=adventure.FIRST_ROOM_ID, position=position)
+
+
+def test_combat_page_uses_placeholder_for_an_empty_party(tmp_path):
+    textures = ensure_textures(tmp_path)
+    loadPrcFileData("", "window-type offscreen\naudio-library-name null")
+    base = ShowBase()
+    page = None
+    try:
+        session = make_session((2, 1))
+        session.party.members.clear()
+        page = CombatPage(base, gui.GuiRoot(base), session, texture_paths=textures)
+        page.display()
+
+        assert len(page._party_tokens) == 1
+        assert page._party_tokens[0].getTag("combatant") == "Party"
+        assert len(page._enemy_spawn_squares) == 1
+        assert page._opponent_token.getTag("model") == "goblin_guard"
+        assert "No party member selected" in page.member_label["text"]
+    finally:
+        if page is not None:
+            page.destroy()
+        base.destroy()
 
 
 @pytest.mark.parametrize("position", [(2, 1), (3, 6)])
@@ -137,7 +160,46 @@ def test_combat_page_builds_tactical_view_and_releases_resources(tmp_path, posit
             top = project_to_film(Point3(center.x, center.y, upper.z))
             assert top.y - bottom.y > .08
             assert -1 < bottom.y < 1 and -1 < top.y < 1
+        assert len(set(page._party_spawn_squares)) == len(page._party_tokens)
+        assert set(page._party_spawn_squares) <= tactical_squares(adventure.FIRST_ROOM_MAP)
+        for token, square in zip(page._party_tokens, page._party_spawn_squares):
+            assert tuple(token.getPos(base.render)) == pytest.approx(
+                (*page._tactical_square_center(square), .02)
+            )
+            assert token.getH(base.render) == pytest.approx(
+                page._heading_toward(square, page._opponent_square)
+            )
         assert not page._opponent_token.isEmpty()
+        assert page._opponent_token.getTag("model") == "goblin_guard"
+        assert page._opponent_token.getTag("combatant") == "Test Guard"
+        assert not page._opponent_token.find("**/+GeomNode").isEmpty()
+        assert page._opponent_token.getScale(base.render).x == pytest.approx(
+            page._party_tokens[0].getScale(base.render).x
+        )
+        opponent_square = page._opponent_square
+        opponent_x, opponent_y = page._tactical_square_center(opponent_square)
+        assert opponent_square in tactical_squares(adventure.FIRST_ROOM_MAP)
+        assert opponent_square not in page._party_spawn_squares
+        assert 5 <= nearest_tactical_distance(
+            adventure.FIRST_ROOM_MAP, page._party_spawn_squares, opponent_square
+        ) <= 10
+        assert tuple(page._opponent_token.getPos(base.render)) == pytest.approx(
+            (opponent_x, opponent_y, .02)
+        )
+        opponent_lower, opponent_upper = page._opponent_token.getTightBounds(base.render)
+        fighter_lower, fighter_upper = page._party_tokens[0].getTightBounds(base.render)
+        assert opponent_lower.z == pytest.approx(.02, abs=.002)
+        assert (
+            (opponent_upper.z - opponent_lower.z) / (fighter_upper.z - fighter_lower.z)
+            == pytest.approx(.6, abs=.01)
+        )
+        opponent_geom = page._opponent_token.find("**/+GeomNode").node().getGeom(0)
+        color_reader = GeomVertexReader(opponent_geom.getVertexData(), "color")
+        opponent_colors = []
+        while not color_reader.isAtEnd():
+            opponent_colors.append(tuple(color_reader.getData4f()))
+        assert any(g > r and g > b for r, g, b, _ in opponent_colors)
+        assert any(r > g > b for r, g, b, _ in opponent_colors)
         assert "COMBAT TEST" in page.story_label["text"]
         left, right, _, _ = page.viewport_frame["frameSize"]
         text_left, text_right, _, _ = page.text_frame["frameSize"]
