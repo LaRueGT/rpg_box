@@ -26,7 +26,6 @@ def test_asset_regeneration_actions_preserve_unrelated_files(tmp_path, monkeypat
     monkeypatch.setattr(page_module, "ASSETS_DIR", tmp_path)
     calls = []
     for folder, generated in (
-        ("sfx", "footstep_1.wav"),
         ("textures", "gray_brick_1.png"),
         ("ui", "graph_sheet_chargen_1.png"),
     ):
@@ -35,6 +34,17 @@ def test_asset_regeneration_actions_preserve_unrelated_files(tmp_path, monkeypat
         (directory / generated).write_text("old")
         (directory / "keep.txt").write_text("keep")
 
+    sound_dir = tmp_path / "sfx"
+    sound_dir.mkdir()
+    sound_names = [
+        f"{kind}_{index}.wav"
+        for kind in ("footstep", "button_click", "dice_roll", "coin_ting")
+        for index in range(1, 5)
+    ]
+    for name in sound_names:
+        (sound_dir / name).write_text("old")
+    (sound_dir / "keep.txt").write_text("keep")
+
     def regenerate(name, filename):
         def run(directory):
             path = directory / filename
@@ -42,20 +52,39 @@ def test_asset_regeneration_actions_preserve_unrelated_files(tmp_path, monkeypat
             path.write_text("new")
             calls.append(name)
             return {"gray_brick": [path]}
+
         return run
 
-    monkeypatch.setattr(page_module, "generate_sounds", regenerate("sounds", "footstep_1.wav"))
-    monkeypatch.setattr(page_module, "ensure_textures", regenerate("textures", "gray_brick_1.png"))
-    monkeypatch.setattr(page_module, "ensure_exit_doorway", lambda path: calls.append("doorway"))
-    monkeypatch.setattr(page_module, "ensure_drawings", lambda directory: calls.append("drawings"))
-    monkeypatch.setattr(page_module, "ensure_paper", regenerate("paper", "graph_sheet_chargen_1.png"))
-    page = SimpleNamespace(ui=SimpleNamespace(reload_sounds=lambda: calls.append("reload")))
+    def regenerate_sounds(directory):
+        assert all(not (directory / name).exists() for name in sound_names)
+        for name in sound_names:
+            (directory / name).write_text("new")
+        calls.append("sounds")
+
+    monkeypatch.setattr(page_module, "generate_sounds", regenerate_sounds)
+    monkeypatch.setattr(
+        page_module, "ensure_textures", regenerate("textures", "gray_brick_1.png")
+    )
+    monkeypatch.setattr(
+        page_module, "ensure_exit_doorway", lambda path: calls.append("doorway")
+    )
+    monkeypatch.setattr(
+        page_module, "ensure_drawings", lambda directory: calls.append("drawings")
+    )
+    monkeypatch.setattr(
+        page_module, "ensure_paper", regenerate("paper", "graph_sheet_chargen_1.png")
+    )
+    page = SimpleNamespace(
+        ui=SimpleNamespace(reload_sounds=lambda: calls.append("reload"))
+    )
 
     page_module.TestPagesPage.regenerate_sounds(page)
     page_module.TestPagesPage.regenerate_textures(page)
     page_module.TestPagesPage.regenerate_ui(page)
 
     assert calls == ["sounds", "reload", "textures", "doorway", "drawings", "paper"]
+    assert all((sound_dir / name).read_text() == "new" for name in sound_names)
+    assert (sound_dir / "keep.txt").read_text() == "keep"
     for folder in ("sfx", "textures", "ui"):
         assert (tmp_path / folder / "keep.txt").read_text() == "keep"
 
@@ -112,11 +141,14 @@ def test_main_menu_exposes_test_button_and_x_shortcut_only_when_enabled(
     loadPrcFileData("", "window-type offscreen\naudio-library-name null")
     base = ShowBase()
     monkeypatch.setattr(
-        main_menu_page.MainMenu, "accept",
-        lambda self, event, handler: accepted_events.append(event), raising=False,
+        main_menu_page.MainMenu,
+        "accept",
+        lambda self, event, handler: accepted_events.append(event),
+        raising=False,
     )
     monkeypatch.setattr(
-        main_menu_page.messenger, "send",
+        main_menu_page.messenger,
+        "send",
         lambda event: sent_events.append(event),
     )
     try:
@@ -234,8 +266,9 @@ def test_test_session_uses_valid_sample_character_and_does_not_change_live_objec
     assert any(isinstance(item, Item) for item in sample.inventory)
     assert sample.saving_throws["death_poison"] is not None
     assert fsm.adventure_party.members == [sample]
-    assert any(character not in fsm.adventure_party.members
-               for character in fsm.character_list)
+    assert any(
+        character not in fsm.adventure_party.members for character in fsm.character_list
+    )
     assert fsm.game_session.party is fsm.adventure_party
     assert fsm.character_list is not original_characters
     assert fsm.adventure_party is not original_party
@@ -303,7 +336,10 @@ def test_exploration_test_page_builds_a_party_in_the_sandbox(monkeypatch, state)
     assert len({id(member) for member in fsm.adventure_party.members}) == 4
     assert all(member.gold == 20 for member in fsm.adventure_party.members)
     assert len({member.armor_class for member in fsm.adventure_party.members}) == 4
-    assert all(member.saving_throws["breath"] is not None for member in fsm.adventure_party.members)
+    assert all(
+        member.saving_throws["breath"] is not None
+        for member in fsm.adventure_party.members
+    )
     assert fsm.game_session.party is fsm.adventure_party
     fsm._restore_test_page_session()
     assert fsm.adventure_party is original_party and not original_party.members
@@ -315,7 +351,9 @@ def test_all_page_destinations_render_and_return_in_offscreen_fsm(
     from panda3d.core import Filename, loadPrcFileData
     from direct.showbase.MessengerGlobal import messenger
 
-    loadPrcFileData("page-testing-test", "window-type offscreen\naudio-library-name null")
+    loadPrcFileData(
+        "page-testing-test", "window-type offscreen\naudio-library-name null"
+    )
     from direct.showbase.ShowBase import ShowBase
     from tools.generate_drawings import ensure_drawings
     from tools.generate_paper import ensure_paper
@@ -325,10 +363,17 @@ def test_all_page_destinations_render_and_return_in_offscreen_fsm(
 
     def asset_path(name):
         return str(Filename.fromOsSpecific(str(tmp_path / name)))
+
     monkeypatch.setattr(master_fsm, "ENABLE_TEST_PAGES", True)
-    monkeypatch.setattr(master_fsm, "ensure_drawings", lambda: ensure_drawings(tmp_path / "ui"))
-    monkeypatch.setattr(master_fsm, "ensure_paper", lambda: ensure_paper(tmp_path / "ui"))
-    monkeypatch.setattr(master_fsm, "ensure_textures", lambda: ensure_textures(tmp_path / "textures"))
+    monkeypatch.setattr(
+        master_fsm, "ensure_drawings", lambda: ensure_drawings(tmp_path / "ui")
+    )
+    monkeypatch.setattr(
+        master_fsm, "ensure_paper", lambda: ensure_paper(tmp_path / "ui")
+    )
+    monkeypatch.setattr(
+        master_fsm, "ensure_textures", lambda: ensure_textures(tmp_path / "textures")
+    )
     monkeypatch.setattr(gui, "asset_path", asset_path)
     monkeypatch.setattr(chargen_page, "asset_path", asset_path)
     monkeypatch.setattr(exploration_page, "asset_path", asset_path)
@@ -357,26 +402,39 @@ def test_all_page_destinations_render_and_return_in_offscreen_fsm(
             elif state == "Exploration":
                 session = fsm.game_session
                 session_state = (
-                    session.position, session.facing, session.elapsed_seconds,
+                    session.position,
+                    session.facing,
+                    session.elapsed_seconds,
                     session.active_encounter_id,
                 )
-                combat = next(button for button in fsm.exploration_page.buttons._items
-                              if button["text"] == "Test Combat")
+                combat = next(
+                    button
+                    for button in fsm.exploration_page.buttons._items
+                    if button["text"] == "Test Combat"
+                )
                 combat["command"](*combat["extraArgs"])
                 assert requested_states[-1] == "Combat"
-                done = next(button for button in fsm.combat_page.buttons._items
-                            if button["text"] == "Done")
+                done = next(
+                    button
+                    for button in fsm.combat_page.buttons._items
+                    if button["text"] == "Done"
+                )
                 done["command"](*done["extraArgs"])
                 assert requested_states[-1] == "Exploration"
                 assert fsm.game_session is session
                 assert (
-                    session.position, session.facing, session.elapsed_seconds,
+                    session.position,
+                    session.facing,
+                    session.elapsed_seconds,
                     session.active_encounter_id,
                 ) == session_state
                 fsm.return_to_test_pages()
             elif state == "Combat":
-                done = next(button for button in fsm.combat_page.buttons._items
-                            if button["text"] == "Done")
+                done = next(
+                    button
+                    for button in fsm.combat_page.buttons._items
+                    if button["text"] == "Done"
+                )
                 done["command"](*done["extraArgs"])
             else:
                 fsm.return_to_test_pages()

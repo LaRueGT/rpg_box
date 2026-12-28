@@ -22,10 +22,17 @@ def test_die_geometry_has_expected_numbered_faces_and_outward_planar_polygons():
         "d6": dice._cube(),
         "d8": dice._octahedron(),
         "d10": dice._trapezohedron(),
-        "d14": dice._trapezohedron(7),
+        "d12": dice._dodecahedron(),
         "d20": dice._icosahedron(),
     }
-    expected_face_sizes = {"d4": 3, "d6": 4, "d8": 3, "d10": 4, "d14": 4, "d20": 3}
+    expected_face_sizes = {
+        "d4": 3,
+        "d6": 4,
+        "d8": 3,
+        "d10": 4,
+        "d12": 5,
+        "d20": 3,
+    }
 
     for name, (vertices, faces) in solids.items():
         assert len(faces) == int(name[1:])
@@ -47,15 +54,17 @@ def test_die_geometry_has_expected_numbered_faces_and_outward_planar_polygons():
 
 
 def test_generated_asset_inventory_icons_and_numbered_face_atlases(generated_dice):
-    assert len(generated_dice) == 26
+    assert len(generated_dice) == 33
+    assert not any("d14" in path.name for path in generated_dice.values())
+    assert not any(path.stem.startswith("d14") for path in generated_dice.values())
     textures = generated_dice["d4_icon"].parent
     expected_labels = {
         "d4": [str(value) for value in range(1, 5)],
         "d6": ["1", "6", "2", "5", "3", "4"],
         "d8": [str(value) for value in range(1, 9)],
         "d10": [str(value) for value in range(1, 11)],
+        "d12": [str(value) for value in range(1, 13)],
         "d10_percentile_tens": [f"{value:02}" for value in range(0, 100, 10)],
-        "d14": [str(value) for value in range(1, 15)],
         "d20": [str(value) for value in range(1, 21)],
     }
     mark = dice._rgb(dice.DEFAULT_MARK)
@@ -97,7 +106,7 @@ def test_generated_asset_inventory_icons_and_numbered_face_atlases(generated_dic
 
 
 def test_model_uvs_cover_the_correct_atlas_tiles(generated_dice):
-    for name in ("d4", "d6", "d8", "d10", "d10_percentile_tens", "d14", "d20"):
+    for name in ("d4", "d6", "d8", "d10", "d10_percentile_tens", "d12", "d20"):
         text = generated_dice[name].read_text(encoding="utf-8")
         pools = re.findall(r"<VertexPool> f(\d+) \{(.*?)\n  \}", text, re.DOTALL)
         assert pools
@@ -132,10 +141,10 @@ def test_model_uvs_cover_the_correct_atlas_tiles(generated_dice):
             ) == pytest.approx(0.39 * dice.TILE_SIZE, abs=0.01)
 
 
-def test_d14_atlas_numbers_fit_inside_their_faces(generated_dice):
-    vertices, faces = dice._trapezohedron(7)
+def test_d10_atlas_numbers_fit_inside_their_faces(generated_dice):
+    vertices, faces = dice._trapezohedron()
     mark = dice._rgb(dice.DEFAULT_MARK)
-    with Image.open(generated_dice["d14_faces"]) as atlas:
+    with Image.open(generated_dice["d10_faces"]) as atlas:
         for index, face in enumerate(faces):
             tile_x = index % dice.ATLAS_COLUMNS * dice.TILE_SIZE
             tile_y = index // dice.ATLAS_COLUMNS * dice.TILE_SIZE
@@ -147,9 +156,39 @@ def test_d14_atlas_numbers_fit_inside_their_faces(generated_dice):
             for y in range(tile_y, tile_y + dice.TILE_SIZE):
                 for x in range(tile_x, tile_x + dice.TILE_SIZE):
                     if atlas.getpixel((x, y)) == mark:
-                        assert mask.getpixel((x, y)), f"d14 face {index + 1} is clipped"
+                        assert mask.getpixel((x, y)), f"d10 face {index + 1} is clipped"
                         marked += 1
             assert marked > 10
+
+
+def test_roll_face_atlases_contain_every_recolorable_die_face(generated_dice):
+    expected_labels = {
+        "d4": [str(value) for value in range(1, 5)],
+        "d6": ["1", "6", "2", "5", "3", "4"],
+        "d8": [str(value) for value in range(1, 9)],
+        "d10": [str(value) for value in range(1, 11)],
+        "d10_percentile_tens": [f"{value:02}" for value in range(0, 100, 10)],
+        "d12": [str(value) for value in range(1, 13)],
+        "d20": [str(value) for value in range(1, 21)],
+    }
+    for name, labels in expected_labels.items():
+        with Image.open(generated_dice[f"{name}_roll_faces"]) as atlas:
+            rows = math.ceil(len(labels) / dice.ATLAS_COLUMNS)
+            assert atlas.size == (
+                dice.ATLAS_COLUMNS * dice.TILE_SIZE,
+                rows * dice.TILE_SIZE,
+            )
+            assert atlas.mode == "RGBA"
+            assert atlas.getchannel("A").getextrema() == (0, 255)
+            for index, label in enumerate(labels):
+                x = index % dice.ATLAS_COLUMNS * dice.TILE_SIZE
+                y = index // dice.ATLAS_COLUMNS * dice.TILE_SIZE
+                tile = atlas.crop((x, y, x + dice.TILE_SIZE, y + dice.TILE_SIZE))
+                assert tile.getchannel("A").getbbox(), f"{name} face {label} is blank"
+                assert dice._rgb(dice.DEFAULT_MARK) in [
+                    color[:3]
+                    for _, color in tile.getcolors(maxcolors=tile.width * tile.height)
+                ], f"{name} face {label} has no visible mark"
 
 
 def test_d6_opposite_faces_use_classic_pips(generated_dice):
@@ -239,7 +278,7 @@ def test_generated_models_load_with_panda3d_and_reference_existing_textures(
         "d8",
         "d10",
         "d10_percentile_tens",
-        "d14",
+        "d12",
         "d20",
     }
     loader = Loader.getGlobalPtr()
@@ -268,6 +307,12 @@ def test_recoloring_updates_icon_and_model_texture_assets(tmp_path, generated_di
             color
             for _, color in texture.getcolors(maxcolors=texture.width * texture.height)
         ]
+    with Image.open(generated["d6_roll_faces"]) as texture:
+        assert dice._rgb("#f0e0c0") in [
+            color[:3]
+            for _, color in texture.getcolors(maxcolors=texture.width * texture.height)
+        ]
+        assert texture.tobytes() != Path(generated_dice["d6_roll_faces"]).read_bytes()
     with Image.open(generated["coin_heads"]) as heads:
         assert dice._rgb("#ab6133") in [
             color[:3] for color in heads.get_flattened_data()

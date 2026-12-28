@@ -18,14 +18,18 @@ def test_mapped_chest_rolls_once_and_completes():
     assert [item.name for item in session.pending_treasure] == ["Dagger", "Gem"]
     assert all(isinstance(item, Item) for item in session.pending_treasure)
     assert session.pending_treasure[0].item_type == ItemType.WEAPON
-    assert not encounters.resolve_encounter(session, "open", lambda low, high: next(rolls))
+    assert not encounters.resolve_encounter(
+        session, "open", lambda low, high: next(rolls)
+    )
     assert encounters.enter_encounter(session, chest) is None
 
 
 def test_empty_treasure_and_unclaimed_guard(monkeypatch):
     monkeypatch.setitem(encounters.TREASURE_TABLES, "empty", ())
     choice = encounters.Choice("Open", "open", (encounters.OpenTreasure("empty"),))
-    definition = replace(encounters.ENCOUNTERS["test_guard"], id="empty", choices=(choice,))
+    definition = replace(
+        encounters.ENCOUNTERS["test_guard"], id="empty", choices=(choice,)
+    )
     monkeypatch.setitem(encounters.ENCOUNTERS, "empty", definition)
     session = GameSession(Party(), pending_treasure=[])
     encounters.enter_encounter(session, "empty")
@@ -38,23 +42,43 @@ def test_empty_treasure_and_unclaimed_guard(monkeypatch):
 
 
 def test_unsupported_effect_does_not_roll_treasure_or_apply(monkeypatch):
-    choice = encounters.Choice("Open", "open", (encounters.SetFlag("changed"),
-        encounters.OpenTreasure("first_room_chest"), encounters.Combat("fight")))
-    definition = replace(encounters.ENCOUNTERS["test_guard"], id="unsupported", choices=(choice,))
+    choice = encounters.Choice(
+        "Open",
+        "open",
+        (
+            encounters.SetFlag("changed"),
+            encounters.OpenTreasure("first_room_chest"),
+            encounters.Combat("fight"),
+        ),
+    )
+    definition = replace(
+        encounters.ENCOUNTERS["test_guard"], id="unsupported", choices=(choice,)
+    )
     monkeypatch.setitem(encounters.ENCOUNTERS, definition.id, definition)
     session = GameSession(Party())
     encounters.enter_encounter(session, definition.id)
+
     def no_roll(low, high):
         raise AssertionError("treasure should not be rolled")
+
     with pytest.raises(NotImplementedError):
         encounters.resolve_encounter(session, "open", no_roll)
     assert session.event_flags == {} and session.pending_treasure is None
-    assert session.active_encounter_id == definition.id and not session.completed_encounters
+    assert (
+        session.active_encounter_id == definition.id
+        and not session.completed_encounters
+    )
 
 
 def test_bad_treasure_roll_does_not_apply_effects(monkeypatch):
-    choice = encounters.Choice("Open", "open", (encounters.SetFlag("changed"), encounters.OpenTreasure("first_room_chest")))
-    definition = replace(encounters.ENCOUNTERS["test_guard"], id="badroll", choices=(choice,))
+    choice = encounters.Choice(
+        "Open",
+        "open",
+        (encounters.SetFlag("changed"), encounters.OpenTreasure("first_room_chest")),
+    )
+    definition = replace(
+        encounters.ENCOUNTERS["test_guard"], id="badroll", choices=(choice,)
+    )
     monkeypatch.setitem(encounters.ENCOUNTERS, definition.id, definition)
     session = GameSession(Party())
     encounters.enter_encounter(session, definition.id)
@@ -64,20 +88,33 @@ def test_bad_treasure_roll_does_not_apply_effects(monkeypatch):
     assert session.active_encounter_id == definition.id
 
 
-@pytest.mark.parametrize("mutation", [
-    lambda data: data["encounters"].append(data["encounters"][0]),
-    lambda data: data["treasure_tables"].append(data["treasure_tables"][0]),
-    lambda data: data["encounters"][0].update(subtype="unknown"),
-    lambda data: data["encounters"][0].update(chance=True),
-    lambda data: data["encounters"][0].update(choices=[]),
-    lambda data: data["encounters"][-1]["choices"][0]["effects"][0].update(table_id="missing"),
-    lambda data: data["treasure_tables"][0]["entries"][0].update(maximum=7),
-    lambda data: data["treasure_tables"][0]["entries"][0]["item"].update(item_type="invalid"),
-    lambda data: data["treasure_tables"][0]["entries"][0].update(sides=True),
-    lambda data: data["encounters"][1]["saving_throw_damage"].update(saving_throw="invalid"),
-    lambda data: data["encounters"][1]["saving_throw_damage"].update(sides=1),
-    lambda data: data["encounters"][1]["saving_throw_damage"].update(modifier=-2),
-])
+@pytest.mark.parametrize(
+    "mutation",
+    [
+        lambda data: data["encounters"].append(data["encounters"][0]),
+        lambda data: data["treasure_tables"].append(data["treasure_tables"][0]),
+        lambda data: data["encounters"][0].update(subtype="unknown"),
+        lambda data: data["encounters"][0].update(chance=True),
+        lambda data: data["encounters"][0].update(choices=[]),
+        lambda data: data["encounters"][-1]["choices"][0]["effects"][0].update(
+            table_id="missing"
+        ),
+        lambda data: data["treasure_tables"][0]["entries"][0].update(maximum=7),
+        lambda data: data["treasure_tables"][0]["entries"][0]["item"].update(
+            item_type="invalid"
+        ),
+        lambda data: data["treasure_tables"][0]["entries"][0].update(sides=True),
+        lambda data: next(e for e in data["encounters"] if e["id"] == "rocks_fall")[
+            "saving_throw_damage"
+        ].update(saving_throw="invalid"),
+        lambda data: next(e for e in data["encounters"] if e["id"] == "rocks_fall")[
+            "saving_throw_damage"
+        ].update(sides=1),
+        lambda data: next(e for e in data["encounters"] if e["id"] == "rocks_fall")[
+            "saving_throw_damage"
+        ].update(modifier=-2),
+    ],
+)
 def test_invalid_data_rejected(tmp_path, mutation):
     data = json.loads(encounters.ENCOUNTER_DATA_PATH.read_text())
     mutation(data)
@@ -97,7 +134,9 @@ def test_roll_treasure_is_independent_and_returns_fresh_items():
 @pytest.mark.parametrize("facing", ["north", "east", "south", "west", None, "missing"])
 def test_teleport_authored_facing(tmp_path, facing):
     data = json.loads(encounters.ENCOUNTER_DATA_PATH.read_text())
-    effect = next(e for e in data["encounters"] if e["id"] == "entrance_door")["choices"][0]["effects"][0]
+    effect = next(e for e in data["encounters"] if e["id"] == "entrance_door")[
+        "choices"
+    ][0]["effects"][0]
     if facing == "missing":
         del effect["facing"]
     else:
@@ -109,13 +148,17 @@ def test_teleport_authored_facing(tmp_path, facing):
             encounters.load_encounters(path)
     else:
         definitions, _ = encounters.load_encounters(path)
-        assert definitions["entrance_door"].choices[0].effects[0].facing == (None if facing == "missing" else facing)
+        assert definitions["entrance_door"].choices[0].effects[0].facing == (
+            None if facing == "missing" else facing
+        )
 
 
 @pytest.mark.parametrize("facing", ["up", "NORTH", "", 1, True, [], {}])
 def test_invalid_teleport_facing_rejected(tmp_path, facing):
     data = json.loads(encounters.ENCOUNTER_DATA_PATH.read_text())
-    next(e for e in data["encounters"] if e["id"] == "entrance_door")["choices"][0]["effects"][0]["facing"] = facing
+    next(e for e in data["encounters"] if e["id"] == "entrance_door")["choices"][0][
+        "effects"
+    ][0]["facing"] = facing
     path = tmp_path / "encounters.json"
     path.write_text(json.dumps(data))
     with pytest.raises(ValueError):

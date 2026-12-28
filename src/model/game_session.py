@@ -22,6 +22,7 @@ class GameSession:
     elapsed_seconds: int = 0
     treasure_contents: dict[str, list[Item]] = field(default_factory=dict)
     encounter_report: str = ""
+    drama_roll_result: object | None = None
     pending_shop: str | None = None
     shop_states: dict = field(default_factory=dict)
 

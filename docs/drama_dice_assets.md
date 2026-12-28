@@ -11,13 +11,13 @@ by the dark violet facets and pale markings in `docs/references/roll_dialog.png`
 | Asset | Model | Icon / texture |
 | --- | --- | --- |
 | Coin flip | `coinflip.egg` | `coinflip.png`, `coin_heads.png`, `coin_tails.png` |
-| d4 | `d4.egg` | `d4.png`, `d4_faces.png` |
-| d6 | `d6.egg` | `d6.png`, `d6_faces.png` |
-| d8 | `d8.egg` | `d8.png`, `d8_faces.png` |
-| d10 ones | `d10.egg` | `d10.png`, `d10_faces.png` |
-| d10 tens | `d10_percentile_tens.egg` | `d10_percentile_tens.png`, `d10_percentile_tens_faces.png` |
-| d14 | `d14.egg` | `d14.png`, `d14_faces.png` |
-| d20 | `d20.egg` | `d20.png`, `d20_faces.png` |
+| d4 | `d4.egg` | `d4.png`, `d4_faces.png`, `d4_roll_faces.png` |
+| d6 | `d6.egg` | `d6.png`, `d6_faces.png`, `d6_roll_faces.png` |
+| d8 | `d8.egg` | `d8.png`, `d8_faces.png`, `d8_roll_faces.png` |
+| d10 ones | `d10.egg` | `d10.png`, `d10_faces.png`, `d10_roll_faces.png` |
+| d10 tens | `d10_percentile_tens.egg` | `d10_percentile_tens.png`, `d10_percentile_tens_faces.png`, `d10_percentile_tens_roll_faces.png` |
+| d12 | `d12.egg` | `d12.png`, `d12_faces.png`, `d12_roll_faces.png` |
+| d20 | `d20.egg` | `d20.png`, `d20_faces.png`, `d20_roll_faces.png` |
 | Percentile pair | — | `percentile.png` |
 
 The d6 uses classic pip arrangements rather than printed numerals. `coin_heads.png`
@@ -35,6 +35,37 @@ photographs are credited there to Numismatic Guaranty Corporation.
 The percentile ones die is marked 1–10 and the tens die 00, 10, …, 90. Treat
 the ones die's 10 as zero when combining the pair; `00` on the tens die with
 `10` on the ones die represents 100.
+
+## Result-facing die sprites
+
+Each `*_roll_faces.png` is a transparent four-column atlas of rendered die
+views. Tiles are ordered by the corresponding face texture's labels; the d6
+order is `1, 6, 2, 5, 3, 4`. The drama-roll dialog selects the tile matching
+the stored result, and percentile rolls show the tens and ones dice separately.
+Use the existing image's UV range to select a tile rather than cropping a new
+PNG for each outcome. Regenerating the dice also regenerates these sheets with
+the chosen body, marking, and edge colors.
+
+## Drama-roll encounter data
+
+Encounters with `"subtype": "drama_roll"` define the die, target, strict
+comparison, and whether the target is shown in a `drama_roll` object:
+
+```json
+"drama_roll": {
+  "die": "d20",
+  "target": 12,
+  "comparison": "above",
+  "reveal_target": true
+}
+```
+
+Supported dice are `coinflip`, `d4`, `d6`, `d8`, `d10`, `d12`, `d20`, and
+`percentile`. Targets are numeric and must be within the die's range;
+`comparison` is `above` or `below`, with equality failing either check. Set
+`reveal_target` to `false` to conceal both the target and comparison direction.
+Percentile rolls use the tens die plus the ones die, with `00` and a ones face
+of `10` representing 100. Coin values are heads = 1 and tails = 2.
 
 ## Recoloring
 
@@ -62,6 +93,6 @@ project root; quarter source images are read from this repository's
 Models are centered at the origin and use Z-up coordinates. Dice face labels
 are texture-mapped individually; keep their atlas PNGs at the relative paths
 in the `.egg` files when relocating models. The coin is a thin round disk with
-separate textured heads and tails and a faceted edge. The d14 has 14 numbered
-kite-shaped faces. Face-number placement is for presentation and does not
-specify a physical numbering or probability standard.
+separate textured heads and tails and a faceted edge. Face-number placement is
+for presentation and does not specify a physical numbering or probability
+standard.

@@ -59,21 +59,27 @@ class TestPagesPage(DirectObject):
                 values={
                     "button_text": label,
                     "callback_args": [state],
-                    "button_pos": (-.53 if column == 0 else .53, 0, .36 - row * .105),
+                    "button_pos": (
+                        -0.53 if column == 0 else 0.53,
+                        0,
+                        0.36 - row * 0.105,
+                    ),
                 },
             )
-        for index, (label, command) in enumerate((
-            ("Regenerate Sounds", self.regenerate_sounds),
-            ("Regenerate Textures", self.regenerate_textures),
-            ("Regenerate UI", self.regenerate_ui),
-        )):
+        for index, (label, command) in enumerate(
+            (
+                ("Regenerate Sounds", self.regenerate_sounds),
+                ("Regenerate Textures", self.regenerate_textures),
+                ("Regenerate UI", self.regenerate_ui),
+            )
+        ):
             self.layout_loader.instantiate_template(
                 "tool_button",
                 f"tool_option_{index}",
                 values={
                     "button_text": label,
                     "button_command": command,
-                    "button_pos": ((index - 1) * .7, 0, -.43),
+                    "button_pos": ((index - 1) * 0.7, 0, -0.43),
                 },
             )
 
@@ -83,7 +89,7 @@ class TestPagesPage(DirectObject):
 
     def regenerate_sounds(self):
         directory = ASSETS_DIR / "sfx"
-        for kind in ("footstep", "button_click"):
+        for kind in ("footstep", "button_click", "dice_roll", "coin_ting"):
             for index in range(1, 5):
                 (directory / f"{kind}_{index}.wav").unlink(missing_ok=True)
         generate_sounds(directory)
@@ -91,15 +97,28 @@ class TestPagesPage(DirectObject):
 
     def regenerate_textures(self):
         directory = ASSETS_DIR / "textures"
-        clear_generated_images(directory, ("gray_brick_[0-9]*.png", "cobblestone_road_[0-9]*.png",
-                                           "room_exit_doorway.png"))
+        clear_generated_images(
+            directory,
+            (
+                "gray_brick_[0-9]*.png",
+                "cobblestone_road_[0-9]*.png",
+                "room_exit_doorway.png",
+            ),
+        )
         textures = ensure_textures(directory)
         ensure_exit_doorway(textures["gray_brick"][0])
 
     def regenerate_ui(self):
         directory = ASSETS_DIR / "ui"
-        clear_generated_images(directory, ("graph_sheet_*.png", "hand_box_*.png", "hand_radio_*.png",
-                                           "hand_underline_*.png"))
+        clear_generated_images(
+            directory,
+            (
+                "graph_sheet_*.png",
+                "hand_box_*.png",
+                "hand_radio_*.png",
+                "hand_underline_*.png",
+            ),
+        )
         ensure_drawings(directory)
         ensure_paper(directory)
 

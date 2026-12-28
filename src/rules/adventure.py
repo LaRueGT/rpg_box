@@ -4,7 +4,12 @@ from dataclasses import dataclass
 from random import random
 
 from model.game_session import GameSession
-from model.world_map import DIRECTION_OFFSETS, FIRST_ROOM_MAP_PATH, WorldMap, load_world_map
+from model.world_map import (
+    DIRECTION_OFFSETS,
+    FIRST_ROOM_MAP_PATH,
+    WorldMap,
+    load_world_map,
+)
 from rules import encounters
 
 
@@ -44,20 +49,30 @@ class SearchResult:
 
 def search_options(session: GameSession) -> list[tuple[str, str]]:
     """List search targets in the current cell, including the facing wall."""
-    cell = FIRST_ROOM_MAP.cell_at(session.position) if session.area_id == FIRST_ROOM_ID else None
+    cell = (
+        FIRST_ROOM_MAP.cell_at(session.position)
+        if session.area_id == FIRST_ROOM_ID
+        else None
+    )
     if cell is None:
         return []
     options = [("Floor", "floor")]
     boundary = cell.boundaries.get(session.facing)
     if boundary is not None and boundary.kind == "wall":
         options.append(("Wall", "wall"))
-    options.extend((obj.search_label, obj.id) for obj in cell.objects if obj.search_label is not None)
+    options.extend(
+        (obj.search_label, obj.id)
+        for obj in cell.objects
+        if obj.search_label is not None
+    )
     return options
 
 
 def search(session: GameSession, value: object) -> SearchResult:
     """Search an available target, spending ten minutes even when nothing is found."""
-    if session.active_encounter_id is not None or not any(value == option for _, option in search_options(session)):
+    if session.active_encounter_id is not None or not any(
+        value == option for _, option in search_options(session)
+    ):
         return SearchResult(False)
     cell = FIRST_ROOM_MAP.cell_at(session.position)
     if value == "floor":
@@ -67,55 +82,71 @@ def search(session: GameSession, value: object) -> SearchResult:
     else:
         discovery = next(obj.search for obj in cell.objects if obj.id == value)
     session.elapsed_seconds += 600
-    if discovery is None or discovery.chance <= 0 or (discovery.chance < 1 and random() >= discovery.chance):
+    if (
+        discovery is None
+        or discovery.chance <= 0
+        or (discovery.chance < 1 and random() >= discovery.chance)
+    ):
         return SearchResult(True)
-    encounter = encounters.enter_encounter(session, discovery.encounter_id, allow_completed=discovery.repeat)
+    encounter = encounters.enter_encounter(
+        session, discovery.encounter_id, allow_completed=discovery.repeat
+    )
     return SearchResult(True, encounter.id if encounter else None)
 
 
 def scene_for_session(session: GameSession) -> dict[str, object]:
     """Build the small scene appropriate to the session's current area."""
     if session.area_id == DUNGEON_ENTRANCE_ID:
-        return {
-            "pages": [{
-                "art": "assets/scenes/stone_doorway.png",
-                "text": "A stone doorway stands ahead. The first room waits beyond it.",
-            }],
+        scene = {
+            "pages": [
+                {
+                    "art": "assets/scenes/stone_doorway.png",
+                    "text": "A stone doorway stands ahead. The first room waits beyond it.",
+                }
+            ],
             "choices": [{"label": "Enter the room", "value": ENTER_ROOM_CHOICE}],
         }
-    if session.area_id == FIRST_ROOM_ID:
+    elif session.area_id == FIRST_ROOM_ID:
         cell = FIRST_ROOM_MAP.cell_at(session.position)
-        return {
-            "pages": [{
-                "text": cell.description if cell is not None else "You are in the first room.",
-            }],
+        scene = {
+            "pages": [
+                {
+                    "text": cell.description
+                    if cell is not None
+                    else "You are in the first room.",
+                }
+            ],
             "choices": [],
         }
-    return {
-        "pages": [{"text": f"You are in {session.area_id.replace('_', ' ')}."}],
-        "choices": [],
-    }
+    else:
+        scene = {
+            "pages": [{"text": f"You are in {session.area_id.replace('_', ' ')}."}],
+            "choices": [],
+        }
+    if session.encounter_report:
+        scene["pages"][0]["text"] += "\n" + session.encounter_report
+    return scene
 
 
 def apply_choice(session: GameSession, choice: object) -> AdventureResult:
     """Apply a supported scene choice, leaving state unchanged otherwise."""
     if choice == EXIT_ROOM_CHOICE and session.area_id == FIRST_ROOM_ID:
-        exit_area_id = next((
-            boundary.target_area_id
-            for cell in FIRST_ROOM_MAP.cells
-            for boundary in cell.boundaries.values()
-            if boundary.kind == "doorway" and boundary.target_area_id is not None
-        ), None)
+        exit_area_id = next(
+            (
+                boundary.target_area_id
+                for cell in FIRST_ROOM_MAP.cells
+                for boundary in cell.boundaries.values()
+                if boundary.kind == "doorway" and boundary.target_area_id is not None
+            ),
+            None,
+        )
         if exit_area_id is None:
             return AdventureResult(accepted=False)
         session.area_id = exit_area_id
         session.position = (0, 0)
         session.facing = "north"
         return AdventureResult(accepted=True, scene=scene_for_session(session))
-    if (
-        choice != ENTER_ROOM_CHOICE
-        or session.area_id != DUNGEON_ENTRANCE_ID
-    ):
+    if choice != ENTER_ROOM_CHOICE or session.area_id != DUNGEON_ENTRANCE_ID:
         return AdventureResult(accepted=False)
 
     session.area_id = FIRST_ROOM_ID
@@ -127,8 +158,12 @@ def apply_choice(session: GameSession, choice: object) -> AdventureResult:
 
 def turn(session: GameSession, offset: int) -> bool:
     """Turn freely by a quarter turn left, right, or around during exploration."""
-    if (session.area_id != FIRST_ROOM_ID or session.active_encounter_id is not None
-            or session.facing not in FACING_ORDER or offset not in (-1, 1, 2)):
+    if (
+        session.area_id != FIRST_ROOM_ID
+        or session.active_encounter_id is not None
+        or session.facing not in FACING_ORDER
+        or offset not in (-1, 1, 2)
+    ):
         return False
     index = FACING_ORDER.index(session.facing)
     session.facing = FACING_ORDER[(index + offset) % len(FACING_ORDER)]
@@ -150,20 +185,30 @@ def move_forward(session: GameSession) -> MovementResult:
     next_cell = FIRST_ROOM_MAP.cell_at(next_position)
     if next_cell is not None:
         if boundary.is_traversable:
-            speed = min((member.movement_rate for member in session.party.members), default=120)
+            speed = min(
+                (member.movement_rate for member in session.party.members), default=120
+            )
             if speed <= 0:
                 return MovementResult()
             seconds = FIRST_ROOM_MAP.cell_size_feet * 600
             session.elapsed_seconds += (2 * seconds + speed) // (2 * speed)
+            session.encounter_report = ""
             session.position = next_position
             encounter = encounters.enter_encounter(session, next_cell.encounter_id)
-            return MovementResult(moved=True, encounter_id=encounter.id if encounter else None)
+            return MovementResult(
+                moved=True, encounter_id=encounter.id if encounter else None
+            )
         return MovementResult()
     if boundary.kind == "doorway":
         encounter_id = boundary.encounter_id
         if encounter_id is not None:
             encounter = encounters.enter_encounter(session, encounter_id)
-            return MovementResult(exit_area_id=boundary.target_area_id,
-                                  encounter_id=encounter.id) if encounter else MovementResult()
+            return (
+                MovementResult(
+                    exit_area_id=boundary.target_area_id, encounter_id=encounter.id
+                )
+                if encounter
+                else MovementResult()
+            )
         return MovementResult(exit_area_id=boundary.target_area_id)
     return MovementResult()

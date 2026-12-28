@@ -1,4 +1,5 @@
 """Shared DirectGUI design system using explicit Aspect2D coordinates."""
+
 from pathlib import Path
 import random
 from itertools import count
@@ -8,21 +9,37 @@ from direct.gui.DirectCheckButton import DirectCheckButton
 from direct.gui.DirectRadioButton import DirectRadioButton
 from direct.gui import DirectGuiGlobals as DGG
 from direct.task import Task
-from panda3d.core import Filename, NodePath, Point3, TextNode, TextureStage, TransparencyAttrib
+from panda3d.core import (
+    Filename,
+    NodePath,
+    Point3,
+    TextNode,
+    TextureStage,
+    TransparencyAttrib,
+)
 
 from tools.sounds.generate_sounds import generate_sounds
 
 
 def asset_path(name):
-    return str(Filename.fromOsSpecific(str(Path(__file__).resolve().parents[2] / "assets" / name)))
+    return str(
+        Filename.fromOsSpecific(
+            str(Path(__file__).resolve().parents[2] / "assets" / name)
+        )
+    )
 
 
 def drawing_options(kind):
     index = random.randint(1, 5)
-    return dict(boxImage=(asset_path(f"ui/hand_{kind}_empty_{index}.png"),
-                          asset_path(f"ui/hand_{kind}_checked_{index}.png"),
-                          asset_path(f"ui/hand_{kind}_checked_{index}.png")),
-                boxImageScale=.5, boxRelief=None)
+    return dict(
+        boxImage=(
+            asset_path(f"ui/hand_{kind}_empty_{index}.png"),
+            asset_path(f"ui/hand_{kind}_checked_{index}.png"),
+            asset_path(f"ui/hand_{kind}_checked_{index}.png"),
+        ),
+        boxImageScale=0.5,
+        boxRelief=None,
+    )
 
 
 class HandCheckButton(DirectCheckButton):
@@ -40,7 +57,7 @@ class HandRadioButton(DirectRadioButton):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.indicator.setTransparency(TransparencyAttrib.MAlpha)
-        self.indicator['text'] = (' ', ' ')
+        self.indicator["text"] = (" ", " ")
         self.initialiseoptions(HandRadioButton)
 
     def uncheck(self):
@@ -76,9 +93,14 @@ class ActionBar(DirectFrame):
     def show_choices(self, ui, prompt, choices, command):
         """Replace the bar with a prompt and buttons for arbitrary choices."""
         self.clear_items()
-        label = DirectLabel(parent=self, text=prompt, text_font=ui.label_font,
-                            text_scale=(ui.BUTTON, ui.BUTTON), text_fg=ui.PAPER,
-                            frameColor=(0, 0, 0, 0))
+        label = DirectLabel(
+            parent=self,
+            text=prompt,
+            text_font=ui.label_font,
+            text_scale=(ui.BUTTON, ui.BUTTON),
+            text_fg=ui.PAPER,
+            frameColor=(0, 0, 0, 0),
+        )
         self.addItem(label)
         for text, value in choices:
             self.addItem(ui.make_button(self, text, command, [value]))
@@ -143,12 +165,17 @@ class FittedContentFrame(DirectFrame):
             self._collapsed = False
 
         points = []
-        self._content_widgets = [widget for widget in self._content_widgets if not widget.isEmpty()]
+        self._content_widgets = [
+            widget for widget in self._content_widgets if not widget.isEmpty()
+        ]
         for widget in self._content_widgets:
             x_min, x_max, z_min, z_max = widget.getBounds()
             matrix = widget.getMat(self)
-            points.extend(matrix.xformPoint(Point3(x, 0, z))
-                          for x in (x_min, x_max) for z in (z_min, z_max))
+            points.extend(
+                matrix.xformPoint(Point3(x, 0, z))
+                for x in (x_min, x_max)
+                for z in (z_min, z_max)
+            )
         if not points:
             return
 
@@ -156,15 +183,17 @@ class FittedContentFrame(DirectFrame):
         x_max = max(point.x for point in points)
         z_min = min(point.z for point in points)
         z_max = max(point.z for point in points)
-        margin_x = min(self.fit_margin, (right - left) * .45)
-        margin_z = min(self.fit_margin, (top - bottom) * .45)
+        margin_x = min(self.fit_margin, (right - left) * 0.45)
+        margin_z = min(self.fit_margin, (top - bottom) * 0.45)
         width = max(x_max - x_min, 1e-9)
         height = max(z_max - z_min, 1e-9)
-        scale = min(1.0, (right - left - 2 * margin_x) / width,
-                    (top - bottom - 2 * margin_z) / height)
+        scale = min(
+            1.0,
+            (right - left - 2 * margin_x) / width,
+            (top - bottom - 2 * margin_z) / height,
+        )
         self.setScale(scale)
-        self.setPos(left + margin_x - x_min * scale, 0,
-                    top - margin_z - z_max * scale)
+        self.setPos(left + margin_x - x_min * scale, 0, top - margin_z - z_max * scale)
 
     def _fit_task(self, task):
         if self._destroyed or self.isEmpty():
@@ -222,10 +251,14 @@ class GuiRoot:
         if self.selection_font is None:
             raise RuntimeError(f"Unable to load selection font: {selection_font_path}")
         self.base_frame = DirectFrame(
-            frameColor=(1, 1, 1, 1), frameSize=self.screen_bounds,
-            pos=(0, 0, 0), frameTexture=str(wood_texture),
+            frameColor=(1, 1, 1, 1),
+            frameSize=self.screen_bounds,
+            pos=(0, 0, 0),
+            frameTexture=str(wood_texture),
         )
-        self.base_frame.guiItem.get_state_def(0).set_tex_scale(TextureStage.getDefault(), 1, 0.562)
+        self.base_frame.guiItem.get_state_def(0).set_tex_scale(
+            TextureStage.getDefault(), 1, 0.562
+        )
 
     def reload_sounds(self):
         """Reload sound assets and update the default click sound."""
@@ -233,66 +266,128 @@ class GuiRoot:
         loader = self.base_window.loader
         footstep_paths = sorted(sound_dir.glob("footstep_*.wav"))
         click_paths = sorted(sound_dir.glob("button_click_*.wav"))
+        dice_roll_paths = sorted(sound_dir.glob("dice_roll_*.wav"))
+        coin_ting_paths = sorted(sound_dir.glob("coin_ting_*.wav"))
         if self.base_window.sfxManagerList:
             manager = self.base_window.sfxManagerList[0]
-            for path in footstep_paths + click_paths[:1]:
+            for path in (
+                footstep_paths + click_paths[:1] + dice_roll_paths + coin_ting_paths
+            ):
                 manager.uncacheSound(Filename.fromOsSpecific(str(path)))
-        self.footstep_sounds = [loader.loadSfx(str(Filename.fromOsSpecific(str(path))))
-                                for path in footstep_paths]
-        click_sound = (loader.loadSfx(str(Filename.fromOsSpecific(str(click_paths[0]))))
-                       if click_paths else None)
+        self.footstep_sounds = [
+            loader.loadSfx(str(Filename.fromOsSpecific(str(path))))
+            for path in footstep_paths
+        ]
+        self.dice_roll_sounds = [
+            loader.loadSfx(str(Filename.fromOsSpecific(str(path))))
+            for path in dice_roll_paths
+        ]
+        self.coin_ting_sounds = [
+            loader.loadSfx(str(Filename.fromOsSpecific(str(path))))
+            for path in coin_ting_paths
+        ]
+        click_sound = (
+            loader.loadSfx(str(Filename.fromOsSpecific(str(click_paths[0]))))
+            if click_paths
+            else None
+        )
         DGG.setDefaultClickSound(click_sound)
 
     def play_footstep(self):
         if self.footstep_sounds:
             random.choice(self.footstep_sounds).play()
 
-    def make_label(self, parent, text="", scale=BODY, pos=(0, 0, 0),
-                   align=TextNode.ALeft, wordwrap=None, color=None):
-        args = dict(parent=parent, text=text, text_font=self.label_font,
-                    text_scale=(scale, scale), text_align=align, pos=pos,
-                    frameColor=(0, 0, 0, 0), text_fg=color or self.INK)
+    def play_dice_roll(self):
+        if self.dice_roll_sounds:
+            random.choice(self.dice_roll_sounds).play()
+
+    def play_coin_ting(self):
+        if self.coin_ting_sounds:
+            random.choice(self.coin_ting_sounds).play()
+
+    def make_label(
+        self,
+        parent,
+        text="",
+        scale=BODY,
+        pos=(0, 0, 0),
+        align=TextNode.ALeft,
+        wordwrap=None,
+        color=None,
+    ):
+        args = dict(
+            parent=parent,
+            text=text,
+            text_font=self.label_font,
+            text_scale=(scale, scale),
+            text_align=align,
+            pos=pos,
+            frameColor=(0, 0, 0, 0),
+            text_fg=color or self.INK,
+        )
         if wordwrap is not None:
             args["text_wordwrap"] = wordwrap
         return DirectLabel(**args)
 
-    def make_button(self, parent, text, command, extra_args=None,
-                    hotkey=False, scale=BUTTON):
+    def make_button(
+        self, parent, text, command, extra_args=None, hotkey=False, scale=BUTTON
+    ):
         """Make a uniform button; brackets visually isolate its keyboard hint."""
         shown = f"[{text[0]}] {text[1:]}" if hotkey and text else text
         return DirectButton(
-            parent=parent, text=shown, text_font=self.label_font,
-            text_scale=(scale, scale), text_fg=self.INK,
+            parent=parent,
+            text=shown,
+            text_font=self.label_font,
+            text_scale=(scale, scale),
+            text_fg=self.INK,
             frameColor=(0.78, 0.58, 0.25, 0.92),
-            frameSize=(-0.23, 0.23, -0.07, 0.07), relief=DGG.FLAT,
-            command=command, extraArgs=extra_args or [],
+            frameSize=(-0.23, 0.23, -0.07, 0.07),
+            relief=DGG.FLAT,
+            command=command,
+            extraArgs=extra_args or [],
         )
 
     def clear_gui(self):
         self.base_frame.node().removeAllChildren()
 
     def make_full_page_frame(self) -> NodePath:
-        return DirectFrame(parent=self.base_frame, frameColor=self.PANEL,
-                           frameSize=self.SAFE, pos=(0, 0, 0))
+        return DirectFrame(
+            parent=self.base_frame,
+            frameColor=self.PANEL,
+            frameSize=self.SAFE,
+            pos=(0, 0, 0),
+        )
 
     def make_grid_paper_page(self, page="character_sheet") -> NodePath:
         path = asset_path(f"ui/graph_sheet_{page}.png")
-        frame = DirectFrame(parent=self.base_frame, frameColor=(1, 1, 1, 1),
-                            frameSize=self.SAFE, pos=(0, 0, 0), frameTexture=str(path))
+        frame = DirectFrame(
+            parent=self.base_frame,
+            frameColor=(1, 1, 1, 1),
+            frameSize=self.SAFE,
+            pos=(0, 0, 0),
+            frameTexture=str(path),
+        )
         return frame
 
     def make_button_row(self, parent=None, frame_color=(0, 0, 0, 0)) -> NodePath:
         # The first cell sits just inside the physical left edge; this also
         # keeps the bar correct when the window is wider than 4:3.
-        return ActionBar(parent=parent if parent is not None else self.base_frame,
-                         frameColor=frame_color,
-                         frameSize=(0, 2.0, -0.09, 0.09),
-                         pos=(-self.screen_bounds[1] + 0.05, 0, -0.86))
+        return ActionBar(
+            parent=parent if parent is not None else self.base_frame,
+            frameColor=frame_color,
+            frameSize=(0, 2.0, -0.09, 0.09),
+            pos=(-self.screen_bounds[1] + 0.05, 0, -0.86),
+        )
 
-    def make_content_frame(self, frame_color=PANEL,
-                           frame_size=(-1.18, 1.18, -0.62, 0.70), pos=(0, 0, 0)) -> NodePath:
-        return DirectFrame(parent=self.base_frame, frameColor=frame_color,
-                           frameSize=frame_size, pos=pos)
+    def make_content_frame(
+        self, frame_color=PANEL, frame_size=(-1.18, 1.18, -0.62, 0.70), pos=(0, 0, 0)
+    ) -> NodePath:
+        return DirectFrame(
+            parent=self.base_frame,
+            frameColor=frame_color,
+            frameSize=frame_size,
+            pos=pos,
+        )
 
 
 Gui = GuiRoot

@@ -33,13 +33,55 @@ def button_click(rng, index):
     return (0.30 * tone + 0.20 * noise * np.exp(-t * 160)) * envelope
 
 
+def dice_roll(rng, index):
+    duration = 0.48 + index * 0.025
+    samples = np.zeros(int(SAMPLE_RATE * duration))
+    impact_count = 6 + index
+    onsets = np.sort(rng.uniform(0.015, duration - 0.065, impact_count))
+    for onset in onsets:
+        start = int(onset * SAMPLE_RATE)
+        length = min(int(SAMPLE_RATE * 0.065), len(samples) - start)
+        t = np.arange(length) / SAMPLE_RATE
+        noise = rng.normal(0, 1, length)
+        frequency = rng.uniform(320, 1450)
+        impact = 0.55 * noise * np.exp(-t * 95)
+        impact += 0.3 * np.sin(2 * np.pi * frequency * t) * np.exp(-t * 48)
+        samples[start : start + length] += impact
+    t = np.arange(len(samples)) / SAMPLE_RATE
+    envelope = np.minimum(t / 0.004, 1) * np.minimum((duration - t) / 0.025, 1)
+    return samples * envelope * 0.72
+
+
+def coin_ting(rng, index):
+    duration = 0.40 + index * 0.025
+    t = np.arange(int(SAMPLE_RATE * duration)) / SAMPLE_RATE
+    base_frequency = rng.uniform(1850, 2200) + index * 35
+    samples = np.zeros_like(t)
+    for ratio, amplitude, decay in ((1.0, 0.52, 9), (1.72, 0.26, 13), (2.68, 0.13, 18)):
+        frequency = base_frequency * ratio * rng.uniform(0.985, 1.015)
+        phase = rng.uniform(0, 2 * np.pi)
+        samples += (
+            amplitude * np.sin(2 * np.pi * frequency * t + phase) * np.exp(-t * decay)
+        )
+    click = rng.normal(0, 1, len(t)) * np.exp(-t * 420)
+    envelope = np.minimum(t / 0.0015, 1) * np.minimum((duration - t) / 0.025, 1)
+    return (samples + 0.12 * click) * envelope * 0.78
+
+
 def generate_sounds(output_dir=None, missing_only=False):
-    directory = (Path(output_dir) if output_dir is not None
-                 else Path(__file__).resolve().parents[3] / "assets" / "sfx")
+    directory = (
+        Path(output_dir)
+        if output_dir is not None
+        else Path(__file__).resolve().parents[3] / "assets" / "sfx"
+    )
     directory.mkdir(parents=True, exist_ok=True)
     paths = []
-    for kind, synthesize, seed in (("footstep", footstep, 100),
-                                    ("button_click", button_click, 200)):
+    for kind, synthesize, seed in (
+        ("footstep", footstep, 100),
+        ("button_click", button_click, 200),
+        ("dice_roll", dice_roll, 300),
+        ("coin_ting", coin_ting, 400),
+    ):
         for index in range(VARIANTS):
             path = directory / f"{kind}_{index + 1}.wav"
             paths.append(path)

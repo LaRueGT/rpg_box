@@ -20,7 +20,9 @@ from ui.layout import LayoutLoader, ui_layout_values
 class MatteMenu(DirectObject):
     """Display a sequence of art-and-text pages and then scene choices."""
 
-    def __init__(self, base, ui, session, scene=None, art=None, text=None, choices=None):
+    def __init__(
+        self, base, ui, session, scene=None, art=None, text=None, choices=None
+    ):
         super().__init__()
         self.base_window, self.ui, self.session = base, ui, session
         if scene is None and any(value is not None for value in (art, text, choices)):
@@ -29,32 +31,52 @@ class MatteMenu(DirectObject):
         self.pages = self._pages_from_scene(self.scene)
         self.page_index = 0
         self._finished_pages = False
+        self._modal_active = False
         self._art_card = None
         self.selected_member_index = 0
         self._character_sheet = None
         # The matte reference was 4:3, while conf.prc is now 1280x720.
         # Derive the horizontal geometry from the actual aspect ratio so the
         # scene uses the extra 16:9 width without changing its vertical rhythm.
-        half_width = min(1.68, ui.screen_bounds[1] - .08)
+        half_width = min(1.68, ui.screen_bounds[1] - 0.08)
         self.page_left, self.page_right = -half_width, half_width
-        self.divider = -.12
+        self.divider = -0.12
         self.story_width = self.page_right - self.page_left
         self.text_width = max(43, int(self.story_width * 19.5))
         layout_values = ui_layout_values(ui)
-        party_bounds = (self.divider + .04, self.page_right, .20, .76)
-        status_bounds = (self.divider + .04, self.page_right, -.22, .16)
-        layout_values.update({
-            "base_window": base,
-            "art_bounds": (self.page_left, self.divider, -.22, .76),
-            "party_bounds": party_bounds,
-            "status_bounds": status_bounds,
-            "party_heading_pos": (party_bounds[0] + .04, 0, party_bounds[3] - .08),
-            "party_hp_heading_pos": (party_bounds[1] - .04, 0, party_bounds[3] - .08),
-            "status_text_pos": (status_bounds[0] + .05, 0, status_bounds[3] - .07),
-            "story_bounds": (self.page_left, self.page_right, -.78, -.27),
-            "story_canvas_size": (self.page_left + .10, self.page_right - .10, -.50, .42),
-            "prompt_pos": (self.page_right - .05, 0, -.81),
-        })
+        party_bounds = (self.divider + 0.04, self.page_right, 0.20, 0.76)
+        status_bounds = (self.divider + 0.04, self.page_right, -0.22, 0.16)
+        layout_values.update(
+            {
+                "base_window": base,
+                "art_bounds": (self.page_left, self.divider, -0.22, 0.76),
+                "party_bounds": party_bounds,
+                "status_bounds": status_bounds,
+                "party_heading_pos": (
+                    party_bounds[0] + 0.04,
+                    0,
+                    party_bounds[3] - 0.08,
+                ),
+                "party_hp_heading_pos": (
+                    party_bounds[1] - 0.04,
+                    0,
+                    party_bounds[3] - 0.08,
+                ),
+                "status_text_pos": (
+                    status_bounds[0] + 0.05,
+                    0,
+                    status_bounds[3] - 0.07,
+                ),
+                "story_bounds": (self.page_left, self.page_right, -0.78, -0.27),
+                "story_canvas_size": (
+                    self.page_left + 0.10,
+                    self.page_right - 0.10,
+                    -0.50,
+                    0.42,
+                ),
+                "prompt_pos": (self.page_right - 0.05, 0, -0.81),
+            }
+        )
         self.layout_loader = LayoutLoader(self, ui, values=layout_values)
         self.widgets = self.layout_loader.load("matte_menu.xml")
         self.art_frame = self.widgets["art_frame"]
@@ -79,7 +101,9 @@ class MatteMenu(DirectObject):
 
     def _build_template(self, template_name, instance_name, values):
         widgets = self.layout_loader.instantiate_template(
-            template_name, instance_name, values=values,
+            template_name,
+            instance_name,
+            values=values,
         )
         return next(iter(widgets.values()))
 
@@ -92,9 +116,15 @@ class MatteMenu(DirectObject):
 
     @staticmethod
     def default_scene():
-        return {"pages": [{"art": "assets/scenes/slide1.png", "text":
-            "The road opens before you.  What waits beyond the next hill is not yet known."}],
-            "choices": []}
+        return {
+            "pages": [
+                {
+                    "art": "assets/scenes/slide1.png",
+                    "text": "The road opens before you.  What waits beyond the next hill is not yet known.",
+                }
+            ],
+            "choices": [],
+        }
 
     @staticmethod
     def _pages_from_scene(scene):
@@ -124,10 +154,12 @@ class MatteMenu(DirectObject):
         self.party_hp_labels.clear()
         self._party_revision += 1
         members = self.session.party.members
-        self.selected_member_index = min(self.selected_member_index, max(0, len(members) - 1))
+        self.selected_member_index = min(
+            self.selected_member_index, max(0, len(members) - 1)
+        )
         heading = self.widgets["party_heading"]
         hp_heading = self.widgets["hp_heading"]
-        row_top = heading.getZ() - .10
+        row_top = heading.getZ() - 0.10
         for index, member in enumerate(members):
             try:
                 ac = member.armor_class
@@ -136,10 +168,11 @@ class MatteMenu(DirectObject):
             selected = index == self.selected_member_index
             name_instance = f"party_{self._party_revision}_{index}_name"
             label = self._build_template(
-                "party_text", name_instance,
+                "party_text",
+                name_instance,
                 {
                     "party_text": f"{member.name or 'Unnamed':<18.18} {ac:>3}",
-                    "party_pos": (heading.getX(), 0, row_top - index * .06),
+                    "party_pos": (heading.getX(), 0, row_top - index * 0.06),
                     "party_align": TextNode.ALeft,
                     "party_color": (1, 1, 1, 1) if selected else self.ui.PAPER,
                 },
@@ -147,19 +180,23 @@ class MatteMenu(DirectObject):
             self._party_instances.append(name_instance)
             if selected:
                 label["text_shadow"] = (1, 1, 1, 1)
-                label.component("text0").textNode.setShadow(.04, 0)
+                label.component("text0").textNode.setShadow(0.04, 0)
             self.party_labels.append(label)
             hp_color = (1, 1, 1, 1) if selected else self.ui.PAPER
             wounded = member.max_hp > 0 and member.current_hp * 2 <= member.max_hp
             if wounded:
-                hp_color = ((1, 0, 0, 1) if member.current_hp * 4 <= member.max_hp
-                            else (1, 1, 0, 1))
+                hp_color = (
+                    (1, 0, 0, 1)
+                    if member.current_hp * 4 <= member.max_hp
+                    else (1, 1, 0, 1)
+                )
             hp_instance = f"party_{self._party_revision}_{index}_hp"
             hp_label = self._build_template(
-                "party_text", hp_instance,
+                "party_text",
+                hp_instance,
                 {
                     "party_text": str(member.current_hp),
-                    "party_pos": (hp_heading.getX(), 0, row_top - index * .06),
+                    "party_pos": (hp_heading.getX(), 0, row_top - index * 0.06),
                     "party_align": TextNode.ARight,
                     "party_color": hp_color,
                 },
@@ -167,26 +204,34 @@ class MatteMenu(DirectObject):
             self._party_instances.append(hp_instance)
             if wounded:
                 hp_label["text_shadow"] = hp_color
-                hp_label.component("text0").textNode.setShadow(.04, 0)
+                hp_label.component("text0").textNode.setShadow(0.04, 0)
             self.party_hp_labels.append(hp_label)
         if not members:
             instance_name = f"party_{self._party_revision}_empty"
-            self.party_labels.append(self._build_template(
-                "party_text", instance_name,
-                {
-                    "party_text": "(no party)",
-                    "party_pos": (heading.getX(), 0, row_top),
-                    "party_align": TextNode.ALeft,
-                    "party_color": self.ui.PAPER,
-                },
-            ))
+            self.party_labels.append(
+                self._build_template(
+                    "party_text",
+                    instance_name,
+                    {
+                        "party_text": "(no party)",
+                        "party_pos": (heading.getX(), 0, row_top),
+                        "party_align": TextNode.ALeft,
+                        "party_color": self.ui.PAPER,
+                    },
+                )
+            )
             self._party_instances.append(instance_name)
         self.party_content.fit_content()
 
     def _select_member(self, offset):
         if self.session.party.members:
-            self.selected_member_index = max(0, min(
-                self.selected_member_index + offset, len(self.session.party.members) - 1))
+            self.selected_member_index = max(
+                0,
+                min(
+                    self.selected_member_index + offset,
+                    len(self.session.party.members) - 1,
+                ),
+            )
             self._refresh_party_panel()
 
     def _view_member(self):
@@ -199,13 +244,24 @@ class MatteMenu(DirectObject):
             widget.hide()
         self.accept("adventure_sheet_back", self._close_character_sheet)
         self._character_sheet = CharacterSheet(
-            self.base_window, self.ui, members, members[self.selected_member_index],
-            back_event="adventure_sheet_back", allow_items=False)
+            self.base_window,
+            self.ui,
+            members,
+            members[self.selected_member_index],
+            back_event="adventure_sheet_back",
+            allow_items=False,
+        )
         self._character_sheet.display_character_sheet()
 
     def _scene_widgets(self):
-        return (self.art_frame, self.party_frame, self.status_frame,
-                self.story_frame, self.prompt, self.buttons)
+        return (
+            self.art_frame,
+            self.party_frame,
+            self.status_frame,
+            self.story_frame,
+            self.prompt,
+            self.buttons,
+        )
 
     def _close_character_sheet(self):
         self.ignore("adventure_sheet_back")
@@ -224,8 +280,10 @@ class MatteMenu(DirectObject):
     def _status_text(self):
         area = self.session.area_id.replace("_", " ").upper()
         x, y = self.session.position
-        return (f"AREA  {area}\nPOS   {x},{y}\nFACE  {self.session.facing.upper()}"
-                f"\nTIME  {self.session.time_display}")
+        return (
+            f"AREA  {area}\nPOS   {x},{y}\nFACE  {self.session.facing.upper()}"
+            f"\nTIME  {self.session.time_display}"
+        )
 
     def _set_art(self, art):
         if self._art_card:
@@ -240,11 +298,12 @@ class MatteMenu(DirectObject):
             if not path.is_absolute():
                 path = Path(__file__).resolve().parents[3] / path
             texture = self.base_window.loader.loadTexture(
-                str(Filename.fromOsSpecific(str(path))))
+                str(Filename.fromOsSpecific(str(path)))
+            )
         if texture is None:
             return
         card = CardMaker("scene-art")
-        card.setFrame(self.page_left + .12, self.divider - .10, -.12, .64)
+        card.setFrame(self.page_left + 0.12, self.divider - 0.10, -0.12, 0.64)
         self._art_card = self.art_frame.attachNewNode(card.generate())
         self._art_card.setTexture(texture)
 
@@ -256,20 +315,28 @@ class MatteMenu(DirectObject):
         # DirectLabel wraps at render time, so include wrapped lines when
         # sizing the canvas; otherwise long prose would be clipped without a
         # useful scrollbar.
-        wrapped_lines = sum(max(1, len(textwrap.wrap(line, width=self.text_width))) for line in lines)
+        wrapped_lines = sum(
+            max(1, len(textwrap.wrap(line, width=self.text_width))) for line in lines
+        )
         line_count = max(8, wrapped_lines + 1)
-        canvas_left = self.page_left + .10
-        canvas_right = self.page_right - .10
-        self.story_frame["canvasSize"] = (canvas_left, canvas_right, -line_count * .065, .42)
+        canvas_left = self.page_left + 0.10
+        canvas_right = self.page_right - 0.10
+        self.story_frame["canvasSize"] = (
+            canvas_left,
+            canvas_right,
+            -line_count * 0.065,
+            0.42,
+        )
         self._story_revision += 1
         self._story_instance = f"story_{self._story_revision}"
         self.story_label = self._build_template(
-            "story_text", self._story_instance,
+            "story_text",
+            self._story_instance,
             {
                 "story_canvas": self.story_frame.getCanvas(),
                 "story_text": str(text or ""),
                 "story_width": self.text_width,
-                "story_pos": (canvas_left + .02, 0, .35),
+                "story_pos": (canvas_left + 0.02, 0, 0.35),
             },
         )
         self.story_frame.verticalScroll["value"] = 0
@@ -297,13 +364,16 @@ class MatteMenu(DirectObject):
             self.layout_loader.forget_instance(instance_name)
         self._button_instances.clear()
         self._add_button("View", self._view_member)
-        if (isinstance(self.scene, dict) and self.scene.get("show_choices_immediately")
-                and self.page_index == len(self.pages) - 1):
+        if (
+            isinstance(self.scene, dict)
+            and self.scene.get("show_choices_immediately")
+            and self.page_index == len(self.pages) - 1
+        ):
             self._finished_pages = True
             self._show_choices()
 
     def advance(self):
-        if self._finished_pages:
+        if self._modal_active or self._finished_pages:
             return
         if self.page_index < len(self.pages) - 1:
             self.page_index += 1
@@ -324,14 +394,18 @@ class MatteMenu(DirectObject):
             if isinstance(choice, str):
                 label, value = choice, choice
             else:
-                label, value = choice.get("label", "Choose"), choice.get("value", choice)
+                label, value = (
+                    choice.get("label", "Choose"),
+                    choice.get("value", choice),
+                )
             self._add_button(label, self.handle_choice, value)
 
     def _add_button(self, label, command, value=None):
         self._button_revision += 1
         instance_name = f"scene_button_{self._button_revision}"
         self._build_template(
-            "scene_button", instance_name,
+            "scene_button",
+            instance_name,
             {
                 "button_text": label,
                 "button_command": command,
@@ -344,6 +418,8 @@ class MatteMenu(DirectObject):
         messenger.send("matte_menu_choice", [choice])
 
     def handle_back(self):
+        if self._modal_active:
+            return
         messenger.send("main_menu_requested")
 
     def destroy(self):

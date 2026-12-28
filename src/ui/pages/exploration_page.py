@@ -4,9 +4,22 @@ from pathlib import Path
 
 from direct.showbase.MessengerGlobal import messenger
 from PIL import Image
-from panda3d.core import (AmbientLight, CardMaker, DirectionalLight, Filename, Geom,
-                          GeomVertexArrayFormat, GeomVertexFormat, GeomVertexWriter,
-                          InternalName, PandaNode, Shader, TextNode, Texture, TextureStage)
+from panda3d.core import (
+    AmbientLight,
+    CardMaker,
+    DirectionalLight,
+    Filename,
+    Geom,
+    GeomVertexArrayFormat,
+    GeomVertexFormat,
+    GeomVertexWriter,
+    InternalName,
+    PandaNode,
+    Shader,
+    TextNode,
+    Texture,
+    TextureStage,
+)
 
 from model.world_map import DIRECTION_OFFSETS
 from rules import adventure
@@ -20,7 +33,7 @@ TILE_SIZE = adventure.FIRST_ROOM_MAP.cell_size_feet
 WALL_HEIGHT = 7
 VIEW_HEIGHT = 480
 EYE_HEIGHT = 1.65
-SKY_BLUE = (.48, .72, .92, 1)
+SKY_BLUE = (0.48, 0.72, 0.92, 1)
 FACING_OFFSETS = DIRECTION_OFFSETS
 CAMERA_HEADINGS = {
     "north": 0,
@@ -34,10 +47,22 @@ ENCOUNTER_SIGNPOSTS = (
     ("test_guard", "Test Character", (3, 0), 0),
     ("first_room_treasure", "Treasure", (3, 0), 0),
     ("rocks_fall", "Rocks Fall", (3, 0), 0),
+    ("test_coinflip", "Coin Flip", (3, 0), 0),
+    ("test_d4", "D4 Roll", (3, 0), 0),
+    ("test_d6", "D6 Roll", (3, 0), 0),
+    ("test_d8", "D8 Roll", (3, 0), 0),
+    ("test_d10", "D10 Roll", (3, 0), 0),
+    ("test_d12", "D12 Roll", (3, 0), 0),
+    ("test_d20", "D20 Roll", (3, 0), 0),
+    ("test_percentile", "Percentile", (3, 0), 0),
 )
-SIGNPOST_MODEL = Path(__file__).resolve().parents[3] / "assets/models/encounter_signpost.egg"
+SIGNPOST_MODEL = (
+    Path(__file__).resolve().parents[3] / "assets/models/encounter_signpost.egg"
+)
 
-STONE_SHADER = Shader.make(Shader.SL_GLSL, vertex="""
+STONE_SHADER = Shader.make(
+    Shader.SL_GLSL,
+    vertex="""
 #version 120
 uniform mat4 p3d_ModelViewProjectionMatrix;
 uniform mat4 p3d_ViewMatrix;
@@ -57,7 +82,8 @@ void main() {
     binormal = normalize(p3d_NormalMatrix * p3d_Binormal);
     light_direction = normalize((p3d_ViewMatrix * vec4(-15.0, -20.0, 35.0, 0.0)).xyz);
 }
-""", fragment="""
+""",
+    fragment="""
 #version 120
 uniform sampler2D p3d_Texture0;
 uniform sampler2D p3d_Texture1;
@@ -78,7 +104,8 @@ void main() {
     stone.rgb *= 1.0 - 0.65 * grid_line * floor_grid;
     gl_FragColor = stone * vec4(lighting, surface_alpha);
 }
-""")
+""",
+)
 
 
 class RoomViewportMixin:
@@ -86,10 +113,14 @@ class RoomViewportMixin:
 
     FLOOR_GRID_ENABLED = False
 
-    def _init_room_viewport(self, base, ui, texture_paths, viewport_parent, layout_name):
+    def _init_room_viewport(
+        self, base, ui, texture_paths, viewport_parent, layout_name
+    ):
         self.base_window = base
         self.ui = ui
-        self._room = self.base_window.render.attachNewNode(PandaNode("exploration-room"))
+        self._room = self.base_window.render.attachNewNode(
+            PandaNode("exploration-room")
+        )
         self._buffer = None
         self._camera = None
         self._viewport_texture = None
@@ -101,10 +132,13 @@ class RoomViewportMixin:
             self._load_texture(self._texture_path(texture_paths, "gray_brick", index))
             for index in range(2)
         ]
-        self._exit_texture = self._load_texture(ensure_exit_doorway(
-            self._texture_path(texture_paths, "gray_brick", 1)))
+        self._exit_texture = self._load_texture(
+            ensure_exit_doorway(self._texture_path(texture_paths, "gray_brick", 1))
+        )
         self._floor_textures = [
-            self._load_texture(self._texture_path(texture_paths, "cobblestone_road", index))
+            self._load_texture(
+                self._texture_path(texture_paths, "cobblestone_road", index)
+            )
             for index in range(2)
         ]
         self._build_room()
@@ -127,15 +161,26 @@ class RoomViewportMixin:
         texture.setMagfilter(Texture.FTLinear)
         image = make_normal_map(path).transpose(Image.Transpose.FLIP_TOP_BOTTOM)
         normal = Texture("stone-normal")
-        normal.setup2dTexture(image.width, image.height, Texture.TUnsignedByte, Texture.FRgb8)
+        normal.setup2dTexture(
+            image.width, image.height, Texture.TUnsignedByte, Texture.FRgb8
+        )
         normal.setRamImageAs(image.tobytes(), "RGB")
         normal.setMinfilter(Texture.FTLinear)
         normal.setMagfilter(Texture.FTLinear)
         self._normal_maps[texture] = normal
         return texture
 
-    def _make_surface(self, name, frame, position, texture, heading=0, pitch=0,
-                      texture_scale=(1, 1), floor_grid=0.0):
+    def _make_surface(
+        self,
+        name,
+        frame,
+        position,
+        texture,
+        heading=0,
+        pitch=0,
+        texture_scale=(1, 1),
+        floor_grid=0.0,
+    ):
         card = CardMaker(name)
         card.setFrame(*frame)
         surface = self._room.attachNewNode(card.generate())
@@ -169,10 +214,10 @@ class RoomViewportMixin:
     def _build_lighting(self):
         lights = self._room.attachNewNode("exploration-lights")
         ambient = AmbientLight("exploration-ambient")
-        ambient.setColor((.42, .42, .42, 1))
+        ambient.setColor((0.42, 0.42, 0.42, 1))
         self._room.setLight(lights.attachNewNode(ambient))
         sun = DirectionalLight("exploration-shadow-light")
-        sun.setColor((.85, .82, .76, 1))
+        sun.setColor((0.85, 0.82, 0.76, 1))
         sun.setShadowCaster(True, 1024, 1024)
         sun.getLens().setFilmSize(50, 50)
         sun.getLens().setNearFar(1, 100)
@@ -186,11 +231,15 @@ class RoomViewportMixin:
         for cell in world_map.cells:
             x = (cell.x - 1) * TILE_SIZE - half_tile
             y = (cell.y - 1) * TILE_SIZE - half_tile
-            texture = self._floor_textures[(cell.x + cell.y) % len(self._floor_textures)]
+            texture = self._floor_textures[
+                (cell.x + cell.y) % len(self._floor_textures)
+            ]
             self._make_surface(
                 f"floor-{cell.id}",
                 (-half_tile, half_tile, -half_tile, half_tile),
-                (x, y, 0), texture, pitch=-90,
+                (x, y, 0),
+                texture,
+                pitch=-90,
                 floor_grid=1.0 if self.FLOOR_GRID_ENABLED else 0.0,
             )
 
@@ -217,51 +266,75 @@ class RoomViewportMixin:
                     position, heading = (center_x - half_tile, center_y, 0), 90
 
                 is_doorway = boundary.kind == "doorway"
-                texture = self._exit_texture if is_doorway else self._wall_textures[
-                    cell.id % len(self._wall_textures)
-                ]
+                texture = (
+                    self._exit_texture
+                    if is_doorway
+                    else self._wall_textures[cell.id % len(self._wall_textures)]
+                )
                 self._make_surface(
-                    f"boundary-{cell.id}-{direction}", wall_frame, position, texture,
-                    heading=heading, texture_scale=(.5, 1) if is_doorway else (1, 1),
+                    f"boundary-{cell.id}-{direction}",
+                    wall_frame,
+                    position,
+                    texture,
+                    heading=heading,
+                    texture_scale=(0.5, 1) if is_doorway else (1, 1),
                 )
 
         for cell in world_map.cells:
             for item in cell.objects:
-                model_path = Path(__file__).resolve().parents[3] / "assets" / "models" / item.model
-                model = self.base_window.loader.loadModel(str(Filename.fromOsSpecific(str(model_path))))
+                model_path = (
+                    Path(__file__).resolve().parents[3]
+                    / "assets"
+                    / "models"
+                    / item.model
+                )
+                model = self.base_window.loader.loadModel(
+                    str(Filename.fromOsSpecific(str(model_path)))
+                )
                 if model is None or model.isEmpty():
                     raise RuntimeError(f"Unable to load model: {model_path}")
                 model.setName(item.id)
                 model.reparentTo(self._room)
                 lower, upper = model.getTightBounds()
-                model.setPos((cell.x - 1) * TILE_SIZE - half_tile - (lower.x + upper.x) / 2,
-                             (cell.y - 1) * TILE_SIZE - half_tile - (lower.y + upper.y) / 2,
-                             -lower.z)
+                model.setPos(
+                    (cell.x - 1) * TILE_SIZE - half_tile - (lower.x + upper.x) / 2,
+                    (cell.y - 1) * TILE_SIZE - half_tile - (lower.y + upper.y) / 2,
+                    -lower.z,
+                )
 
         self._build_encounter_signposts(world_map)
 
     def _build_encounter_signposts(self, world_map):
         for encounter_id, label, offset, heading in ENCOUNTER_SIGNPOSTS:
             for cell in world_map.cells:
-                discoveries = (obj.search.encounter_id for obj in cell.objects if obj.search)
+                discoveries = (
+                    obj.search.encounter_id for obj in cell.objects if obj.search
+                )
                 if cell.encounter_id == encounter_id or encounter_id in discoveries:
-                    self._place_encounter_signpost(cell, encounter_id, label, offset, heading)
+                    self._place_encounter_signpost(
+                        cell, encounter_id, label, offset, heading
+                    )
 
     def _place_encounter_signpost(self, cell, encounter_id, label, offset, heading):
         sign = self._room.attachNewNode(f"signpost-{encounter_id}")
-        sign.setPos((cell.x - 1.5) * TILE_SIZE + offset[0],
-                    (cell.y - 1.5) * TILE_SIZE + offset[1], 0)
+        sign.setPos(
+            (cell.x - 1.5) * TILE_SIZE + offset[0],
+            (cell.y - 1.5) * TILE_SIZE + offset[1],
+            0,
+        )
         sign.setH(heading)
         if SIGNPOST_MODEL.is_file():
-            model = self.base_window.loader.loadModel(str(Filename.fromOsSpecific(str(SIGNPOST_MODEL))))
+            model = self.base_window.loader.loadModel(
+                str(Filename.fromOsSpecific(str(SIGNPOST_MODEL)))
+            )
             if model is None or model.isEmpty():
                 raise RuntimeError(f"Unable to load model: {SIGNPOST_MODEL}")
             model.reparentTo(sign)
         else:
             # Temporary in-scene stand-in until the authored model is available.
             for name, frame, color in (
-                ("post", (-.1, .1, 0, 1.75), (.35, .18, .07, 1)),
-                ("parchment", (-.8, .8, 1.65, 2.75), (.9, .8, .6, 1)),
+                ("post", (-0.1, 0.1, 0, 1.75), (0.35, 0.18, 0.07, 1)),
+                ("parchment", (-0.8, 0.8, 1.65, 2.75), (0.9, 0.8, 0.6, 1)),
             ):
                 card = CardMaker(name)
                 card.setFrame(*frame)
@@ -273,16 +346,21 @@ class RoomViewportMixin:
         text.setFont(self.ui.selection_font)
         text.setText(label)
         text.setAlign(TextNode.ACenter)
-        text.setTextColor(.12, .07, .03, 1)
+        text.setTextColor(0.12, 0.07, 0.03, 1)
         text.setWordwrap(8)
         label_node = sign.attachNewNode(text)
         lower, upper = label_node.getTightBounds()
         if lower is not None and upper is not None:
             width, height = upper.x - lower.x, upper.z - lower.z
-            scale = min(.4, 1.5 / width if width else .4, 1.0 / height if height else .4)
+            scale = min(
+                0.4, 1.5 / width if width else 0.4, 1.0 / height if height else 0.4
+            )
             label_node.setScale(scale)
-            label_node.setPos(-(lower.x + upper.x) * scale / 2, -.16,
-                              2.2 - (lower.z + upper.z) * scale / 2)
+            label_node.setPos(
+                -(lower.x + upper.x) * scale / 2,
+                -0.16,
+                2.2 - (lower.z + upper.z) * scale / 2,
+            )
 
     def _build_viewport_layout(self, viewport_parent, layout_name):
         self.viewport_layout = LayoutLoader(
@@ -334,7 +412,9 @@ class ExplorationPage(MatteMenu, RoomViewportMixin):
         super().__init__(base, ui, session, scene=scene)
         self._exit_pending = False
         self._search_pending = False
-        self._init_room_viewport(base, ui, texture_paths, self.art_frame, self.VIEWPORT_LAYOUT)
+        self._init_room_viewport(
+            base, ui, texture_paths, self.art_frame, self.VIEWPORT_LAYOUT
+        )
         self._sync_view()
 
     def _bind_inputs(self):
@@ -352,7 +432,9 @@ class ExplorationPage(MatteMenu, RoomViewportMixin):
             EYE_HEIGHT,
         )
         self._camera.setH(CAMERA_HEADINGS[self.session.facing])
-        self._shadow_light.setPos(self._camera.getX() - 15, self._camera.getY() - 20, 35)
+        self._shadow_light.setPos(
+            self._camera.getX() - 15, self._camera.getY() - 20, 35
+        )
         self._shadow_light.lookAt(self._camera.getX(), self._camera.getY(), 0)
         self._refresh_party_panel()
         self.status_label["text"] = self._status_text()
@@ -361,21 +443,25 @@ class ExplorationPage(MatteMenu, RoomViewportMixin):
         movement = adventure.move_forward(self.session)
         if movement.moved:
             self.ui.play_footstep()
+            self._dismiss_exit_prompt()
+            self._sync_view()
         if movement.encounter_id is not None:
             messenger.send("encounter_started", [movement.encounter_id])
             return
         if movement.exit_area_id is not None:
             self._exit_pending = True
-            self._set_story("The doorway leads back outside. Would you like to exit the room?")
+            self._set_story(
+                "The doorway leads back outside. Would you like to exit the room?"
+            )
             self.prompt["text"] = ""
             self.buttons.clear_items()
-            self._add_button("Exit room", self.handle_choice, adventure.EXIT_ROOM_CHOICE)
+            self._add_button(
+                "Exit room", self.handle_choice, adventure.EXIT_ROOM_CHOICE
+            )
             self._add_button("View", self._view_member)
             return
         if not movement.moved:
             return
-        self._dismiss_exit_prompt()
-        self._sync_view()
         self.show_scene(adventure.scene_for_session(self.session))
 
     def _turn_left(self):
@@ -425,8 +511,12 @@ class ExplorationPage(MatteMenu, RoomViewportMixin):
             return
         self._exit_pending = False
         self._search_pending = True
-        self.buttons.show_choices(self.ui, "Search Where?",
-                                  adventure.search_options(self.session), self._search)
+        self.buttons.show_choices(
+            self.ui,
+            "Search Where?",
+            adventure.search_options(self.session),
+            self._search,
+        )
         self._add_button("View", self._view_member)
 
     def _search(self, choice):

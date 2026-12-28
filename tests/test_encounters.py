@@ -1,15 +1,17 @@
 """Encounter triggers, session state, and the exploration-to-scene loop."""
 
 from dataclasses import replace
+from unittest.mock import Mock
 
 import pytest
 from direct.showbase.MessengerGlobal import messenger
 from direct.showbase.ShowBase import ShowBase
-from panda3d.core import loadPrcFileData
+from panda3d.core import PNMImage, TextureStage, loadPrcFileData
 
 from model.game_session import GameSession
 from model.party import Party
 from rules import adventure, encounters
+from ui.drama_roll_dialog import DramaRollDialog, face_uv_range
 
 
 def test_test_encounter_triggers_once_per_session():
@@ -31,12 +33,14 @@ def test_test_encounter_triggers_once_per_session():
 
 
 def test_repeatable_and_chance_encounters(monkeypatch):
-    test = replace(encounters.ENCOUNTERS["test_guard"], id="chance", once=False, chance=.5)
+    test = replace(
+        encounters.ENCOUNTERS["test_guard"], id="chance", once=False, chance=0.5
+    )
     monkeypatch.setitem(encounters.ENCOUNTERS, test.id, test)
     session = GameSession(Party())
     assert encounters.enter_encounter(session, "missing") is None
-    assert encounters.enter_encounter(session, "chance", lambda: .5) is None
-    assert encounters.enter_encounter(session, "chance", lambda: .49) == test
+    assert encounters.enter_encounter(session, "chance", lambda: 0.5) is None
+    assert encounters.enter_encounter(session, "chance", lambda: 0.49) == test
     assert encounters.enter_encounter(session, "chance", lambda: 0) is None
     assert encounters.resolve_encounter(session, "resolve")
     assert encounters.enter_encounter(session, "chance", lambda: 0) == test
@@ -47,26 +51,45 @@ def test_repeatable_and_chance_encounters(monkeypatch):
 def test_choice_roll_branches_and_invalid_ranges():
     damage = encounters.Damage("front", 3)
     reward = encounters.ItemReward("key", "front")
-    roll = encounters.DiceRoll(6, (
-        encounters.RollOutcome(2, 6, (damage,)),
-        encounters.RollOutcome(7, 12, (reward,)),
-    ), count=2)
+    roll = encounters.DiceRoll(
+        6,
+        (
+            encounters.RollOutcome(2, 6, (damage,)),
+            encounters.RollOutcome(7, 12, (reward,)),
+        ),
+        count=2,
+    )
     choice = encounters.Choice("Try", "try", (encounters.SetFlag("tried"),), roll)
-    assert encounters.choice_effects(choice, lambda low, high: 1) == (encounters.SetFlag("tried"), damage)
-    assert encounters.choice_effects(choice, lambda low, high: 6) == (encounters.SetFlag("tried"), reward)
+    assert encounters.choice_effects(choice, lambda low, high: 1) == (
+        encounters.SetFlag("tried"),
+        damage,
+    )
+    assert encounters.choice_effects(choice, lambda low, high: 6) == (
+        encounters.SetFlag("tried"),
+        reward,
+    )
     with pytest.raises(ValueError):
         encounters.choice_effects(choice, lambda low, high: 7)
     with pytest.raises(ValueError):
-        encounters.DiceRoll(6, (encounters.RollOutcome(1, 3), encounters.RollOutcome(3, 6)))
+        encounters.DiceRoll(
+            6, (encounters.RollOutcome(1, 3), encounters.RollOutcome(3, 6))
+        )
     with pytest.raises(ValueError):
         encounters.DiceRoll(6, (encounters.RollOutcome(1, 5),))
 
 
 def test_unimplemented_effect_does_not_partially_resolve(monkeypatch):
-    choice = encounters.Choice("Fight", "fight", (
-        encounters.Teleport("elsewhere", (1, 1), "north"), encounters.Combat("ambush"),
-    ))
-    definition = replace(encounters.ENCOUNTERS["test_guard"], id="ambush", choices=(choice,))
+    choice = encounters.Choice(
+        "Fight",
+        "fight",
+        (
+            encounters.Teleport("elsewhere", (1, 1), "north"),
+            encounters.Combat("ambush"),
+        ),
+    )
+    definition = replace(
+        encounters.ENCOUNTERS["test_guard"], id="ambush", choices=(choice,)
+    )
     monkeypatch.setitem(encounters.ENCOUNTERS, definition.id, definition)
     session = GameSession(Party())
     encounters.enter_encounter(session, "ambush")
@@ -81,12 +104,18 @@ def test_unimplemented_effect_does_not_partially_resolve(monkeypatch):
 def test_teleport_facing_and_legacy_default(monkeypatch, facing, expected):
     effect = encounters.Teleport("elsewhere", (3, 4), facing)
     choice = encounters.Choice("Go", "go", (effect,))
-    definition = replace(encounters.ENCOUNTERS["test_guard"], id="portal", choices=(choice,))
+    definition = replace(
+        encounters.ENCOUNTERS["test_guard"], id="portal", choices=(choice,)
+    )
     monkeypatch.setitem(encounters.ENCOUNTERS, definition.id, definition)
     session = GameSession(Party(), facing="south")
     encounters.enter_encounter(session, definition.id)
     assert encounters.resolve_encounter(session, "go")
-    assert (session.area_id, session.position, session.facing) == ("elsewhere", (3, 4), expected)
+    assert (session.area_id, session.position, session.facing) == (
+        "elsewhere",
+        (3, 4),
+        expected,
+    )
 
 
 def test_teleport_constructor_validates_facing():
@@ -140,11 +169,193 @@ def test_encounter_exploration_ui_round_trip():
         assert fsm.state == "Combat"
         combat_page = fsm.combat_page
         assert "COMBAT TEST" in combat_page.story_label["text"]
-        done = next(button for button in combat_page.buttons._items
-                    if button["text"] == "Done")
+        done = next(
+            button for button in combat_page.buttons._items if button["text"] == "Done"
+        )
         done["command"](*done["extraArgs"])
         assert fsm.state == "Exploration"
         assert fsm.combat_page is None
+    finally:
+        if fsm is not None:
+            fsm.request("Off")
+        base.destroy()
+
+
+def test_drama_roll_dialog_locks_exploration_and_resumes_without_rerolling():
+    from master_fsm import MasterFSM
+
+    loadPrcFileData("", "window-type offscreen\naudio-library-name null")
+    base = ShowBase()
+    fsm = None
+    try:
+        fsm = MasterFSM(base)
+        fsm.adventure_party.members.append(fsm._make_test_character())
+        adventure.apply_choice(fsm.game_session, adventure.ENTER_ROOM_CHOICE)
+        fsm.game_session.position = (2, 15)
+        fsm.game_session.facing = "north"
+        fsm.request("Exploration")
+
+        messenger.send("w")
+        assert fsm.state == "Exploration"
+        assert fsm.game_session.position == (2, 16)
+        exploration = fsm.exploration_page
+        cell_size = adventure.FIRST_ROOM_MAP.cell_size_feet
+        assert tuple(exploration._camera.getPos()) == pytest.approx(
+            (cell_size / 2, 14.5 * cell_size, 1.65)
+        )
+        assert exploration._camera.getH() == pytest.approx(0)
+        assert "POS   2,16" in exploration.status_label["text"]
+        assert fsm.game_session.active_encounter_id == "test_coinflip"
+        dialog = fsm.drama_roll_dialog
+        assert dialog is not None
+        play_coin_ting = Mock()
+        dialog.ui.play_coin_ting = play_coin_ting
+        play_dice_roll = Mock()
+        dialog.ui.play_dice_roll = play_dice_roll
+        assert dialog.target_label["text"] == "Target: Roll above 1"
+        assert dialog.roll_button.isHidden() is False
+        assert dialog.continue_button.isHidden()
+
+        base.graphicsEngine.renderFrame()
+        screenshot = PNMImage()
+        assert base.win.getScreenshot(screenshot)
+        aspect = base.getAspectRatio()
+        panel_pixel = screenshot.getXel(
+            screenshot.getXSize() // 2, screenshot.getYSize() // 2
+        )
+        button_x = round(((-0.27 / aspect) + 1) * screenshot.getXSize() / 2)
+        continue_x = round(((0.27 / aspect) + 1) * screenshot.getXSize() / 2)
+        button_y = round(((1 + 0.47) * screenshot.getYSize() / 2))
+        button_pixel = tuple(screenshot.getXel(button_x, button_y))
+        continue_pixel = tuple(screenshot.getXel(continue_x, button_y))
+        assert min(panel_pixel) > 0.45
+        assert max(button_pixel) > 0.5
+        assert button_pixel != continue_pixel
+
+        messenger.send("w")
+        messenger.send("a")
+        messenger.send("escape")
+        assert fsm.state == "Exploration"
+        assert fsm.game_session.position == (2, 16)
+        assert fsm.game_session.facing == "north"
+
+        dialog.roll_button["command"](*dialog.roll_button["extraArgs"])
+        result = fsm.game_session.drama_roll_result
+        assert result is not None
+        play_coin_ting.assert_called_once()
+        play_dice_roll.assert_not_called()
+        expected = "SUCCESS" if result.success else "FAILURE"
+        assert dialog.outcome_label["text"] == expected
+        assert dialog.roll_button.isHidden()
+        assert not dialog.continue_button.isHidden()
+        base.graphicsEngine.renderFrame()
+        result_screenshot = PNMImage()
+        assert base.win.getScreenshot(result_screenshot)
+        hidden_button_pixel = tuple(result_screenshot.getXel(button_x, button_y))
+        shown_continue_pixel = tuple(result_screenshot.getXel(continue_x, button_y))
+        assert (
+            max(
+                abs(before - after)
+                for before, after in zip(button_pixel, hidden_button_pixel)
+            )
+            > 0.05
+        )
+        assert (
+            max(
+                abs(before - after)
+                for before, after in zip(continue_pixel, shown_continue_pixel)
+            )
+            > 0.05
+        )
+        dialog.roll_button["command"](*dialog.roll_button["extraArgs"])
+        assert fsm.game_session.drama_roll_result is result
+        play_coin_ting.assert_called_once()
+        play_dice_roll.assert_not_called()
+
+        fsm.request("Main")
+        assert fsm.drama_roll_dialog is None
+        assert fsm.game_session.drama_roll_result is result
+        fsm.main_begin_adventuring()
+        assert fsm.state == "Exploration"
+        dialog = fsm.drama_roll_dialog
+        assert dialog.result is result
+        assert dialog.roll_button.isHidden()
+        dialog.roll_button["command"](*dialog.roll_button["extraArgs"])
+        assert fsm.game_session.drama_roll_result is result
+
+        dialog.continue_button["command"](*dialog.continue_button["extraArgs"])
+        assert fsm.drama_roll_dialog is None
+        assert fsm.game_session.active_encounter_id is None
+        assert fsm.game_session.drama_roll_result is None
+        story = fsm.exploration_page.story_label["text"]
+        assert ("Success" if result.success else "Failure") in story
+        assert "Heads" in story or "Tails" in story
+
+        messenger.send("a")
+        messenger.send("w")
+        assert fsm.game_session.position == (1, 16)
+        exploration = fsm.exploration_page
+        assert tuple(exploration._camera.getPos()) == pytest.approx(
+            (-cell_size / 2, 14.5 * cell_size, 1.65)
+        )
+        assert exploration._camera.getH() == pytest.approx(90)
+        assert "POS   1,16" in exploration.status_label["text"]
+        assert fsm.game_session.active_encounter_id == "test_d4"
+        assert fsm.drama_roll_dialog is not None
+    finally:
+        if fsm is not None:
+            fsm.request("Off")
+        base.destroy()
+
+
+def test_drama_roll_dialog_can_overlay_a_matte_encounter():
+    from master_fsm import MasterFSM
+
+    loadPrcFileData("", "window-type offscreen\naudio-library-name null")
+    base = ShowBase()
+    fsm = None
+    try:
+        fsm = MasterFSM(base)
+        fsm.adventure_party.members.append(fsm._make_test_character())
+        encounters.enter_encounter(fsm.game_session, "test_d4")
+        fsm.main_begin_adventuring()
+
+        assert fsm.state == "Encounter"
+        assert fsm.matte_menu_page._modal_active
+        dialog = fsm.drama_roll_dialog
+        assert dialog is not None
+        dialog.roll_button["command"](*dialog.roll_button["extraArgs"])
+        result = fsm.game_session.drama_roll_result
+        assert result is not None
+        u0, u1, v0, v1 = face_uv_range("d4", result.value)
+        stage = TextureStage.getDefault()
+        assert tuple(dialog.image.getTexScale(stage)) == pytest.approx(
+            (u1 - u0, v1 - v0)
+        )
+        assert tuple(dialog.image.getTexOffset(stage)) == pytest.approx((u0, v0))
+        restored = DramaRollDialog(
+            base,
+            fsm.ui,
+            encounters.ENCOUNTERS["test_d4"],
+            lambda: result,
+            lambda: None,
+            result=result,
+        )
+        assert restored.roll_button.isHidden()
+        assert not restored.continue_button.isHidden()
+        assert tuple(restored.image.getTexScale(stage)) == pytest.approx(
+            (u1 - u0, v1 - v0)
+        )
+        assert tuple(restored.image.getTexOffset(stage)) == pytest.approx((u0, v0))
+        restored.destroy()
+        dialog.continue_button["command"](*dialog.continue_button["extraArgs"])
+
+        assert fsm.state == "MatteMenu"
+        assert fsm.game_session.active_encounter_id is None
+        assert (
+            "Success" if result.success else "Failure"
+        ) in fsm.matte_menu_page.story_label["text"]
+        assert not fsm.matte_menu_page._modal_active
     finally:
         if fsm is not None:
             fsm.request("Off")

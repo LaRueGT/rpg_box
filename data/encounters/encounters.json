@@ -5,6 +5,54 @@
       "art": "assets/characters/chainmail_guard.png", "text": "test encounter!", "once": true
     },
     {
+      "id": "test_coinflip", "name": "Coin flip", "subtype": "drama_roll",
+      "art": "assets/scenes/stone_doorway.png",
+      "text": "A worn quarter lies on the signpost. Flip it and see whether fortune favors you.",
+      "drama_roll": {"die": "coinflip", "target": 1, "comparison": "above", "reveal_target": true}
+    },
+    {
+      "id": "test_d4", "name": "Four-sided die", "subtype": "drama_roll",
+      "art": "assets/scenes/stone_doorway.png",
+      "text": "The signpost asks you to roll a four-sided die and beat the halfway mark.",
+      "drama_roll": {"die": "d4", "target": 2, "comparison": "above", "reveal_target": true}
+    },
+    {
+      "id": "test_d6", "name": "Six-sided die", "subtype": "drama_roll",
+      "art": "assets/scenes/stone_doorway.png",
+      "text": "Try your luck with a classic six-sided die; higher rolls pass the test.",
+      "drama_roll": {"die": "d6", "target": 3.6, "comparison": "above", "reveal_target": true}
+    },
+    {
+      "id": "test_d8", "name": "Eight-sided die", "subtype": "drama_roll",
+      "art": "assets/scenes/stone_doorway.png",
+      "text": "A carved rune challenges you to roll above the threshold on an eight-sided die.",
+      "drama_roll": {"die": "d8", "target": 4.8, "comparison": "above", "reveal_target": true}
+    },
+    {
+      "id": "test_d10", "name": "Ten-sided die", "subtype": "drama_roll",
+      "art": "assets/scenes/stone_doorway.png",
+      "text": "A ten-sided die waits beside a short inscription: exceed the target to succeed.",
+      "drama_roll": {"die": "d10", "target": 6, "comparison": "above", "reveal_target": true}
+    },
+    {
+      "id": "test_d12", "name": "Twelve-sided die", "subtype": "drama_roll",
+      "art": "assets/scenes/stone_doorway.png",
+      "text": "Roll the twelve-sided die. Only a result above the marked threshold will pass.",
+      "drama_roll": {"die": "d12", "target": 7.2, "comparison": "above", "reveal_target": true}
+    },
+    {
+      "id": "test_d20", "name": "Twenty-sided die", "subtype": "drama_roll",
+      "art": "assets/scenes/stone_doorway.png",
+      "text": "The twenty-sided die is ready for a familiar test of skill and luck.",
+      "drama_roll": {"die": "d20", "target": 12, "comparison": "above", "reveal_target": true}
+    },
+    {
+      "id": "test_percentile", "name": "Percentile dice", "subtype": "drama_roll",
+      "art": "assets/scenes/stone_doorway.png",
+      "text": "Roll both ten-sided dice together: one gives the tens and the other the ones.",
+      "drama_roll": {"die": "percentile", "target": 60, "comparison": "above", "reveal_target": true}
+    },
+    {
       "id": "rocks_fall", "name": "Rocks fall", "subtype": "trap",
       "art": "assets/scenes/stone_doorway.png", "text": "Rocks fall from the ceiling!",
       "saving_throw_damage": {"saving_throw": "paralysis_petrify", "sides": 4},

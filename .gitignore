@@ -23,3 +23,5 @@ __pycache__/
 /assets/textures/room_exit_doorway.png
 /assets/sfx/footstep_*.wav
 /assets/sfx/button_click_*.wav
+/assets/sfx/dice_roll_*.wav
+/assets/sfx/coin_ting_*.wav

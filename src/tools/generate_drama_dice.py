@@ -205,6 +205,19 @@ def _icosahedron() -> tuple[tuple[Point, ...], tuple[Face, ...]]:
     return vertices, _orient_faces(vertices, faces)
 
 
+def _dodecahedron() -> tuple[tuple[Point, ...], tuple[Face, ...]]:
+    """Build the dodecahedral dual of the icosahedron for a twelve-sided die."""
+    ico_vertices, ico_faces = _icosahedron()
+    vertices = tuple(
+        _center(ico_vertices[index] for index in face) for face in ico_faces
+    )
+    faces = tuple(
+        tuple(index for index, face in enumerate(ico_faces) if vertex in face)
+        for vertex in range(len(ico_vertices))
+    )
+    return vertices, _orient_faces(vertices, faces)
+
+
 def _trapezohedron(sides: int = 5) -> tuple[tuple[Point, ...], tuple[Face, ...]]:
     apex_height = 1.15
     ring_height = (
@@ -428,7 +441,7 @@ def _project(
 
 
 def _draw_die_icon(
-    path: Path,
+    path: Path | None,
     vertices: tuple[Point, ...],
     faces: tuple[Face, ...],
     labels: tuple[str, ...],
@@ -437,12 +450,17 @@ def _draw_die_icon(
     edge: Color,
     pips: bool = False,
     size: int = ICON_SIZE,
+    view: Point | None = None,
 ) -> Image.Image:
     image = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     draw = ImageDraw.Draw(image)
-    view = _normalize((3.2, -4.4, 3.3))
+    view = _normalize(view or (3.2, -4.4, 3.3))
     global_up = (0.0, 0.0, 1.0)
-    right = _normalize(_cross(global_up, view))
+    right_vector = _cross(global_up, view)
+    if _dot(right_vector, right_vector) < 1e-8:
+        global_up = (0.0, 1.0, 0.0)
+        right_vector = _cross(global_up, view)
+    right = _normalize(right_vector)
     up = _normalize(_cross(view, right))
     visible = []
     for face_index, face in enumerate(faces):
@@ -503,9 +521,58 @@ def _draw_die_icon(
                 mark,
                 min_size=14,
             )
-    path.parent.mkdir(parents=True, exist_ok=True)
-    image.save(path)
+    if path is not None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        image.save(path)
     return image
+
+
+def _roll_view(vertices: tuple[Point, ...], face: Face) -> Point:
+    return _normalize(
+        _cross(
+            _sub(vertices[face[1]], vertices[face[0]]),
+            _sub(vertices[face[2]], vertices[face[0]]),
+        )
+    )
+
+
+def _make_roll_face_atlas(
+    path: Path,
+    vertices: tuple[Point, ...],
+    faces: tuple[Face, ...],
+    labels: tuple[str, ...],
+    body: Color,
+    mark: Color,
+    edge: Color,
+    pips: bool = False,
+) -> None:
+    rows = math.ceil(len(faces) / ATLAS_COLUMNS)
+    atlas = Image.new(
+        "RGBA", (ATLAS_COLUMNS * TILE_SIZE, rows * TILE_SIZE), (0, 0, 0, 0)
+    )
+    for index, face in enumerate(faces):
+        view = _roll_view(vertices, face)
+        tile = _draw_die_icon(
+            None,
+            vertices,
+            faces,
+            labels,
+            body,
+            mark,
+            edge,
+            pips,
+            size=TILE_SIZE,
+            view=view,
+        )
+        atlas.alpha_composite(
+            tile,
+            (
+                index % ATLAS_COLUMNS * TILE_SIZE,
+                index // ATLAS_COLUMNS * TILE_SIZE,
+            ),
+        )
+    path.parent.mkdir(parents=True, exist_ok=True)
+    atlas.save(path)
 
 
 def _draw_coin_face(path: Path, side: str, metal: Color) -> Image.Image:
@@ -652,12 +719,12 @@ def generate_assets(
         "d6": (*_cube(), ("1", "6", "2", "5", "3", "4"), True),
         "d8": (*_octahedron(), tuple(str(value) for value in range(1, 9)), False),
         "d10": (*_trapezohedron(), tuple(str(value) for value in range(1, 11)), False),
+        "d12": (*_dodecahedron(), tuple(str(value) for value in range(1, 13)), False),
         "d10_percentile_tens": (
             *_trapezohedron(),
             tuple(f"{value:02}" for value in range(0, 100, 10)),
             False,
         ),
-        "d14": (*_trapezohedron(7), tuple(str(value) for value in range(1, 15)), False),
         "d20": (*_icosahedron(), tuple(str(value) for value in range(1, 21)), False),
     }
     for name, (vertices, faces, labels, pips) in dice.items():
@@ -673,9 +740,21 @@ def generate_assets(
         )
         icon_path = texture_dir / f"{name}.png"
         _draw_die_icon(icon_path, vertices, faces, labels, body, mark, edge, pips)
+        roll_faces_path = texture_dir / f"{name}_roll_faces.png"
+        _make_roll_face_atlas(
+            roll_faces_path,
+            vertices,
+            faces,
+            labels,
+            body,
+            mark,
+            edge,
+            pips,
+        )
         generated[name] = model_path
         generated[f"{name}_icon"] = icon_path
         generated[f"{name}_faces"] = image_path
+        generated[f"{name}_roll_faces"] = roll_faces_path
 
     heads = texture_dir / "coin_heads.png"
     tails = texture_dir / "coin_tails.png"
