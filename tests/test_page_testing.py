@@ -7,6 +7,7 @@ from direct.showbase.ShowBase import ShowBase
 from panda3d.core import loadPrcFileData
 
 import master_fsm
+import ui_fsm
 from master_fsm import MasterFSM
 from model.game_session import GameSession
 from model.party import Party
@@ -118,10 +119,10 @@ def test_startup_path_respects_test_flag_and_generates_sheet_assets(
     monkeypatch, enabled, expected_state, expected_assets
 ):
     calls = []
-    monkeypatch.setattr(master_fsm, "ENABLE_TEST_PAGES", enabled)
+    monkeypatch.setattr(ui_fsm, "ENABLE_TEST_PAGES", enabled)
     monkeypatch.setattr(master_fsm.gui, "GuiRoot", lambda base: object())
-    monkeypatch.setattr(master_fsm, "ensure_drawings", lambda: calls.append("drawings"))
-    monkeypatch.setattr(master_fsm, "ensure_paper", lambda: calls.append("paper"))
+    monkeypatch.setattr(ui_fsm, "ensure_drawings", lambda: calls.append("drawings"))
+    monkeypatch.setattr(ui_fsm, "ensure_paper", lambda: calls.append("paper"))
     monkeypatch.setattr(MasterFSM, "request", lambda self, state: calls.append(state))
 
     MasterFSM(object())
@@ -209,7 +210,7 @@ def test_selecting_a_page_starts_a_test_session_and_requests_its_state(
 ):
     from rules import adventure
 
-    monkeypatch.setattr(master_fsm, "ENABLE_TEST_PAGES", True)
+    monkeypatch.setattr(ui_fsm, "ENABLE_TEST_PAGES", True)
     fsm = make_fsm()
 
     MasterFSM.handle_test_page_selected(fsm, target)
@@ -248,7 +249,7 @@ def test_test_session_uses_valid_sample_character_and_does_not_change_live_objec
     from model.pcclass import PCClass
     from model.race import Race
 
-    monkeypatch.setattr(master_fsm, "ENABLE_TEST_PAGES", True)
+    monkeypatch.setattr(ui_fsm, "ENABLE_TEST_PAGES", True)
     fsm = make_fsm()
     original_characters = fsm.character_list
     original_party = fsm.adventure_party
@@ -286,7 +287,7 @@ def test_test_session_uses_valid_sample_character_and_does_not_change_live_objec
 
 
 def test_f10_returns_to_picker_and_restores_original_state(monkeypatch):
-    monkeypatch.setattr(master_fsm, "ENABLE_TEST_PAGES", True)
+    monkeypatch.setattr(ui_fsm, "ENABLE_TEST_PAGES", True)
     fsm = make_fsm()
     original_state = (fsm.character_list, fsm.adventure_party, fsm.game_session)
     fsm._start_test_page_session()
@@ -300,7 +301,7 @@ def test_f10_returns_to_picker_and_restores_original_state(monkeypatch):
 
 
 def test_test_main_menu_button_restores_sandbox_before_opening_picker(monkeypatch):
-    monkeypatch.setattr(master_fsm, "ENABLE_TEST_PAGES", True)
+    monkeypatch.setattr(ui_fsm, "ENABLE_TEST_PAGES", True)
     fsm = make_fsm()
     original_state = (fsm.character_list, fsm.adventure_party, fsm.game_session)
     fsm._start_test_page_session()
@@ -314,7 +315,7 @@ def test_test_main_menu_button_restores_sandbox_before_opening_picker(monkeypatc
 
 
 def test_disabled_test_page_navigation_is_rejected(monkeypatch):
-    monkeypatch.setattr(master_fsm, "ENABLE_TEST_PAGES", False)
+    monkeypatch.setattr(ui_fsm, "ENABLE_TEST_PAGES", False)
     fsm = make_fsm()
 
     MasterFSM.handle_test_page_selected(fsm, "Exploration")
@@ -327,8 +328,8 @@ def test_disabled_test_page_navigation_is_rejected(monkeypatch):
 
 @pytest.mark.parametrize("state", ["Exploration", "Combat"])
 def test_exploration_test_page_builds_a_party_in_the_sandbox(monkeypatch, state):
-    monkeypatch.setattr(master_fsm, "ENABLE_TEST_PAGES", True)
-    monkeypatch.setattr(master_fsm, "ensure_textures", lambda: None)
+    monkeypatch.setattr(ui_fsm, "ENABLE_TEST_PAGES", True)
+    monkeypatch.setattr(ui_fsm, "ensure_textures", lambda: None)
     fsm = make_fsm()
     original_party = fsm.adventure_party
     fsm.handle_test_page_selected(state)
@@ -359,20 +360,24 @@ def test_all_page_destinations_render_and_return_in_offscreen_fsm(
     from tools.generate_paper import ensure_paper
     from tools.generate_textures import ensure_textures
     from ui import gui
+    import adventure_fsm
     from ui.pages import chargen_page, exploration_page, test_pages_page
 
     def asset_path(name):
         return str(Filename.fromOsSpecific(str(tmp_path / name)))
 
-    monkeypatch.setattr(master_fsm, "ENABLE_TEST_PAGES", True)
+    monkeypatch.setattr(ui_fsm, "ENABLE_TEST_PAGES", True)
     monkeypatch.setattr(
-        master_fsm, "ensure_drawings", lambda: ensure_drawings(tmp_path / "ui")
+        ui_fsm, "ensure_drawings", lambda: ensure_drawings(tmp_path / "ui")
     )
     monkeypatch.setattr(
-        master_fsm, "ensure_paper", lambda: ensure_paper(tmp_path / "ui")
+        ui_fsm, "ensure_paper", lambda: ensure_paper(tmp_path / "ui")
     )
     monkeypatch.setattr(
-        master_fsm, "ensure_textures", lambda: ensure_textures(tmp_path / "textures")
+        ui_fsm, "ensure_textures", lambda: ensure_textures(tmp_path / "textures")
+    )
+    monkeypatch.setattr(
+        adventure_fsm, "ensure_textures", lambda: ensure_textures(tmp_path / "textures")
     )
     monkeypatch.setattr(gui, "asset_path", asset_path)
     monkeypatch.setattr(chargen_page, "asset_path", asset_path)

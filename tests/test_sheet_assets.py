@@ -9,7 +9,7 @@ from ui.pages.chargen_page import Chargen
 from ui.pages import chargen_page
 from model.character import Character
 from master_fsm import MasterFSM
-import master_fsm
+import ui_fsm
 
 
 def test_default_sheet_assets_create_ui_directory(tmp_path, monkeypatch):
@@ -44,8 +44,8 @@ def test_generated_assets_are_preserved_and_missing_files_recreated(tmp_path):
 
 def test_intro_generation_runs_once_even_if_intro_is_skipped(monkeypatch):
     calls = []
-    monkeypatch.setattr(master_fsm, "ensure_drawings", lambda: calls.append("drawings"))
-    monkeypatch.setattr(master_fsm, "ensure_paper", lambda: calls.append("paper"))
+    monkeypatch.setattr(ui_fsm, "ensure_drawings", lambda: calls.append("drawings"))
+    monkeypatch.setattr(ui_fsm, "ensure_paper", lambda: calls.append("paper"))
     fsm = object.__new__(MasterFSM)
     fsm._sheet_assets_ready = False
     fsm.request = lambda state: calls.append(state)

@@ -13,7 +13,7 @@ def test_chest_resolution_distribution_and_resume(monkeypatch):
     assert encounters.enter_encounter(session, "first_room_treasure")
     requests = []
     fsm = SimpleNamespace(game_session=session, adventure_party=party, request=requests.append)
-    monkeypatch.setattr("master_fsm.ensure_textures", lambda: None)
+    monkeypatch.setattr("adventure_fsm.ensure_textures", lambda: None)
 
     MasterFSM.handle_encounter_choice(fsm, "open")
     assert requests == ["TreasureManagement"]
@@ -36,7 +36,7 @@ def test_empty_treasure_still_routes_to_distribution(monkeypatch):
     session = GameSession(party, area_id=adventure.FIRST_ROOM_ID, pending_treasure=[])
     requests = []
     fsm = SimpleNamespace(game_session=session, adventure_party=party, request=requests.append)
-    monkeypatch.setattr("master_fsm.ensure_textures", lambda: None)
+    monkeypatch.setattr("adventure_fsm.ensure_textures", lambda: None)
     MasterFSM.main_begin_adventuring(fsm)
     assert requests == ["TreasureManagement"]
 
@@ -51,9 +51,9 @@ def test_shop_screen_entry_resume_and_exit(monkeypatch):
     fsm = SimpleNamespace(game_session=session, adventure_party=party,
                           request=requests.append, accept=lambda *args: None,
                           base_window=None, ui=None, handle_treasure_done=lambda: None)
-    monkeypatch.setattr("master_fsm.ensure_textures", lambda: None)
+    monkeypatch.setattr("adventure_fsm.ensure_textures", lambda: None)
     monkeypatch.setattr(encounters, "resolve_encounter", lambda session, choice: True)
-    monkeypatch.setattr("master_fsm.item_management_page.ItemManagement",
+    monkeypatch.setattr("adventure_fsm.item_management_page.ItemManagement",
                         lambda *args, **kwargs: SimpleNamespace(display=lambda: calls.append(kwargs)))
 
     MasterFSM.handle_encounter_choice(fsm, "enter")

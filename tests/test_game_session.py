@@ -267,13 +267,13 @@ def test_master_fsm_does_not_transition_after_rejected_choice():
 
 
 def test_master_fsm_resumes_exploration_when_adventuring_again(monkeypatch):
-    import master_fsm
+    import adventure_fsm
     from master_fsm import MasterFSM
 
     session = GameSession(Party())
     adventure.apply_choice(session, adventure.ENTER_ROOM_CHOICE)
     calls = []
-    monkeypatch.setattr(master_fsm, "ensure_textures", lambda: calls.append("textures"))
+    monkeypatch.setattr(adventure_fsm, "ensure_textures", lambda: calls.append("textures"))
     fsm = SimpleNamespace(
         adventure_party=SimpleNamespace(members=[object()]),
         game_session=session,
@@ -286,7 +286,7 @@ def test_master_fsm_resumes_exploration_when_adventuring_again(monkeypatch):
 
 
 def test_matte_menu_generates_doorway_asset_before_display(monkeypatch):
-    import master_fsm
+    import adventure_fsm
     from master_fsm import MasterFSM
 
     calls = []
@@ -298,9 +298,9 @@ def test_matte_menu_generates_doorway_asset_before_display(monkeypatch):
         def display(self):
             calls.append("display")
 
-    monkeypatch.setattr(master_fsm, "ensure_stone_doorway",
+    monkeypatch.setattr(adventure_fsm, "ensure_stone_doorway",
                         lambda: calls.append("doorway"))
-    monkeypatch.setattr(master_fsm.matte_menu_page, "MatteMenu", PageStub)
+    monkeypatch.setattr(adventure_fsm.matte_menu_page, "MatteMenu", PageStub)
     fsm = SimpleNamespace(
         accept=lambda event, handler: None,
         handle_party_done=lambda: None,

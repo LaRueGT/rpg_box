@@ -18,7 +18,7 @@ def test_begin_and_resume_entrance_encounter(monkeypatch):
     session = GameSession(Party())
     door = replace(encounters.ENCOUNTERS["test_guard"], id="entrance_door", once=False)
     monkeypatch.setitem(encounters.ENCOUNTERS, door.id, door)
-    monkeypatch.setattr("master_fsm.ensure_textures", lambda: None)
+    monkeypatch.setattr("adventure_fsm.ensure_textures", lambda: None)
     requests = []
     fsm = SimpleNamespace(adventure_party=SimpleNamespace(members=[object()]),
                           game_session=session, request=requests.append)

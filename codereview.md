@@ -218,7 +218,7 @@ Tiny ShowBase launcher. It loads `config/conf.prc` by relative path, so the proc
 The highest-priority structural file. Panda FSM naming (`enterMain`, `exitCover`) is required and well understood. The surrounding Python is doing too many jobs. Copied routing, test-character construction, drama-roll modal ownership, and direct mutation of `page._modal_active` are the main risks. Page objects for several states are discarded after creation, so exit handlers cannot call `destroy()`.
 
 **`update_date.py`**  
-A leftover stub. The cover already reads the commit date from Git. This file can be removed when convenient.
+ [x] A leftover stub. The cover already reads the commit date from Git. This file can be removed when convenient.
 
 ### Model
 
