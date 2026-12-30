@@ -1,3 +1,19 @@
+# Summary
+
+The spaghetti risk is concentrated in a few hubs that every new feature currently passes through:
+
+- **`MasterFSM`** (768 lines) mixes navigation, adventure routing, drama-roll presentation, asset setup, and test-session fixtures.
+- **`encounters.py`** (800 lines) is loader, schema, and runtime engine in one file.
+- **`Character` / `Inventory`** keep two item types, model→rules imports, and direct list mutation of `party.members`.
+- **First-room identity** is compiled into movement, search, rendering, combat, and FSM routing.
+
+A few correctness issues showed up while reading the rules against `docs/`:
+
+- Prime-requisite XP uses `15 <= score <= 15`, so 13–14 get no +5% bonus.
+- Paladin/Ranger alignment requirements from `docs/classes.txt` are not enforced.
+- `docs/encounters.md` describes a different `rocks_fall` trap than the code and tests.
+- Chargen Next is available before the first page is complete, and the character sheet still recalculates saves while rendering.
+
 # RPG Box code review
 
 Review date: 2026-12-30
