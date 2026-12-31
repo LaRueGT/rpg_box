@@ -5,7 +5,6 @@ import math
 from pathlib import Path
 
 from model.encounter import (
-    DRAMA_DIE_SIDES,
     ENCOUNTER_SUBTYPES,
     Choice,
     Combat,
@@ -26,6 +25,7 @@ from model.encounter import (
 from model.item import Item, ItemType
 from model.saving_throw import SavingThrow
 from model.shop import ShopDefinition
+from rules.dice import DIE_SIDES
 
 
 ENCOUNTER_DATA_PATH = (
@@ -64,7 +64,7 @@ def _drama_roll_definition(raw):
         ("die", "target", "comparison", "reveal_target"),
     )
     die = _string(raw["die"], "drama die")
-    if die not in DRAMA_DIE_SIDES:
+    if die not in DIE_SIDES:
         raise ValueError(f"unknown drama die: {die}")
     target_value = raw["target"]
     if isinstance(target_value, bool) or not isinstance(target_value, (int, float)):
@@ -73,7 +73,7 @@ def _drama_roll_definition(raw):
         target = float(target_value)
     except OverflowError as exc:
         raise ValueError("drama target must be a finite number") from exc
-    if not math.isfinite(target) or not 1 <= target <= DRAMA_DIE_SIDES[die]:
+    if not math.isfinite(target) or not 1 <= target <= DIE_SIDES[die]:
         raise ValueError("drama target must be within the die range")
     comparison = _string(raw["comparison"], "drama comparison")
     if comparison not in ("above", "below"):

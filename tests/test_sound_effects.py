@@ -122,7 +122,7 @@ def test_default_click_sound_is_used_by_direct_buttons():
 def test_footstep_selects_a_variation(monkeypatch):
     sounds = [Mock(), Mock()]
     ui = SimpleNamespace(footstep_sounds=sounds)
-    monkeypatch.setattr("ui.gui.random.choice", lambda choices: choices[1])
+    monkeypatch.setattr("rules.dice.variant_number", lambda count: 2)
     GuiRoot.play_footstep(ui)
     sounds[0].play.assert_not_called()
     sounds[1].play.assert_called_once()
@@ -132,7 +132,7 @@ def test_footstep_selects_a_variation(monkeypatch):
 def test_dice_roll_selects_a_variation(monkeypatch):
     sounds = [Mock(), Mock()]
     ui = SimpleNamespace(dice_roll_sounds=sounds)
-    monkeypatch.setattr("ui.gui.random.choice", lambda choices: choices[1])
+    monkeypatch.setattr("rules.dice.variant_number", lambda count: 2)
     GuiRoot.play_dice_roll(ui)
     sounds[0].play.assert_not_called()
     sounds[1].play.assert_called_once()
@@ -142,7 +142,7 @@ def test_dice_roll_selects_a_variation(monkeypatch):
 def test_coin_ting_selects_a_variation(monkeypatch):
     sounds = [Mock(), Mock()]
     ui = SimpleNamespace(coin_ting_sounds=sounds)
-    monkeypatch.setattr("ui.gui.random.choice", lambda choices: choices[1])
+    monkeypatch.setattr("rules.dice.variant_number", lambda count: 2)
     GuiRoot.play_coin_ting(ui)
     sounds[0].play.assert_not_called()
     sounds[1].play.assert_called_once()

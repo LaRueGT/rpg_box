@@ -15,6 +15,7 @@ The guiding rule is: prove one complete play loop before expanding the world. Ev
 -    Shared UI styling and reusable bottom action bar
 -    Initial equipment/inventory model and equipment rules
 -    Foundational ability, encumbrance, combat, saving throw, and leveling rules
+-    `src/rules/dice.py` owns all in-game rolls, chance checks, and random choices, with injectable rollers for deterministic tests (see `docs/dice.md`)
 -    Rules/UI separation is started; model and rules do not depend on Panda3D
 -    `MasterFSM` remains the Panda3D state switcher; menu and test-page screens live in `ui_fsm.py`, party/encounter/inventory flow lives in `adventure_fsm.py`, and the combat test-view lifecycle lives in `combat_fsm.py`
 -    In-memory `GameSession` and entrance choice leading to a basic 3D room viewport
@@ -107,7 +108,7 @@ Morale, missile attacks, and spell effects remain explicit in the round order an
 ### Existing foundations, dependencies, and open decisions
 
 - `GameSession` currently holds adventure location, encounter IDs, flags, and clock, but no combat state. The encounter `Combat` effect is a definition, not an executable combat lifecycle. Keep the future state dedicated and rules-owned: `rules/encounters/combat.py`, `adventure_fsm.py`, and `combat_fsm.py` start and resolve it; `CombatPage` only presents it and sends actions.
-- Reuse `rules/combat_rules.py`'s THAC0 table/lookup, `rules/ability_rules.py`'s Strength, Dexterity, and initiative modifiers, `rules/equipment_rules.py`'s descending armor/shield calculations, and `Character.damage_taken`/`current_hp`. `Item` and `data/tables/weapons_table.csv` currently have no weapon damage dice.
+- Reuse `rules/dice.py` for every roll, `rules/combat_rules.py`'s THAC0 table/lookup, `rules/ability_rules.py`'s Strength, Dexterity, and initiative modifiers, `rules/equipment_rules.py`'s descending armor/shield calculations, and `Character.damage_taken`/`current_hp`. `Item` and `data/tables/weapons_table.csv` currently have no weapon damage dice.
 - `Character.movement_rate` and `rules/encumbrance_rules.py` represent exploration/turn movement; `data/tables/movement_table.csv` separately records encounter rates. `WorldMap` cells are ten feet and `WorldMap.boundary_at` describes their edges, so tactical five-foot positions must bridge rather than replace the existing exploration map. `rules/combat_spawning.py` already provides party/enemy placement on five-foot squares, but not active combat state, movement, or resolution.
 - Resolve before implementation: the exact OSE reference/edition and 1e refinements; initiative dice, modifiers and ties; how the ten-second round affects the session clock; morale triggers, whose Morale score is checked, and flee versus surrender outcomes; five-foot adjacency, diagonals, occupancy and movement costs; clear-path rules and the number/timing of Retreat reactions; source and representation for weapon damage; attack-roll edge cases; zero-HP outcomes; enemy definitions/stats; and combat exit/victory/defeat handoff. Keep these as decisions, not assumed implemented rules.
 

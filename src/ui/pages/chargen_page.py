@@ -9,10 +9,9 @@ from model import pcclass
 from model import race
 from model.character import Character
 from rules import character_creation
-from rules import combat_rules, leveling_rules
+from rules import combat_rules, dice, leveling_rules
 from direct.task.TaskManagerGlobal import taskMgr
 from ui.gui import asset_path, drawing_options
-import random
 
 from ui.layout import LayoutLoader, ui_layout_values
 
@@ -134,7 +133,7 @@ class Chargen(DirectObject):
         text_pos = heading["text_pos"]
         text_x = heading.getX(parent) + text_pos[0]
         text_z = heading.getZ(parent) + text_pos[1]
-        variant = random.randint(1, 5)
+        variant = dice.variant_number(5)
         underline = OnscreenImage(
             parent=parent,
             image=asset_path(f"ui/hand_underline_{variant}.png"),
@@ -482,7 +481,7 @@ class Chargen(DirectObject):
         instance_name = "name_entry_row"
         self.layout_loader.instantiate_template(
             "name_entry_row", instance_name,
-            values={"entry_image": asset_path(f"ui/hand_underline_{random.randint(1, 5)}.png")},
+            values={"entry_image": asset_path(f"ui/hand_underline_{dice.variant_number(5)}.png")},
         )
         self.name_entry = self.layout_loader.widgets[f"{instance_name}.name_entry"]
         self.name_entry.setTransparency(TransparencyAttrib.MAlpha)

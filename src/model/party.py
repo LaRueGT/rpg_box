@@ -1,5 +1,4 @@
 from model import race, alignment, pcclass, character
-from rules import dice
 
 class Party:
     def __init__(self):

@@ -3,6 +3,7 @@ from model.character import Character
 from rules import dice
 from rules.ability_rules import constitution_hit_points
 from rules.combat_rules import SAVING_THROW_TYPES, get_saving_throw_values
+from rules.dice import RollDie
 
 
 def update_saving_throws(character: Character) -> dict[str, int | None]:
@@ -38,7 +39,9 @@ def set_class_level(character: Character, class_index: int, level: int) -> None:
     character.level[class_index] = level
     update_saving_throws(character)
 
-def roll_hp_for_character(character: Character) -> None:
+def roll_hp_for_character(
+    character: Character, roll_die: RollDie | None = None
+) -> None:
     update_saving_throws(character)
     num_classes = len(character.char_classes)
     if num_classes == 0:
@@ -51,10 +54,11 @@ def roll_hp_for_character(character: Character) -> None:
         class_level = character.level[class_index] if class_index < len(character.level) else 1
         quantity, size = pcclass.get_hit_die(charclass, class_level)
         for _ in range(quantity):
-            die_roll = dice.roll(1, size)
             # Reroll 1s once if level is 3 or less.
-            if class_level <= 3 and die_roll == 1:
-                die_roll = dice.roll(1, size)
+            if class_level <= 3:
+                die_roll = dice.roll_with_reroll(size, (1,), roll_die)
+            else:
+                die_roll = dice.roll_one(size, roll_die)
             total += constitution_hit_points(die_roll, character.constitution)
 
     # Divide the final pool by the number of classes.

@@ -6,6 +6,7 @@ from direct.gui.DirectGui import DirectFrame
 from direct.gui.OnscreenImage import OnscreenImage
 from panda3d.core import TextureStage, TransparencyAttrib
 
+from rules.dice import coin_side, percentile_faces
 from tools.generate_drama_dice import generate_assets
 from ui.gui import asset_path
 
@@ -44,22 +45,6 @@ def face_uv_range(die, value):
         1 - (row + 1) / rows,
         1 - row / rows,
     )
-
-
-def percentile_face_values(value):
-    """Return the displayed tens and ones faces for a 1–100 result."""
-    if not 1 <= value <= 100:
-        raise ValueError("Percentile results must be between 1 and 100")
-    tens = 0 if value == 100 else value // 10 * 10
-    ones = value % 10 or 10
-    return tens, ones
-
-
-def coin_face_name(value):
-    """Return the visible coin side for a coin-flip result."""
-    if value not in (1, 2):
-        raise ValueError("Coin results must be 1 (heads) or 2 (tails)")
-    return "heads" if value == 1 else "tails"
 
 
 class DramaRollDialog:
@@ -159,12 +144,12 @@ class DramaRollDialog:
     def show_result(self, result):
         self.result = result
         if result.die == "coinflip":
-            face = coin_face_name(result.value)
+            face = coin_side(result.value)
             self.image.setImage(asset_path(f"textures/drama_dice/coin_{face}.png"))
             self.image.setTransparency(TransparencyAttrib.MAlpha)
             self.roll_label["text"] = f"The coin landed {face}."
         elif result.die == "percentile":
-            tens_value, ones_value = percentile_face_values(result.value)
+            tens_value, ones_value = percentile_faces(result.value)
             self.image.setPos(-0.70, 0, 0.04)
             self.image.setScale(0.13, 1, 0.13)
             self._show_die_face(self.image, "d10_percentile_tens", tens_value)

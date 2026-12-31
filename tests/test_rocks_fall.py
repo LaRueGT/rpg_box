@@ -7,7 +7,7 @@ from model.game_session import GameSession
 from model.party import Party
 from model.saving_throw import SavingThrow
 from model.pcclass import PCClass
-from rules import adventure, encounter_data, encounter_rules, leveling_rules
+from rules import adventure, dice, encounter_data, encounter_rules, leveling_rules
 
 
 def test_rocks_fall_rolls_for_each_member_and_only_once(monkeypatch):
@@ -21,7 +21,7 @@ def test_rocks_fall_rolls_for_each_member_and_only_once(monkeypatch):
         party.members.append(character)
     game = GameSession(party, area_id=adventure.FIRST_ROOM_ID, position=(2, 8))
     rolls = iter((15, 14, 4, 16))
-    monkeypatch.setattr(encounter_rules, "randint", lambda low, high: next(rolls))
+    monkeypatch.setattr(dice, "default_roll_die", lambda low, high: next(rolls))
 
     assert adventure.move_forward(game).encounter_id == "rocks_fall"
     assert [member.current_hp for member in party.members] == [10, 6, 10]

@@ -3,14 +3,13 @@
 The `item_reward` effect is parsed but cannot run yet.
 """
 
-from random import randint
-
 from model.encounter import Encounter, ItemReward, OpenTreasure
 from model.game_session import GameSession
 from model.item import Item
-from rules import encounter_data
+from rules import dice, encounter_data
 from rules.encounters import shared
-from rules.encounters.shared import ApplyEffects, RollDie
+from rules.dice import RollDie
+from rules.encounters.shared import ApplyEffects
 
 
 SUBTYPE = "treasure"
@@ -18,28 +17,24 @@ EFFECTS = (OpenTreasure, ItemReward)
 SUPPORTED_EFFECTS = (OpenTreasure,)
 
 
-def enter(session: GameSession, encounter: Encounter, roll_die: RollDie) -> None:
+def enter(session: GameSession, encounter: Encounter, roll_die: RollDie | None) -> None:
     """Run when a treasure encounter is triggered."""
     shared.enter(session, encounter, roll_die)
 
 
 def resolve(
-    session: GameSession, encounter: Encounter, choice: object, roll_die: RollDie
+    session: GameSession, encounter: Encounter, choice: object, roll_die: RollDie | None
 ) -> bool:
     """Resolve the player's choice for a treasure encounter."""
     return shared.resolve(session, encounter, choice, roll_die)
 
 
-def roll_treasure(table_id: str, roll_die: RollDie = randint) -> list[Item]:
+def roll_treasure(table_id: str, roll_die: RollDie | None = None) -> list[Item]:
     """Evaluate a table without changing session state; each entry rolls independently."""
     items = []
     for entry in encounter_data.TREASURE_TABLES[table_id]:
-        dice = [roll_die(1, entry.sides) for _ in range(entry.count)]
-        if any(
-            type(value) is not int or not 1 <= value <= entry.sides for value in dice
-        ):
-            raise ValueError("Die result outside its range")
-        if entry.minimum <= sum(dice) + entry.modifier <= entry.maximum:
+        total = dice.roll(entry.count, entry.sides, entry.modifier, roll_die)
+        if dice.in_range(total, entry.minimum, entry.maximum):
             definition = dict(entry.item)
             if "stat_modifiers" in definition:
                 definition["stat_modifiers"] = dict(definition["stat_modifiers"])
@@ -48,7 +43,7 @@ def roll_treasure(table_id: str, roll_die: RollDie = randint) -> list[Item]:
 
 
 def prepare_effects(
-    session: GameSession, encounter: Encounter, effects: tuple, roll_die: RollDie
+    session: GameSession, encounter: Encounter, effects: tuple, roll_die: RollDie | None
 ) -> ApplyEffects:
     """Roll treasure once per one-time encounter and queue it for distribution."""
     if session.pending_treasure is not None:

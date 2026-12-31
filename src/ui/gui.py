@@ -1,7 +1,6 @@
 """Shared DirectGUI design system using explicit Aspect2D coordinates."""
 
 from pathlib import Path
-import random
 from itertools import count
 
 from direct.gui.DirectGui import DirectButton, DirectFrame, DirectLabel
@@ -18,6 +17,7 @@ from panda3d.core import (
     TransparencyAttrib,
 )
 
+from rules import dice
 from tools.sounds.generate_sounds import generate_sounds
 
 
@@ -33,7 +33,7 @@ def asset_path(name):
 
 
 def drawing_options(kind):
-    index = random.randint(1, 5)
+    index = dice.variant_number(5)
     return dict(
         boxImage=(
             asset_path(f"ui/hand_{kind}_empty_{index}.png"),
@@ -318,15 +318,15 @@ class GuiRoot:
 
     def play_footstep(self):
         if self.footstep_sounds:
-            random.choice(self.footstep_sounds).play()
+            dice.pick_variant(self.footstep_sounds).play()
 
     def play_dice_roll(self):
         if self.dice_roll_sounds:
-            random.choice(self.dice_roll_sounds).play()
+            dice.pick_variant(self.dice_roll_sounds).play()
 
     def play_coin_ting(self):
         if self.coin_ting_sounds:
-            random.choice(self.coin_ting_sounds).play()
+            dice.pick_variant(self.coin_ting_sounds).play()
 
     def make_label(
         self,

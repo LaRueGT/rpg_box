@@ -75,6 +75,9 @@ Magic items can be authored with `magical: true` and `identified: false`.
 
 ## Code layout
 
+All encounter rolls and chance checks go through `src/rules/dice.py`; see
+`docs/dice.md`.
+
 - `src/model/encounter.py` holds the encounter, choice, effect, treasure, and
   drama-roll definitions.
 - `src/rules/encounter_data.py` loads and validates the JSON.

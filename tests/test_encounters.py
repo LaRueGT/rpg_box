@@ -20,7 +20,7 @@ from model.encounter import (
 )
 from model.game_session import GameSession
 from model.party import Party
-from rules import adventure, encounter_data, encounter_rules
+from rules import adventure, dice, encounter_data, encounter_rules
 from rules.encounters import shared
 from ui import drama_roll_dialog
 from ui.drama_roll_dialog import DramaRollDialog, face_uv_range
@@ -383,7 +383,7 @@ def test_rocks_damage_visible_during_and_after_encounter(monkeypatch):
     from master_fsm import MasterFSM
 
     rolls = iter((1, 4))
-    monkeypatch.setattr(encounter_rules, "randint", lambda low, high: next(rolls))
+    monkeypatch.setattr(dice, "default_roll_die", lambda low, high: next(rolls))
     loadPrcFileData("", "window-type offscreen\naudio-library-name null")
     base = ShowBase()
     fsm = None

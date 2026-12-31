@@ -5,7 +5,7 @@ import pytest
 from model.game_session import GameSession
 from model.party import Party
 from model.world_map import FIRST_ROOM_MAP_PATH, load_world_map
-from rules import adventure, encounter_rules
+from rules import adventure, dice, encounter_rules
 
 
 def session(position=(3, 6), facing="north"):
@@ -55,11 +55,11 @@ def test_authored_discovery_odds_and_floor_timing(tmp_path, monkeypatch):
     path.write_text(json.dumps(data))
     monkeypatch.setattr(adventure, "FIRST_ROOM_MAP", load_world_map(path))
     game = session()
-    monkeypatch.setattr(adventure, "random", lambda: 0.5)
+    monkeypatch.setattr(dice, "default_roll_chance", lambda: 0.5)
     result = adventure.search(game, "floor")
     assert result.accepted and result.encounter_id is None
     assert game.elapsed_seconds == 600
-    monkeypatch.setattr(adventure, "random", lambda: 0.49)
+    monkeypatch.setattr(dice, "default_roll_chance", lambda: 0.49)
     result = adventure.search(game, "floor")
     assert result.accepted and result.encounter_id == "test_guard"
     assert game.elapsed_seconds == 1200

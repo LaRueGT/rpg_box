@@ -5,13 +5,13 @@ authored the encounter, so a generic encounter can still open treasure.
 """
 
 from collections.abc import Callable
-from random import randint
 
 from model.encounter import Choice, Effect, Encounter, SetFlag, Teleport
 from model.game_session import GameSession
+from rules import dice
+from rules.dice import RollDie
 
 
-type RollDie = Callable[[int, int], int]
 type ApplyEffects = Callable[[], None]
 
 # General-purpose effects available to every encounter type.
@@ -25,7 +25,7 @@ def _package():
     return encounters
 
 
-def enter(session: GameSession, encounter: Encounter, roll_die: RollDie) -> None:
+def enter(session: GameSession, encounter: Encounter, roll_die: RollDie | None) -> None:
     """Apply entry effects that any subtype may author."""
     if encounter.saving_throw_damage is not None:
         _package().trap.apply_saving_throw_damage(
@@ -39,27 +39,20 @@ def complete(session: GameSession, encounter_id: str) -> None:
     session.active_encounter_id = None
 
 
-def choice_effects(choice: Choice, roll_die: RollDie = randint) -> tuple[Effect, ...]:
+def choice_effects(
+    choice: Choice, roll_die: RollDie | None = None
+) -> tuple[Effect, ...]:
     """Evaluate one choice, returning authored effects without applying them."""
     if choice.roll is None:
         return choice.effects
     roll = choice.roll
-    dice = [roll_die(1, roll.sides) for _ in range(roll.count)]
-    if any(
-        not isinstance(value, int) or not 1 <= value <= roll.sides for value in dice
-    ):
-        raise ValueError("Die result outside its range")
-    total = sum(dice) + roll.modifier
-    outcome = next(
-        outcome
-        for outcome in roll.outcomes
-        if outcome.minimum <= total <= outcome.maximum
-    )
+    total = dice.roll(roll.count, roll.sides, roll.modifier, roll_die)
+    outcome = dice.find_outcome(total, roll.outcomes)
     return choice.effects + outcome.effects
 
 
 def resolve(
-    session: GameSession, encounter: Encounter, choice: object, roll_die: RollDie
+    session: GameSession, encounter: Encounter, choice: object, roll_die: RollDie | None
 ) -> bool:
     """Apply all of a choice's effects, or leave the session unchanged."""
     selected = next((item for item in encounter.choices if item.value == choice), None)

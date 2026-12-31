@@ -3,6 +3,7 @@ import pytest
 from model.world_map import Boundary, MapCell, WorldMap
 from rules import adventure
 from rules.combat_spawning import (
+    _distance_offsets,
     enemy_spawn_positions,
     nearest_tactical_distance,
     party_spawn_positions,
@@ -10,21 +11,23 @@ from rules.combat_spawning import (
 )
 
 
-class ScriptedRandom:
+class ScriptedRolls:
+    """Script spawn attempts: first party square, distance 5, a fixed offset."""
+
     def __init__(self, offset):
-        self.offset = offset
-        self.distance = 5
-        self.randint_calls = 0
+        offset_roll = _distance_offsets(5).index(offset) + 1
+        self.attempt = (1, 1, offset_roll)  # source, distance, offset
+        self.calls = 0
 
-    def choice(self, values):
-        values = tuple(values)
-        if values and all(abs(x) + abs(y) == self.distance for x, y in values):
-            return self.offset
-        return values[0]
+    @property
+    def attempts(self):
+        return self.calls // 3
 
-    def randint(self, lower, upper):
-        self.randint_calls += 1
-        return self.distance
+    def __call__(self, low, high):
+        self.calls += 1
+        if self.calls > 9:  # Fallback choice after three failed attempts.
+            return 1
+        return self.attempt[(self.calls - 1) % 3]
 
 
 @pytest.mark.parametrize(("facing", "expected"), [
@@ -58,30 +61,30 @@ def test_party_formation_does_not_cross_a_wall_to_fit():
 
 def test_enemy_spawns_on_a_playable_square_five_to_ten_steps_away():
     party = party_spawn_positions(adventure.FIRST_ROOM_MAP, (2, 1), "north", 4)
-    rng = ScriptedRandom((0, 5))
+    rolls = ScriptedRolls((0, 5))
 
-    spawned = enemy_spawn_positions(adventure.FIRST_ROOM_MAP, party, 1, rng=rng)
+    spawned = enemy_spawn_positions(adventure.FIRST_ROOM_MAP, party, 1, roll_die=rolls)
 
     assert spawned == ((2, 6),)
     assert spawned[0] in tactical_squares(adventure.FIRST_ROOM_MAP)
     assert 5 <= nearest_tactical_distance(
         adventure.FIRST_ROOM_MAP, party, spawned[0]
     ) <= 10
-    assert rng.randint_calls == 1
+    assert rolls.attempts == 1
 
 
 def test_last_enemy_is_guaranteed_after_three_off_map_attempts():
     party = party_spawn_positions(adventure.FIRST_ROOM_MAP, (2, 1), "north", 4)
-    rng = ScriptedRandom((-5, 0))
+    rolls = ScriptedRolls((-5, 0))
 
-    spawned = enemy_spawn_positions(adventure.FIRST_ROOM_MAP, party, 1, rng=rng)
+    spawned = enemy_spawn_positions(adventure.FIRST_ROOM_MAP, party, 1, roll_die=rolls)
 
     assert len(spawned) == 1
     assert spawned[0] in tactical_squares(adventure.FIRST_ROOM_MAP)
     assert 5 <= nearest_tactical_distance(
         adventure.FIRST_ROOM_MAP, party, spawned[0]
     ) <= 10
-    assert rng.randint_calls == 3
+    assert rolls.attempts == 3
 
 
 def test_enemy_uses_nearest_free_square_when_map_is_too_small_for_distance():
@@ -94,7 +97,7 @@ def test_enemy_uses_nearest_free_square_when_map_is_too_small_for_distance():
     party = ((0, 0),)
 
     spawned = enemy_spawn_positions(
-        tiny_map, party, 1, rng=ScriptedRandom((-5, 0))
+        tiny_map, party, 1, roll_die=ScriptedRolls((-5, 0))
     )
 
     assert len(spawned) == 1

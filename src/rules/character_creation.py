@@ -2,6 +2,7 @@ from model.character import Character
 from model import pcclass
 from rules import dice
 from rules.ability_rules import ability_modifier
+from rules.dice import RollDie
 
 ABILITY_NAMES = [
     "Strength",
@@ -21,8 +22,11 @@ ABILITY_ATTRS = {
     "Charisma": "charisma",
 }
 
-def roll_base_stats():
-    return {ability_name: dice.roll(3, 6) for ability_name in ABILITY_NAMES}
+def roll_base_stats(roll_die: RollDie | None = None):
+    return {
+        ability_name: dice.roll(3, 6, roll_die=roll_die)
+        for ability_name in ABILITY_NAMES
+    }
 
 def apply_base_stats(character: Character, base_stats):
     for ability_name, attr_name in ABILITY_ATTRS.items():

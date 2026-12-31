@@ -1,7 +1,6 @@
 """Commands and scene data for the first adventure transition."""
 
 from dataclasses import dataclass
-from random import random
 
 from model.game_session import GameSession
 from model.world_map import (
@@ -10,7 +9,7 @@ from model.world_map import (
     WorldMap,
     load_world_map,
 )
-from rules import encounter_rules
+from rules import dice, encounter_rules
 
 
 DUNGEON_ENTRANCE_ID = "dungeon_entrance"
@@ -82,11 +81,7 @@ def search(session: GameSession, value: object) -> SearchResult:
     else:
         discovery = next(obj.search for obj in cell.objects if obj.id == value)
     session.elapsed_seconds += 600
-    if (
-        discovery is None
-        or discovery.chance <= 0
-        or (discovery.chance < 1 and random() >= discovery.chance)
-    ):
+    if discovery is None or not dice.check_chance(discovery.chance):
         return SearchResult(True)
     encounter = encounter_rules.enter_encounter(
         session, discovery.encounter_id, allow_completed=discovery.repeat

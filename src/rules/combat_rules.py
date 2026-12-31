@@ -1,6 +1,7 @@
 from model import pcclass
 from model.saving_throw import SavingThrow
 from rules import dice
+from rules.dice import RollDie
 
 
 def get_attack_values(thaco):
@@ -143,10 +144,12 @@ def get_saving_throw_values(class_type, level: int) -> dict[SavingThrow, int]:
     return dict(zip(SAVING_THROW_TYPES, row))
 
 
-def roll_saving_throw(character, saving_throw: SavingThrow | str) -> bool:
+def roll_saving_throw(
+    character, saving_throw: SavingThrow | str, roll_die: RollDie | None = None
+) -> bool:
     """Roll 1d20 and succeed when it meets the character's target."""
     key = SavingThrow(saving_throw)
     target = character.saving_throws[key.value]
     if target is None:
         raise ValueError("character has no saving-throw targets")
-    return dice.roll(1, 20) >= target
+    return dice.roll_save(target, roll_die).success

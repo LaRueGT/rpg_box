@@ -8,14 +8,13 @@ import pytest
 from model.game_session import GameSession
 from model.party import Party
 from rules import encounter_data, encounter_rules
+from rules.dice import coin_side, percentile_faces
 from rules.encounters import drama_roll
 from ui.drama_roll_dialog import (
     FACE_COLUMNS,
     FACE_LABELS,
     DramaRollDialog,
-    coin_face_name,
     face_uv_range,
-    percentile_face_values,
 )
 
 
@@ -79,24 +78,24 @@ def test_face_atlas_uvs_cover_every_numbered_face_once():
     [(1, (0, 1)), (10, (10, 10)), (47, (40, 7)), (50, (50, 10)), (100, (0, 10))],
 )
 def test_percentile_face_values_preserve_tens_ones_and_hundred(result, expected):
-    assert percentile_face_values(result) == expected
+    assert percentile_faces(result) == expected
 
 
 @pytest.mark.parametrize("result", [0, 101])
 def test_percentile_face_values_reject_out_of_range_results(result):
     with pytest.raises(ValueError, match="between 1 and 100"):
-        percentile_face_values(result)
+        percentile_faces(result)
 
 
 @pytest.mark.parametrize(("value", "expected"), [(1, "heads"), (2, "tails")])
 def test_coin_result_selects_the_matching_side(value, expected):
-    assert coin_face_name(value) == expected
+    assert coin_side(value) == expected
 
 
 @pytest.mark.parametrize("value", [0, 3])
 def test_coin_result_rejects_out_of_range_values(value):
     with pytest.raises(ValueError, match="Coin results"):
-        coin_face_name(value)
+        coin_side(value)
 
 
 @pytest.mark.parametrize(

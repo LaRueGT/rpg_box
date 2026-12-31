@@ -1,9 +1,9 @@
 """Place combatants on the tactical squares of a cell-based adventure map."""
 
 from collections import deque
-import random
 
 from model.world_map import DIRECTION_OFFSETS, OPPOSITE_DIRECTIONS
+from rules import dice
 
 
 TACTICAL_SQUARES_PER_CELL = 2
@@ -175,7 +175,7 @@ def _distance_offsets(distance):
     )
 
 
-def enemy_spawn_positions(world_map, party_positions, enemy_count=1, rng=None):
+def enemy_spawn_positions(world_map, party_positions, enemy_count=1, roll_die=None):
     """Spawn enemies with three random attempts each and guarantee one if possible."""
     if enemy_count < 0:
         raise ValueError("enemy count cannot be negative")
@@ -185,7 +185,6 @@ def enemy_spawn_positions(world_map, party_positions, enemy_count=1, rng=None):
     if not party_positions:
         raise ValueError("enemy placement requires at least one party square")
 
-    rng = random if rng is None else rng
     playable_squares = tactical_squares(world_map)
     if not set(party_positions) <= playable_squares:
         raise ValueError("party positions must be playable tactical squares")
@@ -200,9 +199,9 @@ def enemy_spawn_positions(world_map, party_positions, enemy_count=1, rng=None):
 
     for enemy_index in range(enemy_count):
         for _ in range(ENEMY_SPAWN_ATTEMPTS):
-            source = rng.choice(party_positions)
-            distance = rng.randint(MIN_ENEMY_DISTANCE, MAX_ENEMY_DISTANCE)
-            offset_x, offset_y = rng.choice(distance_offsets[distance])
+            source = dice.choose(party_positions, roll_die)
+            distance = dice.roll_between(MIN_ENEMY_DISTANCE, MAX_ENEMY_DISTANCE, roll_die)
+            offset_x, offset_y = dice.choose(distance_offsets[distance], roll_die)
             candidate = (source[0] + offset_x, source[1] + offset_y)
             candidate_distance = distances.get(candidate)
             if (candidate in playable_squares and candidate not in occupied
@@ -242,7 +241,7 @@ def enemy_spawn_positions(world_map, party_positions, enemy_count=1, rng=None):
                         if min(abs(square[0] - party[0]) + abs(square[1] - party[1])
                                for party in party_positions) == nearest_distance
                     ]
-            candidate = rng.choice(candidate_pool)
+            candidate = dice.choose(candidate_pool, roll_die)
             spawned.append(candidate)
             occupied.add(candidate)
 

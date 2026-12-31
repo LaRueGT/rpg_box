@@ -7,7 +7,8 @@ from model.encounter import Encounter, OpenShop
 from model.game_session import GameSession
 from model.shop import ShopState
 from rules.encounters import shared
-from rules.encounters.shared import ApplyEffects, RollDie
+from rules.dice import RollDie
+from rules.encounters.shared import ApplyEffects
 
 
 SUBTYPE = "shop"
@@ -15,20 +16,20 @@ EFFECTS = (OpenShop,)
 SUPPORTED_EFFECTS = (OpenShop,)
 
 
-def enter(session: GameSession, encounter: Encounter, roll_die: RollDie) -> None:
+def enter(session: GameSession, encounter: Encounter, roll_die: RollDie | None) -> None:
     """Run when a shop encounter is triggered."""
     shared.enter(session, encounter, roll_die)
 
 
 def resolve(
-    session: GameSession, encounter: Encounter, choice: object, roll_die: RollDie
+    session: GameSession, encounter: Encounter, choice: object, roll_die: RollDie | None
 ) -> bool:
     """Resolve the player's choice for a shop encounter."""
     return shared.resolve(session, encounter, choice, roll_die)
 
 
 def prepare_effects(
-    session: GameSession, encounter: Encounter, effects: tuple, roll_die: RollDie
+    session: GameSession, encounter: Encounter, effects: tuple, roll_die: RollDie | None
 ) -> ApplyEffects:
     """Open the encounter's shop, keeping its state between visits."""
     definition = encounter.shop
