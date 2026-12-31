@@ -64,3 +64,23 @@ including when the ID is unknown, the player sees "You find nothing."
 Turning or moving to another cell closes the search prompt. There is no separate
 cancel action. See `docs/encounters.md` for what happens after an encounter
 starts.
+
+## Camping and rest
+
+The `Encamp` action is available in every cell and opens the camp menu:
+
+- `Save` is a placeholder and only reports that saving is unavailable.
+- `View` opens the selected member's character sheet and returns to camp.
+- `Rest` advances the clock by eight hours and fully heals every party member.
+- `Exit` (or `Esc`) returns to exploration.
+
+Set `"safe_rest": true` on a cell to mark it as a safe place to rest. It
+defaults to `false`. The bed at `(1, 10)` is the only safe cell so far; its
+source model is `assets/models/bed.blend`. Safety currently changes only the
+camp menu's text.
+
+`src/rules/camp_rules.py` holds these rules. Adjust `rest_duration()` to scale
+rest to the healing needed. To interrupt rest in unsafe cells, check
+`is_safe_rest_area()`, start an encounter, and return its ID in
+`RestResult.encounter_id`; the game then leaves camp for that encounter.
+Advance the clock through `src/rules/time_rules.py`.

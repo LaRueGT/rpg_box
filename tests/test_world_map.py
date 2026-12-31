@@ -174,6 +174,10 @@ def test_market_room_shop_is_reachable_and_trades_all_item_types():
         (lambda data: data.update(cell_size_feet=5), "must be 10"),
         (lambda data: data["cells"][0].update(objects={}), "objects must be a list"),
         (
+            lambda data: data["cells"][0].update(safe_rest="yes"),
+            "safe_rest must be boolean",
+        ),
+        (
             lambda data: data["cells"][0].update(objects=[{}]),
             "id must be a non-empty string",
         ),

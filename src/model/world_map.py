@@ -67,6 +67,7 @@ class MapCell:
     event_ids: tuple[str, ...] = ()
     objects: tuple[MapObject, ...] = ()
     floor_search: SearchDiscovery | None = None
+    safe_rest: bool = False
 
     @property
     def position(self) -> tuple[int, int]:
@@ -254,10 +255,15 @@ def load_world_map(path=FIRST_ROOM_MAP_PATH) -> WorldMap:
                 raise ValueError(f"{object_field}.search requires search_label")
             objects.append(MapObject(id=object_id, model=model, search_label=search_label, search=search))
 
+        safe_rest = raw_cell.get("safe_rest", False)
+        if type(safe_rest) is not bool:
+            raise ValueError(f"{field_name}.safe_rest must be boolean")
+
         cells.append(MapCell(
             id=cell_id, x=x, y=y, description=description,
             boundaries=boundaries, encounter_id=encounter_id, event_ids=event_ids,
             objects=tuple(objects), floor_search=_parse_search(raw_cell.get("floor_search"), f"{field_name}.floor_search"),
+            safe_rest=safe_rest,
         ))
 
     world_map = WorldMap(

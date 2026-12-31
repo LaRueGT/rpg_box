@@ -9,7 +9,7 @@ from model.world_map import (
     WorldMap,
     load_world_map,
 )
-from rules import dice, encounter_rules
+from rules import dice, encounter_rules, time_rules
 
 
 DUNGEON_ENTRANCE_ID = "dungeon_entrance"
@@ -46,6 +46,11 @@ class SearchResult:
     encounter_id: str | None = None
 
 
+def map_for_session(session: GameSession) -> WorldMap | None:
+    """Return the explorable map for the session's area, if it has one."""
+    return FIRST_ROOM_MAP if session.area_id == FIRST_ROOM_ID else None
+
+
 def search_options(session: GameSession) -> list[tuple[str, str]]:
     """List search targets in the current cell, including the facing wall."""
     cell = (
@@ -80,7 +85,7 @@ def search(session: GameSession, value: object) -> SearchResult:
         discovery = cell.boundaries[session.facing].search
     else:
         discovery = next(obj.search for obj in cell.objects if obj.id == value)
-    session.elapsed_seconds += 600
+    time_rules.advance_time(session, time_rules.TURN)
     if discovery is None or not dice.check_chance(discovery.chance):
         return SearchResult(True)
     encounter = encounter_rules.enter_encounter(
@@ -185,8 +190,10 @@ def move_forward(session: GameSession) -> MovementResult:
             )
             if speed <= 0:
                 return MovementResult()
-            seconds = FIRST_ROOM_MAP.cell_size_feet * 600
-            session.elapsed_seconds += (2 * seconds + speed) // (2 * speed)
+            time_rules.advance_time(
+                session,
+                time_rules.movement_seconds(FIRST_ROOM_MAP.cell_size_feet, speed),
+            )
             session.encounter_report = ""
             session.position = next_position
             encounter = encounter_rules.enter_encounter(session, next_cell.encounter_id)

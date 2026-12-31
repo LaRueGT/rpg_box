@@ -29,6 +29,8 @@ class MasterFSM(UiFsm, AdventureFsm, CombatFsm, FSM, DirectObject):
         self.exploration_page = None
         self.drama_roll_dialog = None
         self.combat_page = None
+        self.camp_page = None
+        self._camp_selected_member = 0
         self.intro_slideshow = None
         self.cover_page = None
         self.narrative_page = None

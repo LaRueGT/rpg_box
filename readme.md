@@ -41,13 +41,13 @@ Git and repository history must be available when running the game; otherwise th
 
 In the first room's 3D exploration view, press `W` to move forward one 10-foot tile, `A` to turn left, `D` to turn right, and `S` to turn around. The party cannot move through the room walls; the status panel's `POS`, `FACE`, and `TIME` indicators show the current coordinates, compass direction, and time of day.
 
-The up and down arrows select a party member, and `View` opens that member's character sheet. `Search` checks the floor, the wall ahead, or an object in the current cell and takes ten minutes. `Test Combat` opens the combat test view. `Esc` returns to the main menu, and beginning the adventure again resumes where you left off.
+The up and down arrows select a party member, and `View` opens that member's character sheet. `Search` checks the floor, the wall ahead, or an object in the current cell and takes ten minutes. `Encamp` opens the camp menu, where `Rest` passes eight hours and fully heals the party (see `docs/map_object_placement.md`). `Test Combat` opens the combat test view. `Esc` returns to the main menu, and beginning the adventure again resumes where you left off.
 
 The exploration panel uses a GLSL shader for per-pixel lighting and generated brick and cobblestone normal maps. The maps are derived from the existing textures in memory; no texture files are overwritten. The stone shader does not yet receive cast shadows. Other objects use Panda3D's automatic shader and directional shadow light where supported; on macOS, the automatic shader may be unavailable even when GLSL works. Check the console for shader or framebuffer errors if the panel does not render correctly.
 
 ## World map and encounter data
 
-The first room is authored in `data/maps/first_room.json`. Its 36 cells form a series of rooms joined by hallways, running north from the entrance. Coordinates are one-based cell positions, and each cell represents a 10-by-10-foot area. Every cell defines its numeric ID, description, and four directional boundaries (`wall`, `open`, or `doorway`), and may add an encounter ID, objects, and search discoveries. Shared boundaries must agree in both adjacent cells; an exterior doorway names its target area.
+The first room is authored in `data/maps/first_room.json`. Its 36 cells form a series of rooms joined by hallways, running north from the entrance. Coordinates are one-based cell positions, and each cell represents a 10-by-10-foot area. Every cell defines its numeric ID, description, and four directional boundaries (`wall`, `open`, or `doorway`), and may add an encounter ID, objects, search discoveries, and a `safe_rest` flag. Shared boundaries must agree in both adjacent cells; an exterior doorway names its target area.
 
 Encounter IDs on cells, exterior doorways, and search discoveries start the matching encounter from `data/encounters/encounters.json`. Unknown IDs are ignored. Optional `event_ids` on cells are validated but not used. See `docs/encounters.md` for encounter authoring, `docs/map_object_placement.md` for objects and searching, and `docs/dice.md` for dice.
 

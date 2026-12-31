@@ -1,5 +1,6 @@
 """Party, encounter, inventory, and exploration flow for the master FSM."""
 
+from ui.pages import camp_page
 from ui.pages import character_sheet_page
 from ui.pages import delete_character_page
 from ui.pages import exploration_page
@@ -7,7 +8,7 @@ from ui.pages import item_management_page
 from ui.pages import matte_menu_page
 from ui.pages import party_assign_page
 from ui.drama_roll_dialog import DramaRollDialog
-from rules import adventure
+from rules import adventure, camp_rules
 from rules import encounter_data, encounter_rules
 from rules.encounters import drama_roll
 from tools.generate_stone_doorway import ensure_stone_doorway
@@ -97,12 +98,15 @@ class AdventureFsm:
         self.accept("exploration_choice", self.handle_exploration_choice)
         self.accept("encounter_started", self.handle_encounter_started)
         self.accept("combat_test_requested", self.handle_combat_test_requested)
+        self.accept("camp_requested", self.handle_camp_requested)
         self.exploration_page = exploration_page.ExplorationPage(
             self.base_window,
             self.ui,
             self.game_session,
             scene=adventure.scene_for_session(self.game_session),
         )
+        self.exploration_page.selected_member_index = self._camp_selected_member
+        self._camp_selected_member = 0
         self.exploration_page.display()
         encounter = encounter_data.ENCOUNTERS.get(self.game_session.active_encounter_id)
         if encounter is not None and encounter.drama_roll is not None:
@@ -170,6 +174,7 @@ class AdventureFsm:
         self.ignore("exploration_choice")
         self.ignore("encounter_started")
         self.ignore("combat_test_requested")
+        self.ignore("camp_requested")
         self.ignore("enter")
         self.ignore("space")
         self.ignore("escape")
@@ -177,6 +182,40 @@ class AdventureFsm:
         if self.exploration_page is not None:
             self.exploration_page.destroy()
             self.exploration_page = None
+        self.ui.clear_gui()
+
+    def handle_camp_requested(self):
+        if camp_rules.can_camp(self.game_session):
+            self._camp_selected_member = self.exploration_page.selected_member_index
+            self.request("Camp")
+
+    def enterCamp(self):
+        self.accept("camp_done", self.handle_camp_done)
+        self.accept("encounter_started", self.handle_camp_interrupted)
+        ensure_stone_doorway()
+        self.camp_page = camp_page.CampPage(
+            self.base_window,
+            self.ui,
+            self.game_session,
+            selected_member_index=self._camp_selected_member,
+        )
+        self._camp_selected_member = 0
+        self.camp_page.display()
+
+    def handle_camp_done(self):
+        self._camp_selected_member = self.camp_page.selected_member_index
+        self.request(adventure_state(self.game_session))
+
+    def handle_camp_interrupted(self, encounter_id):
+        if encounter_id == self.game_session.active_encounter_id:
+            self.request(adventure_state(self.game_session))
+
+    def exitCamp(self):
+        self.ignore("camp_done")
+        self.ignore("encounter_started")
+        if self.camp_page is not None:
+            self.camp_page.destroy()
+            self.camp_page = None
         self.ui.clear_gui()
 
     def enterEncounter(self):

@@ -136,7 +136,7 @@ The first room is now authored in `data/maps/first_room.json`; the presentation-
 
 Keep rules and session state independent of Panda3D, and reuse existing map, encounter, and action-bar contracts rather than creating parallel systems. Address these seams when the next feature needs them, with focused tests rather than a speculative framework:
 
-- Before adding more timed actions, define which actions cost time, centralize named time units and advancement/rounding policy, and test both timed and free actions. Movement and search currently mutate `elapsed_seconds` separately; turning and encounter choices currently cost no time.
+- `src/rules/time_rules.py` now holds named time units and advances the clock for movement, search, and rest; turning and encounter choices currently cost no time. Route new timed actions through it.
 - Decide whether `data/tables/movement_table.csv` or the rules code is authoritative, and test their agreement. Encounter speeds are recorded in the table but not yet used by executable movement rules.
 - Keep camera headings in the UI and facing changes in rules. The legacy room entry uses the map's authored start facing; authored encounter destinations can specify their own facing.
 - When a second area or new search target is needed, resolve the map from the session area and share target resolution instead of adding first-room and floor/wall/object special cases. Keep authored definitions separate from mutable discoveries and treasure state.
@@ -164,7 +164,7 @@ These are options, not commitments or prerequisites; choose based on playtest fi
 -    Expand executable encounter effects and subtype-specific behavior in the matching `src/rules/encounters/` module only when a concrete story, shop, travel, or skill/check encounter needs them
 -    Add save/load for `GameSession`; then add campaign/world progression
 -    Add a country/wilderness map using the same area/transition contracts
--    Add town/camp screens and travel procedures
+-    Extend the camp screen (`src/rules/camp_rules.py`) so rest time depends on the healing needed and resting outside `safe_rest` cells risks combat; add town screens and travel procedures
 -    Extract shared character-selection/picker or scene-composition components only if continued page work reveals duplicated behavior that XML templates and existing widgets do not handle; prefer composition and avoid building a UI framework in advance
 -    Review the two-way model/rules dependencies and introduce application services where they clarify ownership rather than add indirection.
 -    Improve startup paths, asset preparation and shutdown as needed for reliable distribution and testing; preserve selected-character context when navigating from the character sheet to item management.

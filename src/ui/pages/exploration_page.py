@@ -501,6 +501,11 @@ class ExplorationPage(MatteMenu, RoomViewportMixin):
         self._add_button("Search", self._show_search_choices)
         self._add_button("Test Combat", self._request_test_combat)
         self._add_button("View", self._view_member)
+        self._add_button("Encamp", self._request_camp)
+
+    @staticmethod
+    def _request_camp():
+        messenger.send("camp_requested")
 
     @staticmethod
     def _request_test_combat():
