@@ -9,7 +9,14 @@ from panda3d.core import loadPrcFileData
 from client_support import connect, make_test_character, room_session
 from model.party import Party
 from tools.generate_textures import ensure_textures
-from ui.gui import GuiRoot, action_button_top
+from ui.gui import DEBUG_SNAP_PAD, GuiRoot, action_button_top
+
+
+def _debug_text_bottom(base, label):
+    text = label.component("text0")
+    scale = text.getScale()
+    scale_z = scale[1] if isinstance(scale, tuple) else float(scale.z)
+    return label.getZ(base.render2d) + text.textNode.getBottom() * scale_z
 from ui.pages.camp_page import CampPage
 from ui.pages.exploration_page import ExplorationPage
 from ui.pages.matte_menu_page import MatteMenu
@@ -159,6 +166,19 @@ def test_debug_buffer_appends_and_prints_to_the_panel_only_in_test_mode(base_and
         ui.debug_log("second line")
         assert ui.debug_messages == ["hidden message", "second line"]
         assert page.debug_label["text"] == "hidden message\nsecond line"
+        base.graphicsEngine.renderFrame()
+        frame_bottom = (
+            page.debug_frame.getZ(base.render2d) + page.debug_frame["frameSize"][2]
+        )
+        assert _debug_text_bottom(base, page.debug_label) == pytest.approx(
+            frame_bottom + DEBUG_SNAP_PAD, abs=0.01
+        )
+        for index in range(24):
+            ui.debug_log(f"matte overflow {index} keeps wrapping across the panel")
+        base.graphicsEngine.renderFrame()
+        assert _debug_text_bottom(base, page.debug_label) == pytest.approx(
+            frame_bottom + DEBUG_SNAP_PAD, abs=0.01
+        )
         page.destroy()
         ui.debug_log("after destroy")
         assert ui.debug_messages[-1] == "after destroy"

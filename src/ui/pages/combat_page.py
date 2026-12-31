@@ -3,16 +3,16 @@
 import math
 from itertools import count
 from pathlib import Path
-import textwrap
 
 from direct.showbase.DirectObject import DirectObject
 from direct.showbase.MessengerGlobal import messenger
 from direct.task import Task
-from panda3d.core import Filename, Point2, Point3, TransparencyAttrib
+from panda3d.core import Filename, LineSegs, Point2, Point3, TransparencyAttrib
 
-from ui.gui import action_button_top, screen_margin
+from ui.gui import ACTION_BUTTON_FRAME, action_bar_pos, action_button_top, screen_margin, snap_debug_panel
 from ui.layout import LayoutLoader, ui_layout_values
 from ui.pages.exploration_page import RoomViewportMixin, TILE_SIZE
+from ui.pages.matte_menu_page import MatteMenu
 
 
 GRID_SIZE = 5
@@ -26,6 +26,8 @@ CAMERA_PAN_RANGE = GRID_SPAN / 2
 CAMERA_COVERAGE_TOLERANCE = .02
 CAMERA_FRAME_MARGIN = .97
 CUTAWAY_ALPHA = .4
+TURN_BOX_PAD = .18
+TURN_BOX_COLOR = (.95, .78, .22, 1)
 PLAYER_MODELS = frozenset(("fighter", "thief", "wizard", "cleric"))
 MODEL_DIR = Path(__file__).resolve().parents[3] / "assets" / "models"
 LAYOUT_TASK_IDS = count()
@@ -56,9 +58,7 @@ class CombatPage(DirectObject, RoomViewportMixin):
         combat = client.combat_view()
         if combat is None or combat.map is None:
             raise RuntimeError("The server did not provide a combat view.")
-        self.selected_member_index = 0
         self._destroyed = False
-        self._combat_log = ""
         self._button_revision = 0
         self._button_instances = []
         self._layout_aspect = None
@@ -75,12 +75,27 @@ class CombatPage(DirectObject, RoomViewportMixin):
         self.layout_loader = LayoutLoader(self, ui, values=values)
         self.widgets = self.layout_loader.load("combat_page.xml")
         self.viewport_frame = self.widgets["viewport_frame"]
-        self.text_frame = self.widgets["text_frame"]
+        self.party_frame = self.widgets["party_frame"]
         self.combat_title = self.widgets["combat_title"]
         self.member_label = self.widgets["member_label"]
-        self.story_frame = self.widgets["story_frame"]
+        self.debug_frame = self.widgets["debug_frame"]
+        self.act_button = self.widgets["act_button"]
+        self.end_combat_button = self.widgets["end_combat_button"]
         self.buttons = self.widgets["buttons"]
-        self.story_label = None
+        self.debug_label = None
+        self._debug_instance = None
+        self._debug_revision = 0
+        self._logged_combat_lines = 0
+        self._turn_box = None
+        self._combatant_tokens = {}
+        self.act_button["command"] = self.handle_act
+        self.end_combat_button["command"] = self.handle_end_combat
+        if not self._testing_enabled():
+            self.debug_frame.hide()
+            self.act_button.hide()
+            self.end_combat_button.hide()
+        elif hasattr(self.ui, "add_debug_listener"):
+            self.ui.add_debug_listener(self._append_debug_message)
         self._init_room_viewport(base, ui, texture_paths, self.viewport_frame,
                                  self.VIEWPORT_LAYOUT, combat.map)
         self._background_floor = self._build_background_floor(self._position)
@@ -89,6 +104,7 @@ class CombatPage(DirectObject, RoomViewportMixin):
         self._cutaway_walls = []
         self._make_cutaway_walls()
         self._build_tokens()
+        self._index_combatant_tokens()
         self._configure_camera()
         self._sync_layout(base.getAspectRatio())
         self._bind_inputs()
@@ -107,23 +123,36 @@ class CombatPage(DirectObject, RoomViewportMixin):
         content_left = .07
         content_right = max(content_left + .1, text_width - .07)
         story_width = max(10, int((content_right - content_left) * 19.5))
+        exploration = MatteMenu.layout_for_aspect(aspect)
+        party_left, party_right, _party_bottom, party_top = exploration["party_bounds"]
+        debug_left, debug_right, debug_bottom, debug_top = exploration["debug_bounds"]
+        debug_pad = min(0.06, (party_right - party_left) * 0.08)
+        action_z = action_bar_pos(aspect)[2]
+        end_half_width = 0.28
+        act_half_width = (ACTION_BUTTON_FRAME[1] - ACTION_BUTTON_FRAME[0]) / 2
+        end_combat_x = screen_right - end_half_width
+        act_x = end_combat_x - end_half_width - margin - act_half_width
         return {
             "viewport_bounds": (0, viewport_width, panel_bottom, panel_top),
             "viewport_pos": (screen_left, 0, 0),
-            "text_bounds": (0, text_width, panel_bottom, panel_top),
-            "text_pos": (screen_left + viewport_width + margin, 0, 0),
-            "title_pos": (.07, 0, panel_top - 0.12),
-            "member_pos": (.07, 0, panel_top - 0.31),
+            "party_bounds": (party_left, party_right, panel_bottom, party_top),
+            "testing_party_bounds": (
+                party_left, party_right, debug_top + margin, party_top,
+            ),
+            "title_pos": (party_left + .07, 0, party_top - 0.08),
+            "member_pos": (party_left + .07, 0, party_top - 0.22),
             "member_wordwrap": story_width,
-            "story_bounds": (.04, text_width - .04, panel_bottom + 0.07, panel_top - 0.46),
-            "story_canvas_size": (content_left, content_right, panel_bottom - 0.08, panel_top - 0.50),
-            "story_width": story_width,
+            "debug_bounds": (debug_left, debug_right, debug_bottom, debug_top),
+            "debug_canvas_size": (
+                debug_left + debug_pad, debug_right - debug_pad, -0.50, 0.36,
+            ),
+            "debug_width": max(12, int((debug_right - debug_left - 2 * debug_pad) * 22)),
+            "act_pos": (act_x, 0, action_z),
+            "end_combat_pos": (end_combat_x, 0, action_z),
         }
 
     def _bind_inputs(self):
         self.accept("escape", self.handle_back)
-        self.accept("arrow_up", self._select_member, [-1])
-        self.accept("arrow_down", self._select_member, [1])
 
     def _layout_update(self, task):
         self._sync_layout()
@@ -138,19 +167,27 @@ class CombatPage(DirectObject, RoomViewportMixin):
         values = self._layout_values(aspect)
         self.viewport_frame["frameSize"] = values["viewport_bounds"]
         self.viewport_frame.setPos(*values["viewport_pos"])
-        self.text_frame["frameSize"] = values["text_bounds"]
-        self.text_frame.setPos(*values["text_pos"])
+        self.party_bounds = (
+            values["testing_party_bounds"]
+            if self._testing_enabled()
+            else values["party_bounds"]
+        )
+        self.party_frame["frameSize"] = self.party_bounds
+        self.combat_title.setPos(*values["title_pos"])
         self.member_label.setPos(*values["member_pos"])
         self.member_label["text_wordwrap"] = values["member_wordwrap"]
-        self.story_frame["frameSize"] = values["story_bounds"]
+        self.debug_bounds = values["debug_bounds"]
+        self.debug_frame["frameSize"] = self.debug_bounds
+        self.act_button.setPos(*values["act_pos"])
+        self.end_combat_button.setPos(*values["end_combat_pos"])
+        self.debug_width = values["debug_width"]
         self.buttons.update_aspect(aspect)
-        self.story_width = values["story_width"]
         self._layout_aspect = aspect
         if self.viewport_widget is not None:
             self.viewport_widget.sync_viewport()
-            self._sync_camera_fov()
-        if self._combat_log:
-            self._set_story(self._combat_log)
+            self._sync_camera_film()
+        if self._testing_enabled():
+            self._refresh_debug_panel()
 
     @staticmethod
     def _combat_camera_position(position):
@@ -164,19 +201,18 @@ class CombatPage(DirectObject, RoomViewportMixin):
         return (center_x + ground_offset * math.sin(heading),
                 center_y - ground_offset * math.cos(heading), height)
 
-    def _sync_camera_fov(self):
+    def _sync_camera_film(self):
         if self._camera is None:
             return
         lens = self._camera.node().getLens()
         aspect = lens.getAspectRatio()
-        half_tangent = math.tan(math.radians(CAMERA_FOV / 2))
         if aspect >= 1:
-            horizontal_fov = CAMERA_FOV
-            vertical_fov = math.degrees(2 * math.atan(half_tangent / aspect))
+            film_width = GRID_SPAN
+            film_height = GRID_SPAN / aspect
         else:
-            horizontal_fov = math.degrees(2 * math.atan(half_tangent * aspect))
-            vertical_fov = CAMERA_FOV
-        lens.setFov(horizontal_fov, vertical_fov)
+            film_height = GRID_SPAN
+            film_width = GRID_SPAN * aspect
+        lens.setFilmSize(film_width, film_height)
         if self._framing_aspect is None or not math.isclose(
                 aspect, self._framing_aspect, rel_tol=1e-4, abs_tol=1e-4):
             self._sync_camera_framing(aspect)
@@ -327,9 +363,10 @@ class CombatPage(DirectObject, RoomViewportMixin):
         return min(comparable, key=lambda item: (item[1], -item[0]))[2]
 
     def _sync_camera_framing(self, aspect):
-        target = self._choose_camera_target()
-        self._set_camera_target(target)
-        self._camera_target = target
+        if not self._center_camera_on_active_turn():
+            target = self._choose_camera_target()
+            self._set_camera_target(target)
+            self._camera_target = target
         self._framing_aspect = aspect
 
     def _build_background_floor(self, position):
@@ -344,8 +381,9 @@ class CombatPage(DirectObject, RoomViewportMixin):
         )
 
     def _configure_camera(self):
-        self._set_camera_target(self._cell_center(self._position))
-        self._sync_camera_fov()
+        if not self._center_camera_on_active_turn():
+            self._set_camera_target(self._cell_center(self._position))
+        self._sync_camera_film()
 
     def _make_cutaway_walls(self):
         for wall in self._room.getChildren():
@@ -418,15 +456,142 @@ class CombatPage(DirectObject, RoomViewportMixin):
         self._opponent_token.setTag("model", "goblin_guard")
         self._opponent_token.setTag("combatant", "Test Guard")
 
-    def _show_page(self):
-        self._set_story(
-            "COMBAT TEST\n"
-            "A presentation-only encounter with a test guard.\n"
-            "Select a party member with the up and down arrows.\n"
-            "Movement, attacks, and combat rules are not active yet."
+    def _testing_enabled(self):
+        return bool(getattr(self.ui, "test_mode", False))
+
+    def _index_combatant_tokens(self):
+        self._combatant_tokens = {}
+        party_combatants = [
+            combatant for combatant in getattr(self._combat, "combatants", ())
+            if combatant.side == "character"
+        ]
+        for token, combatant in zip(self._party_tokens, party_combatants):
+            token.setTag("combatant_id", combatant.id)
+            self._combatant_tokens[combatant.id] = token
+        npc = next(
+            (combatant for combatant in getattr(self._combat, "combatants", ())
+             if combatant.side == "npc"),
+            None,
         )
+        if npc is not None and self._opponent_token is not None:
+            self._opponent_token.setTag("combatant_id", npc.id)
+            self._combatant_tokens[npc.id] = self._opponent_token
+
+    def _active_token(self):
+        combatant_id = getattr(self._combat, "active_combatant_id", None)
+        return self._combatant_tokens.get(combatant_id)
+
+    def _center_camera_on_active_turn(self):
+        token = self._active_token()
+        if token is None or token.isEmpty():
+            return False
+        position = token.getPos(self.base_window.render)
+        target = (position.x, position.y)
+        self._set_camera_target(target)
+        self._camera_target = target
+        return True
+
+    def _clear_turn_box(self):
+        if self._turn_box is not None and not self._turn_box.isEmpty():
+            self._turn_box.removeNode()
+        self._turn_box = None
+
+    def _draw_turn_box(self, token):
+        self._clear_turn_box()
+        bounds = token.getTightBounds(token)
+        if bounds is None:
+            return
+        lower, upper = bounds
+        lines = LineSegs("combat-turn-box")
+        lines.setThickness(2.5)
+        lines.setColor(*TURN_BOX_COLOR)
+        xs = (lower.x - TURN_BOX_PAD, upper.x + TURN_BOX_PAD)
+        ys = (lower.y - TURN_BOX_PAD, upper.y + TURN_BOX_PAD)
+        zs = (lower.z - TURN_BOX_PAD, upper.z + TURN_BOX_PAD)
+        corners = [(x, y, z) for x in xs for y in ys for z in zs]
+        for start, end in (
+            (0, 1), (0, 2), (1, 3), (2, 3),
+            (4, 5), (4, 6), (5, 7), (6, 7),
+            (0, 4), (1, 5), (2, 6), (3, 7),
+        ):
+            lines.moveTo(*corners[start])
+            lines.drawTo(*corners[end])
+        box = token.getParent().attachNewNode(lines.create())
+        box.setPos(token.getPos())
+        box.setHpr(token.getHpr())
+        box.setScale(token.getScale())
+        box.setLightOff(1)
+        box.setShaderOff(1)
+        self._turn_box = box
+
+    def _present_turn(self):
+        token = self._active_token()
+        if token is None:
+            self._clear_turn_box()
+            self._refresh_member_details()
+            return
+        self._center_camera_on_active_turn()
+        self._draw_turn_box(token)
+        self._refresh_member_details()
+
+    def _print_new_combat_log(self):
+        log = tuple(getattr(self._combat, "log", ()) or ())
+        for line in log[self._logged_combat_lines:]:
+            if hasattr(self.ui, "debug_log"):
+                self.ui.debug_log(line)
+        self._logged_combat_lines = len(log)
+        if self._testing_enabled():
+            self._refresh_debug_panel()
+
+    def _debug_buffer_text(self):
+        if not self._testing_enabled():
+            return ""
+        return "\n".join(getattr(self.ui, "debug_messages", ()))
+
+    def _append_debug_message(self, _message):
+        if self._destroyed:
+            return
+        self._refresh_debug_panel()
+
+    def _refresh_debug_panel(self):
+        if self._destroyed or not self._testing_enabled() or self.debug_frame is None:
+            return
+        if self.debug_frame.isEmpty():
+            return
+        text = self._debug_buffer_text()
+        if self.debug_label is not None:
+            self.debug_label.destroy()
+            if self._debug_instance:
+                self.layout_loader.forget_instance(self._debug_instance)
+            self.debug_label = None
+        debug_width = getattr(self, "debug_width", 24)
+        debug_bounds = getattr(self, "debug_bounds", (0, 1, 0, 1))
+        pad = min(0.06, (debug_bounds[1] - debug_bounds[0]) * 0.08)
+        canvas_left = debug_bounds[0] + pad
+        canvas_right = max(canvas_left + 0.2, debug_bounds[1] - pad)
+        self.debug_frame["canvasSize"] = (
+            canvas_left, canvas_right, -0.50, 0.36,
+        )
+        self._debug_revision += 1
+        self._debug_instance = f"combat_debug_{self._debug_revision}"
+        created = self.layout_loader.instantiate_template(
+            "debug_text",
+            self._debug_instance,
+            values={
+                "debug_canvas": self.debug_frame.getCanvas(),
+                "debug_text": str(text or ""),
+                "debug_width": debug_width,
+                "debug_pos": (canvas_left + 0.02, 0, 0.30),
+            },
+        )
+        self.debug_label = next(iter(created.values()))
+        snap_debug_panel(self.debug_frame, self.debug_label)
+
+    def _show_page(self):
         self._refresh_member_details()
         self._show_actions()
+        self._print_new_combat_log()
+        self._present_turn()
 
     def _show_actions(self):
         # Done is a temporary exit, not a combat-turn action.
@@ -436,54 +601,30 @@ class CombatPage(DirectObject, RoomViewportMixin):
         self._sync_layout()
         self._show_page()
 
-    def _set_story(self, text):
-        self._combat_log = str(text or "")
-        if self.story_label is not None:
-            self.story_label.destroy()
-            self.story_label = None
-        lines = self._combat_log.splitlines() or [""]
-        wrapped_lines = sum(
-            max(1, len(textwrap.wrap(line, width=self.story_width))) for line in lines
-        )
-        line_count = max(8, wrapped_lines + 1)
-        content_left = .07
-        content_right = max(content_left + .1, self.text_frame["frameSize"][1] - .07)
-        self.story_frame["canvasSize"] = (
-            content_left, content_right, .34 - line_count * .065, .36,
-        )
-        self.story_label = self.ui.make_label(
-            self.story_frame.getCanvas(), self._combat_log, scale=self.ui.BODY,
-            pos=(content_left + .02, 0, .32), wordwrap=self.story_width,
-            color=self.ui.PAPER,
-        )
-        self.story_frame.verticalScroll["value"] = 0
+    def _active_combatant(self):
+        active_id = getattr(self._combat, "active_combatant_id", None)
+        for combatant in getattr(self._combat, "combatants", ()) or ():
+            if combatant.id == active_id:
+                return combatant
+        return None
 
     def _refresh_member_details(self):
-        members = self._party
-        if not members:
-            self.selected_member_index = 0
-            self.member_label["text"] = "No party member selected\nAC —   HP —/—"
+        combatant = self._active_combatant()
+        if combatant is None:
+            self.member_label["text"] = "No combatant\nAC —   HP —/—"
             return
-        self.selected_member_index = min(self.selected_member_index, len(members) - 1)
-        member = members[self.selected_member_index]
-        name = getattr(member, "name", None) or "Unnamed"
-        armor_class = getattr(member, "armor_class", None)
+        name = getattr(combatant, "name", None) or "Unnamed"
+        armor_class = getattr(combatant, "armor_class", None)
         if armor_class is None:
             armor_class = "—"
-        current_hp = getattr(member, "current_hp", None)
-        max_hp = getattr(member, "max_hp", None)
-        hp = f"{current_hp}/{max_hp}" if current_hp is not None and max_hp is not None else "—/—"
-        self.member_label["text"] = f"{name}\nAC {armor_class}   HP {hp}"
-
-    def _select_member(self, offset):
-        members = self._party
-        if not members:
-            self._refresh_member_details()
-            return
-        self.selected_member_index = max(
-            0, min(self.selected_member_index + offset, len(members) - 1),
+        current_hp = getattr(combatant, "current_hp", None)
+        max_hp = getattr(combatant, "max_hp", None)
+        hp = (
+            f"{current_hp}/{max_hp}"
+            if current_hp is not None and max_hp is not None
+            else "—/—"
         )
-        self._refresh_member_details()
+        self.member_label["text"] = f"{name}\nAC {armor_class}   HP {hp}"
 
     def set_actions(self, actions):
         self.buttons.clear_items()
@@ -516,6 +657,18 @@ class CombatPage(DirectObject, RoomViewportMixin):
     def advance(self):
         pass
 
+    def handle_act(self):
+        combat = self.client.complete_combat_turn()
+        if combat is None:
+            return
+        self._combat = combat
+        self._print_new_combat_log()
+        self._present_turn()
+        self._refresh_member_details()
+
+    def handle_end_combat(self):
+        self.handle_back()
+
     def handle_back(self):
         messenger.send("combat_done")
 
@@ -525,10 +678,13 @@ class CombatPage(DirectObject, RoomViewportMixin):
         self._destroyed = True
         self.ignoreAll()
         self.base_window.taskMgr.remove(self._layout_task_name)
+        if hasattr(self.ui, "remove_debug_listener"):
+            self.ui.remove_debug_listener(self._append_debug_message)
         self.set_actions([])
-        if self.story_label is not None:
-            self.story_label.destroy()
-            self.story_label = None
+        self._clear_turn_box()
+        if self.debug_label is not None:
+            self.debug_label.destroy()
+            self.debug_label = None
         self._destroy_room_viewport()
         for widget in reversed(tuple(self.widgets.values())):
             if not widget.isEmpty():

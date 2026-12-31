@@ -6,11 +6,11 @@
     <option name="pos" ref="viewport_pos" />
     <option name="relief" type="int" value="1" />
   </widget>
-  <widget type="DirectFrame" name="text_frame">
+  <widget type="DirectFrame" name="party_frame">
     <option name="parent" ref="base_frame" />
     <option name="frameColor" ref="PANEL" />
-    <option name="frameSize" ref="text_bounds" />
-    <option name="pos" ref="text_pos" />
+    <option name="frameSize" ref="party_bounds" />
+    <option name="pos" type="tuple" value="0, 0, 0" />
     <option name="relief" type="int" value="1" />
     <widget type="DirectLabel" name="combat_title">
       <option name="text" value="COMBAT" />
@@ -31,14 +31,50 @@
       <option name="pos" ref="member_pos" />
       <option name="frameColor" ref="TRANSPARENT" />
     </widget>
-    <widget type="DirectScrolledFrame" name="story_frame">
-      <option name="frameColor" ref="PANEL" />
-      <option name="frameSize" ref="story_bounds" />
-      <option name="canvasSize" ref="story_canvas_size" />
-      <option name="scrollBarWidth" type="float" value="0.035" />
-    </widget>
+  </widget>
+  <widget type="DirectScrolledFrame" name="debug_frame">
+    <option name="parent" ref="base_frame" />
+    <option name="frameColor" ref="PANEL" />
+    <option name="frameSize" ref="debug_bounds" />
+    <option name="canvasSize" ref="debug_canvas_size" />
+    <option name="scrollBarWidth" type="float" value="0.035" />
+  </widget>
+  <widget type="DirectButton" name="act_button">
+    <option name="parent" ref="base_frame" />
+    <option name="text" value="Act" />
+    <option name="text_font" ref="label_font" />
+    <option name="text_scale" ref="BUTTON_TEXT_SCALE" />
+    <option name="text_fg" ref="INK" />
+    <option name="frameColor" ref="ACTION_BUTTON_COLOR" />
+    <option name="frameSize" type="tuple" value="-0.23, 0.23, -0.07, 0.07" />
+    <option name="relief" ref="FLAT" />
+    <option name="pos" ref="act_pos" />
+  </widget>
+  <widget type="DirectButton" name="end_combat_button">
+    <option name="parent" ref="base_frame" />
+    <option name="text" value="End Combat" />
+    <option name="text_font" ref="label_font" />
+    <option name="text_scale" ref="BUTTON_TEXT_SCALE" />
+    <option name="text_fg" ref="INK" />
+    <option name="frameColor" ref="ACTION_BUTTON_COLOR" />
+    <option name="frameSize" type="tuple" value="-0.28, 0.28, -0.07, 0.07" />
+    <option name="relief" ref="FLAT" />
+    <option name="pos" ref="end_combat_pos" />
   </widget>
   <widget type="ActionBar" name="buttons">
     <option name="parent" ref="base_frame" />
   </widget>
+  <template name="debug_text">
+    <widget type="DirectLabel" name="label">
+      <option name="parent" ref="debug_canvas" />
+      <option name="text" ref="debug_text" />
+      <option name="text_font" ref="label_font" />
+      <option name="text_scale" ref="SMALL_TEXT_SCALE" />
+      <option name="text_fg" ref="PAPER" />
+      <option name="text_align" ref="LEFT_ALIGN" />
+      <option name="text_wordwrap" ref="debug_width" />
+      <option name="pos" ref="debug_pos" />
+      <option name="frameColor" ref="TRANSPARENT" />
+    </widget>
+  </template>
 </layout>

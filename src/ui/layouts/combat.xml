@@ -7,8 +7,8 @@
     <option name="pixelHeight" type="int" value="480" />
     <option name="textureName" value="combat-viewport" />
     <option name="clearColor" type="tuple" value="0.48, 0.72, 0.92, 1" />
-    <option name="lensType" value="perspective" />
-    <option name="fieldOfView" type="float" value="55" />
+    <option name="lensType" value="orthographic" />
+    <option name="filmHeight" type="float" value="24" />
     <option name="near" type="float" value="1" />
     <option name="far" type="float" value="200" />
   </widget>

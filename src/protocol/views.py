@@ -258,8 +258,23 @@ class CreationView:
 
 
 @dataclass(frozen=True)
+class CombatantView:
+    """One character or NPC as the combat screen may show them."""
+
+    id: str
+    name: str
+    side: str
+    square: tuple[int, int]
+    model: str
+    initiative_rolls: tuple[int, ...] = ()
+    current_hp: int | float | None = None
+    max_hp: int | float | None = None
+    armor_class: int | None = None
+
+
+@dataclass(frozen=True)
 class CombatView:
-    """Placement for the combat test view.
+    """Placement and turn order for the combat test view.
 
     Squares are zero-based five-foot positions, two per map cell on each axis.
     """
@@ -270,6 +285,12 @@ class CombatView:
     party_squares: tuple[tuple[int, int], ...]
     opponent_square: tuple[int, int] | None
     map: MapView | None = None
+    combatants: tuple[CombatantView, ...] = ()
+    turn_order: tuple[str, ...] = ()
+    active_combatant_id: str | None = None
+    round_number: int = 0
+    round_seconds: int = 10
+    log: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

@@ -35,6 +35,8 @@ class CombatFsm:
 
     def exitCombat(self):
         self.ignore("combat_done")
+        if self.client is not None:
+            self.client.end_combat()
         if self.combat_page is not None:
             self.combat_page.destroy()
             self.combat_page = None

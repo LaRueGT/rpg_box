@@ -5,7 +5,7 @@ import textwrap
 
 from panda3d.core import TextNode
 
-from ui.gui import content_bounds, screen_margin
+from ui.gui import content_bounds, screen_margin, snap_debug_panel
 
 
 class PaperPage:
@@ -301,7 +301,7 @@ class PaperPage:
                 "debug_pos": (canvas_left + 0.02, 0, self.CANVAS_TEXT_Z),
             },
         )
-        self.debug_frame.verticalScroll["value"] = 1 if text and line_count > 6 else 0
+        snap_debug_panel(self.debug_frame, self.debug_label)
 
     def _debug_canvas_metrics(self, text):
         pad = min(0.06, (self.debug_bounds[1] - self.debug_bounds[0]) * 0.08)

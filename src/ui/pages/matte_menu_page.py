@@ -15,7 +15,7 @@ from direct.showbase.MessengerGlobal import messenger
 from panda3d.core import CardMaker, Filename, TextNode
 
 from protocol.views import SceneView
-from ui.gui import action_button_top, screen_margin
+from ui.gui import action_button_top, screen_margin, snap_debug_panel
 from ui.pages.character_sheet_page import CharacterSheet
 from ui.layout import LayoutLoader, ui_layout_values
 
@@ -489,7 +489,7 @@ class MatteMenu(DirectObject):
                 "debug_pos": (canvas_left + 0.02, 0, self.CANVAS_TEXT_Z),
             },
         )
-        self.debug_frame.verticalScroll["value"] = 1 if text and line_count > 6 else 0
+        snap_debug_panel(self.debug_frame, self.debug_label)
 
     def display(self):
         self._refresh_party_panel()

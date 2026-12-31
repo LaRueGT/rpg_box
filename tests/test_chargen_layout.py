@@ -6,11 +6,18 @@ from panda3d.core import loadPrcFileData
 
 from client_support import connect, make_test_character, room_session
 from model.party import Party
-from ui.gui import GuiRoot, action_button_top, content_bounds, screen_margin
+from ui.gui import DEBUG_SNAP_PAD, GuiRoot, action_button_top, content_bounds, screen_margin
 from ui.pages.character_sheet_page import CharacterSheet
 from ui.pages.chargen_page import Chargen
 from ui.pages.item_management_page import ItemManagement
 from ui.pages.paper_page import PaperPage
+
+
+def _debug_text_bottom(base, label):
+    text = label.component("text0")
+    scale = text.getScale()
+    scale_z = scale[1] if isinstance(scale, tuple) else float(scale.z)
+    return label.getZ(base.render2d) + text.textNode.getBottom() * scale_z
 
 
 @pytest.fixture
@@ -80,6 +87,19 @@ def test_chargen_pages_show_assigned_party_and_test_mode_debug(base_and_ui):
         assert first.debug_label["text"] == "chargen opened"
         ui.debug_log("rolled later")
         assert first.debug_label["text"] == "chargen opened\nrolled later"
+        base.graphicsEngine.renderFrame()
+        frame_bottom = (
+            first.debug_frame.getZ(base.render2d) + first.debug_frame["frameSize"][2]
+        )
+        assert _debug_text_bottom(base, first.debug_label) == pytest.approx(
+            frame_bottom + DEBUG_SNAP_PAD, abs=0.01
+        )
+        for index in range(28):
+            ui.debug_log(f"paper overflow {index} keeps wrapping across the panel")
+        base.graphicsEngine.renderFrame()
+        assert _debug_text_bottom(base, first.debug_label) == pytest.approx(
+            frame_bottom + DEBUG_SNAP_PAD, abs=0.01
+        )
         first.destroy()
         ui.debug_log("after destroy")
         assert ui.debug_messages[-1] == "after destroy"

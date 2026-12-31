@@ -297,9 +297,23 @@ class FinishCreation(Request):
 
 @dataclass(frozen=True)
 class GetCombatView(Request):
-    """Ask for the combat test view's layout and placement."""
+    """Ask for the combat test view's layout, placement, and turn order."""
 
     TYPE = "get_combat_view"
+
+
+@dataclass(frozen=True)
+class CompleteCombatTurn(Request):
+    """Finish the active combatant's turn."""
+
+    TYPE = "complete_combat_turn"
+
+
+@dataclass(frozen=True)
+class EndCombat(Request):
+    """Leave the current combat encounter."""
+
+    TYPE = "end_combat"
 
 
 @dataclass(frozen=True)

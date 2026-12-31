@@ -51,6 +51,54 @@ def content_bounds(aspect):
     )
 
 
+DEBUG_SNAP_PAD = 0.03
+
+
+def _debug_text_canvas_extent(label):
+    """Return the debug label's text bottom and top in canvas coordinates."""
+    try:
+        text = label.component("text0")
+    except Exception:
+        text = None
+    label_z = float(label.getZ())
+    if text is None:
+        return label_z - 0.04, label_z
+    scale_value = text.getScale()
+    if isinstance(scale_value, (tuple, list)):
+        scale = float(scale_value[1] if len(scale_value) > 1 else scale_value[0])
+    else:
+        scale = float(getattr(scale_value, "z", scale_value))
+    scale = scale or 0.04
+    node = text.textNode
+    bottom = label_z + float(node.getBottom()) * scale
+    top = label_z + float(node.getTop()) * scale
+    if top < bottom:
+        return top, bottom
+    return bottom, top
+
+
+def snap_debug_panel(frame, label, pad=DEBUG_SNAP_PAD):
+    """Snap a debug panel so the newest line sits on the bottom edge."""
+    if frame is None or label is None:
+        return
+    if getattr(frame, "isEmpty", lambda: False)():
+        return
+    canvas_left, canvas_right, _canvas_bottom, canvas_top = frame["canvasSize"]
+    text_bottom, text_top = _debug_text_canvas_extent(label)
+    frame_bottom = frame["frameSize"][2]
+    frame_top = frame["frameSize"][3]
+    visible_height = max(pad * 2.0, frame_top - frame_bottom)
+    content_top = max(float(canvas_top), text_top + pad)
+    if content_top - (text_bottom - pad) <= visible_height:
+        canvas_bottom = content_top - visible_height
+        label.setZ(label.getZ() + (canvas_bottom + pad) - text_bottom)
+    else:
+        canvas_bottom = text_bottom - pad
+    frame["canvasSize"] = (canvas_left, canvas_right, canvas_bottom, content_top)
+    overflows = (content_top - canvas_bottom) > visible_height + 1e-6
+    frame.verticalScroll["value"] = 1 if overflows else 0
+
+
 def action_bar_pos(
     aspect,
     button_frame_size=ACTION_BUTTON_FRAME,
@@ -436,7 +484,7 @@ class GuiRoot:
 
     def remove_debug_listener(self, callback):
         self._debug_listeners = [
-            listener for listener in self._debug_listeners if listener is not callback
+            listener for listener in self._debug_listeners if listener != callback
         ]
 
     def clear_gui(self):

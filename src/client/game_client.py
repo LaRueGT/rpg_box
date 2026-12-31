@@ -4,6 +4,8 @@ from collections.abc import Callable
 
 from protocol.connection import Connection
 from protocol.requests import (
+    CompleteCombatTurn,
+    EndCombat,
     GetCharacterSheets,
     GetCombatView,
     GetMap,
@@ -65,8 +67,16 @@ class GameClient:
         return self.send(GetCharacterSheets(group)).sheets
 
     def combat_view(self) -> CombatView | None:
-        """Fetch placement for the combat test view."""
+        """Fetch placement and turn order for the combat test view."""
         return self.send(GetCombatView()).combat
+
+    def complete_combat_turn(self) -> CombatView | None:
+        """Finish the active combatant's turn and return the updated combat."""
+        return self.send(CompleteCombatTurn()).combat
+
+    def end_combat(self) -> None:
+        """Leave the current combat encounter."""
+        self.send(EndCombat())
 
     def subscribe(self, listener: Listener) -> Callable[[], None]:
         """Call `listener` when the server pushes an update unprompted.

@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass, field
 
+from model.combat import CombatState
 from model.encounter import DramaRollResult
 from model.party import Party
 from model.item import Item
@@ -12,8 +13,8 @@ from model.shop import ShopState
 class GameSession:
     """Keep the party's current adventure location and event flags together."""
 
-    # Future active combat state belongs here so it survives page transitions.
     party: Party
+    combat: CombatState | None = None
     area_id: str = "dungeon_entrance"
     position: tuple[int, int] = (0, 0)
     facing: str = "north"

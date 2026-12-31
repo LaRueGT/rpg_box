@@ -19,7 +19,7 @@ from protocol.views import (
     Outcome,
     Phase,
 )
-from rules import adventure, adventure_flow
+from rules import adventure, adventure_flow, combat_rules
 from rules.encounters import drama_roll
 from server import views
 
@@ -85,11 +85,26 @@ def get_map(session, request):
     return Reply(world_map=views.map_view(world_map))
 
 
-@handles(requests.GetCombatView, read_only=True, uses_game=True)
+@handles(requests.GetCombatView, uses_game=True)
 def get_combat_view(game, request):
     combat = views.combat_view(game.session, game.ids)
     _require(combat is not None, "This area has no combat map.")
     return Reply(combat=combat)
+
+
+@handles(requests.CompleteCombatTurn, uses_game=True)
+def complete_combat_turn(game, request):
+    _require(game.session.combat is not None, "Combat is not active.")
+    combat_rules.complete_turn(game.session)
+    combat = views.combat_view(game.session, game.ids)
+    _require(combat is not None, "This area has no combat map.")
+    return Reply(combat=combat)
+
+
+@handles(requests.EndCombat)
+def end_combat(session, request):
+    combat_rules.end_combat(session)
+    return Outcome()
 
 
 @handles(requests.BeginAdventure)

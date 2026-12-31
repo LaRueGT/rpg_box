@@ -190,6 +190,9 @@ def test_combat_view_places_the_party_and_a_test_opponent():
     assert 5 <= nearest_tactical_distance(
         adventure.FIRST_ROOM_MAP, combat.party_squares, combat.opponent_square
     ) <= 10
+    assert combat.round_number == 1
+    assert combat.active_combatant_id in combat.turn_order
+    assert len(combat.combatants) == 2
 
 
 def test_empty_party_still_receives_a_placeholder_combat_square():

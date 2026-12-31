@@ -24,6 +24,7 @@ from protocol.views import (
     ItemView,
     MapCellView,
     MapObjectView,
+    CombatantView,
     CombatView,
     MapView,
     MemberView,
@@ -38,7 +39,7 @@ from rules import (
     adventure_flow,
     camp_rules,
     character_creation,
-    combat_spawning,
+    combat_rules,
     encounter_data,
     inventory_rules,
     leveling_rules,
@@ -263,25 +264,68 @@ def adventure_state(
     )
 
 
+def combat_party_seeds(session: GameSession, ids: ObjectIds):
+    """Return character identities for combat, or a placeholder for an empty party."""
+    members = session.party.members
+    if not members:
+        return (
+            combat_rules.CombatantSeed(
+                combat_rules.PLACEHOLDER_PARTY_ID, "Party", "fighter", "character"
+            ),
+        )
+    seeds = []
+    for member in members:
+        model = getattr(member, "model", None)
+        if not isinstance(model, str) or not model:
+            model = "fighter"
+        seeds.append(
+            combat_rules.CombatantSeed(
+                ids.id_for(member),
+                member.name or "Unnamed",
+                model,
+                "character",
+            )
+        )
+    return tuple(seeds)
+
+
 def combat_view(session: GameSession, ids: ObjectIds) -> CombatView | None:
-    """Place the party and a test opponent, or return None without a map."""
+    """Return the active combat, starting one if needed, or None without a map."""
     world_map = adventure.map_for_session(session)
     if world_map is None:
         return None
+    if session.combat is None:
+        combat_rules.start_combat(session, combat_party_seeds(session, ids))
+    combat = session.combat
     members = session.party.members
-    party_squares = combat_spawning.party_spawn_positions(
-        world_map, session.position, session.facing, max(len(members), 1)
-    )
-    enemy_squares = combat_spawning.enemy_spawn_positions(
-        world_map, party_squares, enemy_count=1
-    )
+    party = tuple(_member_view(member, ids) for member in members)
+    members_by_id = {member.id: member for member in party}
     return CombatView(
         area_id=session.area_id,
         position=tuple(session.position),
-        party=tuple(_member_view(member, ids) for member in members),
-        party_squares=party_squares,
-        opponent_square=enemy_squares[0] if enemy_squares else None,
+        party=party,
+        party_squares=combat.party_squares,
+        opponent_square=combat.opponent_square,
         map=map_view(world_map),
+        combatants=tuple(
+            CombatantView(
+                id=combatant.id,
+                name=combatant.name,
+                side=combatant.side,
+                square=combatant.square,
+                model=combatant.model,
+                initiative_rolls=combatant.initiative_rolls,
+                current_hp=getattr(members_by_id.get(combatant.id), "current_hp", None),
+                max_hp=getattr(members_by_id.get(combatant.id), "max_hp", None),
+                armor_class=getattr(members_by_id.get(combatant.id), "armor_class", None),
+            )
+            for combatant in combat.combatants
+        ),
+        turn_order=combat.turn_order,
+        active_combatant_id=combat.active_combatant_id,
+        round_number=combat.round_number,
+        round_seconds=combat_rules.ROUND_SECONDS,
+        log=combat.log,
     )
 
 

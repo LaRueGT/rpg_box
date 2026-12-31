@@ -5,7 +5,7 @@ from direct.showbase.ShowBase import ShowBase
 from direct.showbase.DirectObject import DirectObject
 from direct.showbase.MessengerGlobal import messenger
 import pytest
-from panda3d.core import (GeomVertexReader, OrthographicLens, PerspectiveLens,
+from panda3d.core import (GeomVertexReader, OrthographicLens,
                           PNMImage, Point2, Point3, loadPrcFileData)
 
 from client_support import connect
@@ -16,7 +16,16 @@ from rules import adventure
 from rules.combat_spawning import nearest_tactical_distance, tactical_squares
 from tools.generate_textures import ensure_textures
 from ui import gui
+from ui.gui import DEBUG_SNAP_PAD
 from ui.pages.combat_page import CombatPage, GRID_SPAN
+from ui.pages.matte_menu_page import MatteMenu
+
+
+def _debug_text_bottom(base, label):
+    text = label.component("text0")
+    scale = text.getScale()
+    scale_z = scale[1] if isinstance(scale, tuple) else float(scale.z)
+    return label.getZ(base.render2d) + text.textNode.getBottom() * scale_z
 
 
 def make_client(position, empty=False):
@@ -50,7 +59,13 @@ def test_combat_page_uses_placeholder_for_an_empty_party(tmp_path):
         assert page._party_tokens[0].getTag("combatant") == "Party"
         assert page._opponent_square is not None
         assert page._opponent_token.getTag("model") == "goblin_guard"
-        assert "No party member selected" in page.member_label["text"]
+        active = next(
+            combatant for combatant in page._combat.combatants
+            if combatant.id == page._combat.active_combatant_id
+        )
+        assert active.name in page.member_label["text"]
+        assert "AC" in page.member_label["text"]
+        assert "HP" in page.member_label["text"]
     finally:
         if page is not None:
             page.destroy()
@@ -72,17 +87,18 @@ def test_combat_page_builds_tactical_view_and_releases_resources(tmp_path, posit
         page.display()
         lens = page._camera.node().getLens()
         assert page.viewport_widget.getParent() == page.viewport_frame
-        assert page.viewport_widget.lens_type == "perspective"
-        assert isinstance(lens, PerspectiveLens)
+        assert page.viewport_widget.lens_type == "orthographic"
+        assert isinstance(lens, OrthographicLens)
         assert lens.getAspectRatio() == pytest.approx(
             page._buffer.getXSize() / page._buffer.getYSize()
         )
+        film_width, film_height = lens.getFilmSize()
         if lens.getAspectRatio() >= 1:
-            assert lens.getFov().x == pytest.approx(55)
-            assert lens.getFov().y < lens.getFov().x
+            assert film_width == pytest.approx(GRID_SPAN)
+            assert film_height < film_width
         else:
-            assert lens.getFov().y == pytest.approx(55)
-            assert lens.getFov().x < lens.getFov().y
+            assert film_height == pytest.approx(GRID_SPAN)
+            assert film_width < film_height
         assert page._camera.getP(base.render) == pytest.approx(-45)
         assert page._camera.getH(base.render) == pytest.approx(-25)
         forward = page._camera.getQuat(base.render).getForward()
@@ -113,35 +129,35 @@ def test_combat_page_builds_tactical_view_and_releases_resources(tmp_path, posit
         def project_to_film(point):
             camera_point = page._camera.getRelativePoint(base.render, point)
             projected = Point2()
-            assert lens.project(camera_point, projected)
+            current_lens = page._camera.node().getLens()
+            assert current_lens.project(camera_point, projected)
             return projected
 
-        def assert_active_cell_is_framed():
-            half_tile = abs(page._cell_center((position[0] + 1, position[1]))[0] - center_x) / 2
-            floor_corners = [
-                Point3(center_x + half_tile * x_sign,
-                       center_y + half_tile * y_sign, 0)
-                for x_sign in (-1, 1) for y_sign in (-1, 1)
-            ]
-            assert all(
-                -1 < projected.x < 1 and -1 < projected.y < 1
-                for projected in map(project_to_film, floor_corners)
+        def assert_active_turn_is_presented():
+            token = page._active_token()
+            assert token is not None
+            position_xy = token.getPos(base.render)
+            assert page._camera_target == pytest.approx((position_xy.x, position_xy.y))
+            assert page._turn_box is not None and not page._turn_box.isEmpty()
+            assert page._turn_box.getParent() == token.getParent()
+            assert tuple(page._turn_box.getPos()) == pytest.approx(tuple(token.getPos()))
+            assert tuple(page._turn_box.getHpr()) == pytest.approx(tuple(token.getHpr()))
+            assert tuple(page._turn_box.getScale()) == pytest.approx(tuple(token.getScale()))
+            if page._turn_box is not None:
+                page._turn_box.hide()
+            lower, upper = token.getTightBounds(base.render)
+            if page._turn_box is not None:
+                page._turn_box.show()
+            corners = (
+                Point3(x, y, z)
+                for x in (lower.x, upper.x)
+                for y in (lower.y, upper.y)
+                for z in (lower.z, upper.z)
             )
+            for projected in map(project_to_film, corners):
+                assert -1 < projected.x < 1 and -1 < projected.y < 1
 
-        def assert_party_models_are_framed():
-            for token in page._party_tokens:
-                lower, upper = token.getTightBounds(base.render)
-                corners = (
-                    Point3(x, y, z)
-                    for x in (lower.x, upper.x)
-                    for y in (lower.y, upper.y)
-                    for z in (lower.z, upper.z)
-                )
-                for projected in map(project_to_film, corners):
-                    assert -1 < projected.x < 1 and -1 < projected.y < 1
-
-        assert_active_cell_is_framed()
-        assert_party_models_are_framed()
+        assert_active_turn_is_presented()
 
         def projected_height(point, height):
             bottom = project_to_film(point)
@@ -151,7 +167,9 @@ def test_combat_page_builds_tactical_view_and_releases_resources(tmp_path, posit
         near_point = camera_position + forward * (ground_distance - 4)
         far_point = camera_position + forward * (ground_distance + 4)
         near_point.z = far_point.z = 0
-        assert projected_height(near_point, 2) > projected_height(far_point, 2)
+        assert projected_height(near_point, 2) == pytest.approx(
+            projected_height(far_point, 2), abs=1e-4
+        )
 
         floor_count = sum(node.getName().startswith("floor-") for node in page._room.getChildren())
         assert floor_count == len(adventure.FIRST_ROOM_MAP.cells)
@@ -160,12 +178,14 @@ def test_combat_page_builds_tactical_view_and_releases_resources(tmp_path, posit
             assert token.getTag("model") == model
             assert not token.find("**/+GeomNode").isEmpty()
             assert token.getTightBounds()[1].z > token.getTightBounds()[0].z
-            lower, upper = token.getTightBounds(base.render)
-            center = Point3((lower.x + upper.x) / 2, (lower.y + upper.y) / 2, 0)
-            bottom = project_to_film(Point3(center.x, center.y, lower.z))
-            top = project_to_film(Point3(center.x, center.y, upper.z))
-            assert top.y - bottom.y > .08
-            assert -1 < bottom.y < 1 and -1 < top.y < 1
+        active_token = page._active_token()
+        assert active_token is not None
+        lower, upper = active_token.getTightBounds(base.render)
+        center = Point3((lower.x + upper.x) / 2, (lower.y + upper.y) / 2, 0)
+        bottom = project_to_film(Point3(center.x, center.y, lower.z))
+        top = project_to_film(Point3(center.x, center.y, upper.z))
+        assert top.y - bottom.y > .08
+        assert -1 < bottom.y < 1 and -1 < top.y < 1
         assert len(set(page._party_spawn_squares)) == len(page._party_tokens)
         assert set(page._party_spawn_squares) <= tactical_squares(adventure.FIRST_ROOM_MAP)
         for token, square in zip(page._party_tokens, page._party_spawn_squares):
@@ -192,8 +212,12 @@ def test_combat_page_builds_tactical_view_and_releases_resources(tmp_path, posit
         assert tuple(page._opponent_token.getPos(base.render)) == pytest.approx(
             (opponent_x, opponent_y, .02)
         )
+        if page._turn_box is not None:
+            page._turn_box.hide()
         opponent_lower, opponent_upper = page._opponent_token.getTightBounds(base.render)
         fighter_lower, fighter_upper = page._party_tokens[0].getTightBounds(base.render)
+        if page._turn_box is not None:
+            page._turn_box.show()
         assert opponent_lower.z == pytest.approx(.02, abs=.002)
         assert (
             (opponent_upper.z - opponent_lower.z) / (fighter_upper.z - fighter_lower.z)
@@ -206,13 +230,28 @@ def test_combat_page_builds_tactical_view_and_releases_resources(tmp_path, posit
             opponent_colors.append(tuple(color_reader.getData4f()))
         assert any(g > r and g > b for r, g, b, _ in opponent_colors)
         assert any(r > g > b for r, g, b, _ in opponent_colors)
-        assert "COMBAT TEST" in page.story_label["text"]
+        assert "story_frame" not in page.widgets
         left, right, _, _ = page.viewport_frame["frameSize"]
-        text_left, text_right, _, _ = page.text_frame["frameSize"]
-        assert (right - left) / (right - left + text_right - text_left) == pytest.approx(
+        party_left, party_right, party_bottom, party_top = page.party_frame["frameSize"]
+        assert (right - left) / (right - left + party_right - party_left) == pytest.approx(
             (5 ** .5 - 1) / 2
         )
-        assert "Test Adventurer 1" in page.member_label["text"]
+        exploration = MatteMenu.layout_for_aspect(base.getAspectRatio())
+        assert party_top == pytest.approx(exploration["party_bounds"][3])
+        assert party_bottom == pytest.approx(exploration["debug_bounds"][2])
+        debug_bottom = page.debug_frame["frameSize"][2]
+        debug_top = page.debug_frame["frameSize"][3]
+        assert debug_bottom == pytest.approx(exploration["debug_bounds"][2])
+        assert debug_top == pytest.approx(exploration["debug_bounds"][3])
+        active = next(
+            combatant for combatant in page._combat.combatants
+            if combatant.id == page._combat.active_combatant_id
+        )
+        assert active.name in page.member_label["text"]
+        if active.armor_class is not None:
+            assert f"AC {active.armor_class}" in page.member_label["text"]
+        if active.current_hp is not None and active.max_hp is not None:
+            assert f"HP {active.current_hp}/{active.max_hp}" in page.member_label["text"]
 
         floors = [node for node in page._room.getChildren()
                   if node.getName().startswith("floor-")]
@@ -253,10 +292,6 @@ def test_combat_page_builds_tactical_view_and_releases_resources(tmp_path, posit
         assert [button["text"] for button in page.buttons._items] == ["Wait", "Done"]
         page.set_actions([("Done", page.handle_back)])
 
-        page._set_story("A very long combat message. " * 100)
-        assert page.story_label["text_wordwrap"] > 0
-        assert page.story_frame["canvasSize"][2] < page.story_frame["frameSize"][2]
-
         initial_ratio = page._buffer.getXSize() / page._buffer.getYSize()
         page._sync_layout(aspect=2.0)
         page.viewport_widget.sync_viewport()
@@ -264,10 +299,10 @@ def test_combat_page_builds_tactical_view_and_releases_resources(tmp_path, posit
         assert resized_ratio != pytest.approx(initial_ratio)
         lens = page._camera.node().getLens()
         assert lens.getAspectRatio() == pytest.approx(resized_ratio)
-        assert lens.getFov().x == pytest.approx(55)
-        assert lens.getFov().y < lens.getFov().x
-        assert_active_cell_is_framed()
-        assert_party_models_are_framed()
+        film_width, film_height = lens.getFilmSize()
+        assert film_width == pytest.approx(GRID_SPAN)
+        assert film_height < film_width
+        assert_active_turn_is_presented()
 
         page._sync_layout(aspect=.8)
         page.viewport_widget.sync_viewport()
@@ -276,10 +311,10 @@ def test_combat_page_builds_tactical_view_and_releases_resources(tmp_path, posit
             page._buffer.getXSize() / page._buffer.getYSize()
         )
         assert portrait_lens.getAspectRatio() < 1
-        assert portrait_lens.getFov().y == pytest.approx(55)
-        assert portrait_lens.getFov().x < portrait_lens.getFov().y
-        assert_active_cell_is_framed()
-        assert_party_models_are_framed()
+        portrait_width, portrait_height = portrait_lens.getFilmSize()
+        assert portrait_height == pytest.approx(GRID_SPAN)
+        assert portrait_width < portrait_height
+        assert_active_turn_is_presented()
         assert page._framing_aspect == pytest.approx(portrait_lens.getAspectRatio())
 
         party = list(page._party)
@@ -304,7 +339,7 @@ def test_combat_page_builds_tactical_view_and_releases_resources(tmp_path, posit
 
 
 @pytest.mark.parametrize("position", [(2, 1), (3, 6)])
-def test_combat_camera_pan_prefers_walkable_floor_near_party(tmp_path, position):
+def test_combat_camera_centers_on_the_active_combatant(tmp_path, position):
     textures = ensure_textures(tmp_path)
     loadPrcFileData("", "window-type offscreen\naudio-library-name null")
     base = ShowBase()
@@ -312,20 +347,18 @@ def test_combat_camera_pan_prefers_walkable_floor_near_party(tmp_path, position)
     try:
         page = CombatPage(base, gui.GuiRoot(base), make_client(position),
                           texture_paths=textures)
-        selected_target = page._camera_target
-        party_target = page._cell_center(position)
-
-        page._set_camera_target(party_target)
-        centered_coverage = page._visible_map_area()
-        page._set_camera_target(selected_target)
-        selected_coverage = page._visible_map_area()
-
-        assert selected_coverage >= centered_coverage
-        assert page._camera_target_is_framed(selected_target)
-        if position == (2, 1):
-            assert selected_coverage > centered_coverage + .01
-        else:
-            assert math.dist(selected_target, party_target) <= 10
+        page.display()
+        token = page._active_token()
+        token_pos = token.getPos(base.render)
+        assert page._camera_target == pytest.approx((token_pos.x, token_pos.y))
+        first_id = page._combat.active_combatant_id
+        page.handle_act()
+        assert page._combat.active_combatant_id != first_id
+        next_token = page._active_token()
+        next_pos = next_token.getPos(base.render)
+        assert page._camera_target == pytest.approx((next_pos.x, next_pos.y))
+        assert page._turn_box.getParent() == next_token.getParent()
+        assert tuple(page._turn_box.getPos()) == pytest.approx(tuple(next_token.getPos()))
     finally:
         if page is not None:
             page.destroy()
@@ -352,7 +385,80 @@ def test_combat_camera_scores_only_actual_walkable_cells(tmp_path):
         base.destroy()
 
 
-def test_combat_camera_falls_back_to_party_center_when_view_is_too_narrow(tmp_path):
+def test_combat_debug_panel_and_test_buttons_follow_initiative(tmp_path):
+    textures = ensure_textures(tmp_path)
+    loadPrcFileData("", "window-type offscreen\naudio-library-name null")
+    base = ShowBase()
+    page = None
+    listener = DirectObject()
+    try:
+        ui = gui.GuiRoot(base, test_mode=True)
+        page = CombatPage(base, ui, make_client((2, 1)), texture_paths=textures)
+        page.display()
+
+        assert not page.debug_frame.isHidden()
+        assert not page.act_button.isHidden()
+        assert not page.end_combat_button.isHidden()
+        assert page.act_button.getParent() == ui.base_frame
+        assert page.end_combat_button.getParent() == ui.base_frame
+        done = page.buttons._items[0]
+        assert page.act_button.getZ(base.aspect2d) == pytest.approx(
+            done.getZ(base.aspect2d)
+        )
+        assert page.end_combat_button.getZ(base.aspect2d) == pytest.approx(
+            done.getZ(base.aspect2d)
+        )
+        debug_bottom = (
+            page.debug_frame.getZ(base.aspect2d) + page.debug_frame["frameSize"][2]
+        )
+        assert page.act_button.getZ(base.aspect2d) + page.act_button["frameSize"][3] < debug_bottom
+        assert page.debug_label is not None
+        assert "Turn order:" in page.debug_label["text"]
+        assert "Active turn:" in page.debug_label["text"]
+        assert any("Round 1 begins (10 seconds)." in line for line in ui.debug_messages)
+        base.graphicsEngine.renderFrame()
+        assert _debug_text_bottom(base, page.debug_label) == pytest.approx(
+            debug_bottom + DEBUG_SNAP_PAD, abs=0.01
+        )
+
+        first_id = page._combat.active_combatant_id
+        first_name = next(
+            combatant.name for combatant in page._combat.combatants
+            if combatant.id == first_id
+        )
+        assert first_name in page.member_label["text"]
+        page.act_button["command"]()
+        assert page._combat.active_combatant_id != first_id
+        next_name = next(
+            combatant.name for combatant in page._combat.combatants
+            if combatant.id == page._combat.active_combatant_id
+        )
+        assert next_name in page.member_label["text"]
+        assert any("completes their turn." in line for line in ui.debug_messages)
+        party_bottom = page.party_frame["frameSize"][2]
+        debug_top = page.debug_frame["frameSize"][3]
+        assert party_bottom - debug_top == pytest.approx(
+            2 * base.getAspectRatio() * 0.01
+        )
+        for index in range(16):
+            ui.debug_log(f"combat overflow {index} keeps wrapping across the panel")
+        base.graphicsEngine.renderFrame()
+        assert _debug_text_bottom(base, page.debug_label) == pytest.approx(
+            debug_bottom + DEBUG_SNAP_PAD, abs=0.01
+        )
+
+        received = []
+        listener.accept("combat_done", lambda: received.append(True))
+        page.end_combat_button["command"]()
+        assert received == [True]
+    finally:
+        listener.ignoreAll()
+        if page is not None:
+            page.destroy()
+        base.destroy()
+
+
+def test_combat_hides_test_buttons_when_testing_is_disabled(tmp_path):
     textures = ensure_textures(tmp_path)
     loadPrcFileData("", "window-type offscreen\naudio-library-name null")
     base = ShowBase()
@@ -360,9 +466,10 @@ def test_combat_camera_falls_back_to_party_center_when_view_is_too_narrow(tmp_pa
     try:
         page = CombatPage(base, gui.GuiRoot(base), make_client((2, 1)),
                           texture_paths=textures)
-        party_target = page._cell_center(page._position)
-        page._camera.node().getLens().setFov(5, 5)
-        assert page._choose_camera_target() == party_target
+        page.display()
+        assert page.debug_frame.isHidden()
+        assert page.act_button.isHidden()
+        assert page.end_combat_button.isHidden()
     finally:
         if page is not None:
             page.destroy()
@@ -499,34 +606,29 @@ def test_combat_floor_material_grid_tracks_tile_edges_and_midpoints(tmp_path):
         base.destroy()
 
 
-def test_combat_selection_and_empty_party_are_safe(tmp_path):
+def test_combat_member_panel_follows_the_active_initiative_turn(tmp_path):
     textures = ensure_textures(tmp_path)
     loadPrcFileData("", "window-type offscreen\naudio-library-name null")
     base = ShowBase()
     page = None
     try:
         page = CombatPage(
-            base, gui.GuiRoot(base), make_client((2, 1), empty=True),
+            base, gui.GuiRoot(base), make_client((2, 1)),
             texture_paths=textures,
         )
         page.display()
-        assert "No party" in page.member_label["text"]
-        page._party = tuple(
-            SimpleNamespace(name=f"Test Adventurer {index}") for index in (1, 2)
-        )
-        page._refresh_member_details()
-        assert "Test Adventurer 1" in page.member_label["text"]
-        messenger.send("arrow_down")
-        assert "Test Adventurer 2" in page.member_label["text"]
-        page._party = (SimpleNamespace(name="Nameless"),)
-        page._refresh_member_details()
-        assert "Nameless" in page.member_label["text"]
-        assert "AC" in page.member_label["text"]
-        page._party = ()
-        page._refresh_member_details()
-        messenger.send("arrow_up")
-        messenger.send("arrow_down")
-        assert "No party" in page.member_label["text"]
+        seen = []
+        for _ in page._combat.turn_order:
+            active = next(
+                combatant for combatant in page._combat.combatants
+                if combatant.id == page._combat.active_combatant_id
+            )
+            assert active.name in page.member_label["text"]
+            assert "AC" in page.member_label["text"]
+            assert "HP" in page.member_label["text"]
+            seen.append(active.name)
+            page.handle_act()
+        assert set(seen) == {combatant.name for combatant in page._combat.combatants}
         assert len(page.buttons._items) == 1
     finally:
         if page is not None:
