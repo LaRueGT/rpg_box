@@ -298,6 +298,8 @@ class AdventureFsm:
         self.ignore("main_menu_requested")
         self.ignore("item_management_requested")
         self.ignore("escape")
+        if self.sheet_page is not None:
+            self.sheet_page.destroy()
         self.sheet_page = None
         self.ui.clear_gui()
 
@@ -319,6 +321,8 @@ class AdventureFsm:
     def exitItemManagement(self):
         self.ignore("main_menu_requested")
         self.ignore("escape")
+        if self.item_page is not None:
+            self.item_page.destroy()
         self.item_page = None
         self.ui.clear_gui()
 
@@ -337,5 +341,7 @@ class AdventureFsm:
     def exitTreasureManagement(self):
         self.ignore("treasure_done")
         self.ignore("escape")
+        if self.item_page is not None:
+            self.item_page.destroy()
         self.item_page = None
         self.ui.clear_gui()

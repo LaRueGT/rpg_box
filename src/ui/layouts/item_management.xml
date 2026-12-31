@@ -6,7 +6,7 @@
     <option name="frameTexture" ref="chest_texture" />
   </widget>
   <widget type="DirectFrame" name="content">
-    <option name="parent" ref="base_frame" />
+    <option name="parent" ref="page_frame" />
     <option name="frameColor" ref="TRANSPARENT" />
     <option name="frameSize" type="tuple" value="-1.18, 1.18, -0.70, 0.70" />
     <widget type="DirectLabel" name="title">

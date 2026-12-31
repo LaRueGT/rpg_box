@@ -1,0 +1,77 @@
+<layout>
+  <widget type="DirectFrame" name="party_frame">
+    <option name="parent" ref="base_frame" />
+    <option name="frameColor" ref="PANEL" />
+    <option name="frameSize" ref="party_bounds" />
+    <option name="pos" type="tuple" value="0, 0, 0" />
+    <option name="relief" type="int" value="1" />
+    <widget type="DirectLabel" name="party_label">
+      <option name="text" value="" />
+      <option name="text_font" ref="label_font" />
+      <option name="text_scale" ref="SMALL_TEXT_SCALE" />
+      <option name="text_align" ref="LEFT_ALIGN" />
+      <option name="text_fg" ref="PAPER" />
+      <option name="text_wordwrap" ref="party_width" />
+      <option name="pos" ref="party_text_pos" />
+      <option name="frameColor" ref="TRANSPARENT" />
+    </widget>
+    <widget type="FittedContentFrame" name="party_content">
+      <option name="base" ref="base_window" />
+      <option name="frameSize" ref="party_bounds" />
+      <option name="fitMargin" type="float" value="0.035" />
+      <widget type="DirectLabel" name="party_heading">
+        <option name="text" value="NAME                 AC" />
+        <option name="text_font" ref="label_font" />
+        <option name="text_scale" ref="SMALL_TEXT_SCALE" />
+        <option name="text_align" ref="LEFT_ALIGN" />
+        <option name="pos" ref="party_heading_pos" />
+        <option name="text_fg" ref="GOLD" />
+        <option name="frameColor" ref="TRANSPARENT" />
+      </widget>
+      <widget type="DirectLabel" name="hp_heading">
+        <option name="text" value="HP" />
+        <option name="text_font" ref="label_font" />
+        <option name="text_scale" ref="SMALL_TEXT_SCALE" />
+        <option name="text_align" ref="RIGHT_ALIGN" />
+        <option name="pos" ref="party_hp_heading_pos" />
+        <option name="text_fg" ref="GOLD" />
+        <option name="frameColor" ref="TRANSPARENT" />
+      </widget>
+    </widget>
+  </widget>
+  <widget type="DirectScrolledFrame" name="debug_frame">
+    <option name="parent" ref="base_frame" />
+    <option name="frameColor" ref="PANEL" />
+    <option name="frameSize" ref="debug_bounds" />
+    <option name="canvasSize" ref="debug_canvas_size" />
+    <option name="scrollBarWidth" type="float" value="0.035" />
+  </widget>
+  <template name="party_text">
+    <widget type="DirectButton" name="label">
+      <option name="parent" ref="party_content" />
+      <option name="text" ref="party_text" />
+      <option name="text_font" ref="label_font" />
+      <option name="text_scale" ref="SMALL_TEXT_SCALE" />
+      <option name="text_align" ref="party_align" />
+      <option name="pos" ref="party_pos" />
+      <option name="text_fg" ref="party_color" />
+      <option name="frameColor" ref="TRANSPARENT" />
+      <option name="relief" ref="FLAT" />
+      <option name="command" ref="party_command" />
+      <option name="extraArgs" ref="party_args" />
+    </widget>
+  </template>
+  <template name="debug_text">
+    <widget type="DirectLabel" name="label">
+      <option name="parent" ref="debug_canvas" />
+      <option name="text" ref="debug_text" />
+      <option name="text_font" ref="label_font" />
+      <option name="text_scale" ref="SMALL_TEXT_SCALE" />
+      <option name="text_fg" ref="PAPER" />
+      <option name="text_align" ref="LEFT_ALIGN" />
+      <option name="text_wordwrap" ref="debug_width" />
+      <option name="pos" ref="debug_pos" />
+      <option name="frameColor" ref="TRANSPARENT" />
+    </widget>
+  </template>
+</layout>

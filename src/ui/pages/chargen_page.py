@@ -10,6 +10,7 @@ from protocol.views import CreationStage
 from ui import variants
 from ui.gui import asset_path, drawing_options
 from ui.layout import LayoutLoader, ui_layout_values
+from ui.pages.paper_page import PaperPage
 
 
 def _state(enabled):
@@ -33,7 +34,7 @@ def _factor_color(factor):
     return (0, 0, 0, 1)
 
 
-class Chargen(DirectObject):
+class Chargen(PaperPage, DirectObject):
     """Character creation pages for the draft the server holds.
 
     The first page starts a new draft; the second continues the current one.
@@ -55,7 +56,9 @@ class Chargen(DirectObject):
             raise ValueError("No character is being created")
         paper_page = "chargen_2" if second_page else "chargen_1"
         layout_values = ui_layout_values(ui)
+        layout_values.update(self.paper_layout_values(ui))
         layout_values.update({
+            "base_window": base,
             "paper_texture": asset_path(f"ui/graph_sheet_{paper_page}.png"),
             "initial_ability_text": "Roll Ability Scores\n" + "\n".join(
                 f"    {ability.name}: ROLL READY" for ability in self.draft.abilities
@@ -81,6 +84,7 @@ class Chargen(DirectObject):
         )
         self.screen_frame = self.widgets["screen_frame"]
         self.button_frame = self.widgets["button_frame"]
+        self.setup_paper_chrome(self.screen_frame, selectable=False)
         self.roll_button = NodePath()
         self.race_buttons = []
         self.selected_race = [None]
@@ -89,6 +93,12 @@ class Chargen(DirectObject):
         self.gender_buttons = []
         self.selected_gender = [None]
         self.class_buttons = []
+
+    def destroy(self):
+        """Release chargen bindings and the shared debug listener."""
+        taskMgr.remove("refresh_chargen_ui")
+        self.ignoreAll()
+        self.destroy_paper_chrome()
 
     def _send(self, request):
         """Send a creation step and keep the draft the server returns."""

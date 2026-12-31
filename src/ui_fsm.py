@@ -252,6 +252,9 @@ class UiFsm:
         self.ignore("escape")
         self.ignore("chargen_continue")
         self.ignore("chargen_cancel")
+        if self.chargen_screen is not None:
+            self.chargen_screen.destroy()
+            self.chargen_screen = None
         self.ui.clear_gui()
 
     def enterChargenP2(self):
@@ -266,4 +269,7 @@ class UiFsm:
         self.ignore("escape")
         self.ignore("chargen_done")
         self.ignore("chargen_cancel")
+        if self.chargen_screen is not None:
+            self.chargen_screen.destroy()
+            self.chargen_screen = None
         self.ui.clear_gui()

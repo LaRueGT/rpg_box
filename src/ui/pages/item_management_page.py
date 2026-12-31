@@ -10,6 +10,7 @@ from protocol import requests
 from protocol.views import InventoryMode
 from tools.generate_open_chest import ensure_open_chest
 from ui.layout import LayoutLoader, ui_layout_values
+from ui.pages.paper_page import PaperPage
 
 
 HEADINGS = {
@@ -18,14 +19,12 @@ HEADINGS = {
     InventoryMode.TREASURE: "AVAILABLE ITEMS",
 }
 
-SELECTED_TAB = (0.62, 0.42, 0.16, 0.96)
 ITEM_X = -0.92
 LOCATION_X = -0.28
 ROW_STEP = 0.064
-TAB_COLUMNS = 4
 
 
-class ItemManagement(DirectObject):
+class ItemManagement(PaperPage, DirectObject):
     def __init__(self, base, ui, client, done_event="main_menu_requested"):
         super().__init__()
         self.base_window, self.ui, self.client = base, ui, client
@@ -36,17 +35,21 @@ class ItemManagement(DirectObject):
         self.selected_character = self.characters[0] if self.characters else None
         self.transfer_selection = None
         chest_path = Path(ensure_open_chest())
+        layout_values = ui_layout_values(ui)
+        layout_values.update(self.paper_layout_values(ui))
+        layout_values.update({
+            "base_window": base,
+            "chest_texture": str(Filename.fromOsSpecific(str(chest_path))),
+        })
         self.layout_loader = LayoutLoader(
             self,
             ui,
-            values={
-                **ui_layout_values(ui),
-                "chest_texture": str(Filename.fromOsSpecific(str(chest_path))),
-            },
+            values=layout_values,
         )
         self.widgets = self.layout_loader.load("item_management.xml")
         self.page_frame = self.widgets["page_frame"]
         self.content = self.widgets["content"]
+        self.setup_paper_chrome(self.page_frame, selectable=True)
         self.title = self.widgets["title"]
         self.item_heading = self.widgets["item_heading"]
         self.location_heading = self.widgets["location_heading"]
@@ -106,43 +109,13 @@ class ItemManagement(DirectObject):
                         "action_bar_parent": self.buttons,
                     },
                 )
-        if len(self.characters) > 1:
-            for index, (text, step) in enumerate(
-                (("Previous character", -1), ("Next character", 1))
-            ):
-                self._add_template(
-                    "action_button", f"character_navigation_{index}",
-                    {
-                        "button_text": text,
-                        "button_command": self.select_character,
-                        "button_args": [step],
-                        "action_bar_parent": self.buttons,
-                    },
-                )
         char = self.selected_character
+        self._sync_party_selection()
         if char is None:
             self._clear_listing()
             self.status["text"] = "No characters available."
             return
-        tab_rows = max(1, (len(self.characters) + TAB_COLUMNS - 1) // TAB_COLUMNS)
-        for index, character in enumerate(self.characters):
-            tab = self._add_template(
-                "content_button", f"character_{index}",
-                {
-                    "button_text": character.name or f"Character {index + 1}",
-                    "button_command": self.select_character_index,
-                    "button_args": [index],
-                    "button_pos": (
-                        -0.72 + (index % TAB_COLUMNS) * 0.48,
-                        0,
-                        0.37 - (index // TAB_COLUMNS) * 0.085,
-                    ),
-                    "button_frame_size": (-4.4, 4.4, -0.72, 0.78),
-                },
-            )
-            if character is char:
-                tab["frameColor"] = SELECTED_TAB
-        list_top = 0.26 - (tab_rows - 1) * 0.085
+        list_top = 0.26
         self.transfer_selection = self._carried(self.transfer_selection)
         if self.transfer_selection is not None:
             self.title["text"] = f"{char.name or 'Unnamed'}  ITEM MANAGEMENT"
@@ -226,12 +199,47 @@ class ItemManagement(DirectObject):
                 (-0.62 + (index % 3) * 0.62, 0, heading_y - 0.09 - (index // 3) * 0.072),
             )
 
+    def paper_party_members(self):
+        party = list(getattr(self.client.state, "party", ()) or ())
+        if party:
+            return party
+        roster = {
+            member.id: member
+            for member in getattr(self.client.state, "roster", ()) or ()
+        }
+        members = []
+        for character in self.characters:
+            members.append(roster.get(character.id, character))
+        return members
+
+    def _sync_party_selection(self):
+        members = self.paper_party_members()
+        if self.selected_character is not None:
+            for index, member in enumerate(members):
+                if getattr(member, "id", None) == self.selected_character.id:
+                    self.selected_member_index = index
+                    break
+        self._refresh_party_panel()
+
+    def on_paper_party_selected(self, index):
+        members = self.paper_party_members()
+        if not members or not self.characters:
+            return
+        member_id = getattr(members[index], "id", None)
+        for character_index, character in enumerate(self.characters):
+            if character.id == member_id:
+                self.select_character_index(character_index)
+                return
+        if index < len(self.characters):
+            self.select_character_index(index)
+
     def select_character(self, step):
         self.select_character_index((self.selected_index + step) % len(self.characters))
 
     def select_character_index(self, index):
         self.transfer_selection = None
         self.selected_index = index
+        self.selected_member_index = index
         self.refresh()
 
     def _clear_listing(self):
@@ -337,3 +345,7 @@ class ItemManagement(DirectObject):
     def handle_back(self):
         self.ignore("escape")
         messenger.send(self.done_event)
+
+    def destroy(self):
+        self.ignoreAll()
+        self.destroy_paper_chrome()

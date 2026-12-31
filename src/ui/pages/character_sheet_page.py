@@ -5,9 +5,10 @@ from direct.showbase.MessengerGlobal import messenger
 from panda3d.core import TextNode
 
 from ui.layout import LayoutLoader, ui_layout_values
+from ui.pages.paper_page import PaperPage
 
 
-class CharacterSheet(DirectObject):
+class CharacterSheet(PaperPage, DirectObject):
     """Display the currently selected character and allow switching characters."""
 
     SAVE_LABELS = (
@@ -30,18 +31,21 @@ class CharacterSheet(DirectObject):
         self.back_event = back_event
         self.allow_items = allow_items
 
+        layout_values = ui_layout_values(ui)
+        layout_values.update(self.paper_layout_values(ui))
+        layout_values["base_window"] = base
         self.layout_loader = LayoutLoader(
             self,
             ui,
-            values=ui_layout_values(ui),
+            values=layout_values,
             handlers={
-                "select_character_choice": self.select_character_choice,
                 "handle_back": self.handle_back,
                 "handle_items": self.handle_items,
             },
         )
         self.widgets = self.layout_loader.load("character_sheet.xml")
         self.page_frame = self.widgets["page_frame"]
+        self.setup_paper_chrome(self.page_frame, selectable=True)
         self.title_label = self.widgets["title_label"]
         self.identity_label = self.widgets["identity_label"]
         self.combat_label = self.widgets["combat_label"]
@@ -70,29 +74,40 @@ class CharacterSheet(DirectObject):
         if self.selected_character is not None:
             self.selected_id = self.selected_character.member.id
 
-    def display_character_sheet(self):
-        """Create the picker and render the first available character."""
-        if self.characters:
-            self.character_choices = [
-                f"{index + 1}. {(character.member.name or 'Unnamed')[:22]}"
-                for index, character in enumerate(self.characters)
-            ]
-            picker_widgets = self.layout_loader.instantiate_template(
-                "character_picker", "character_picker",
-                values={
-                    "character_choices": self.character_choices,
-                    "initial_character": self.characters.index(self.selected_character),
-                },
-            )
-            self.character_picker = picker_widgets["character_picker.picker"]
+    def paper_party_members(self):
+        party = list(getattr(self.client.state, "party", ()) or ())
+        if party:
+            return party
+        return [sheet.member for sheet in self.characters]
 
+    def display_character_sheet(self):
+        """Render the selected character and the party selector."""
         if not self.allow_items:
             self.back_button["text"] = "[B] Back"
             self.items_button.hide()
+        self._sync_party_selection()
         self.refresh_sheet()
 
-    def select_character_choice(self, choice):
-        self.select_character(self.characters[self.character_choices.index(choice)])
+    def _sync_party_selection(self):
+        members = self.paper_party_members()
+        if self.selected_id is not None:
+            for index, member in enumerate(members):
+                if member.id == self.selected_id:
+                    self.selected_member_index = index
+                    break
+        self._refresh_party_panel()
+
+    def on_paper_party_selected(self, index):
+        members = self.paper_party_members()
+        if not members:
+            return
+        member = members[index]
+        sheet = next(
+            (entry for entry in self.characters if entry.member.id == member.id),
+            None,
+        )
+        if sheet is not None:
+            self.select_character(sheet)
 
     def select_character(self, character):
         self.selected_id = character.member.id
@@ -129,6 +144,7 @@ class CharacterSheet(DirectObject):
             self.saving_label["text"] = ""
             self.money_label["text"] = ""
             self._fit_text()
+            self._sync_party_selection()
             return
 
         character = sheet.member
@@ -159,6 +175,7 @@ class CharacterSheet(DirectObject):
         )
         self._fit_text()
         self._refresh_hp(character)
+        self._sync_party_selection()
 
     def _refresh_hp(self, character):
         current = str(character.current_hp)
@@ -218,3 +235,7 @@ class CharacterSheet(DirectObject):
 
     def handle_items(self):
         messenger.send("item_management_requested")
+
+    def destroy(self):
+        self.ignoreAll()
+        self.destroy_paper_chrome()

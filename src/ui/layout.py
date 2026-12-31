@@ -137,6 +137,46 @@ class LayoutLoader:
             raise LayoutError(f"Layout must be directly inside {self.LAYOUT_DIR}: {layout_name}")
         return self.load_file(path)
 
+    def append_layout(self, layout_name):
+        """Add widgets and templates from another layout into the current map."""
+        path = (self.LAYOUT_DIR / layout_name).resolve()
+        if path.parent != self.LAYOUT_DIR.resolve():
+            raise LayoutError(f"Layout must be directly inside {self.LAYOUT_DIR}: {layout_name}")
+        try:
+            root = ET.parse(path).getroot()
+        except (OSError, ET.ParseError) as error:
+            raise LayoutError(f"Unable to read layout {path}: {error}") from error
+        if root.tag != "layout":
+            raise LayoutError("Layout root element must be <layout>")
+        for child in root:
+            if child.tag == "radio-group":
+                name = child.get("name")
+                if not name or name in self.groups:
+                    raise LayoutError("Radio groups must have unique non-empty names")
+                self.groups[name] = []
+            elif child.tag == "template":
+                name = child.get("name")
+                if not name or name in self.templates:
+                    raise LayoutError("Templates must have unique non-empty names")
+                if not any(item.tag == "widget" for item in child):
+                    raise LayoutError(f"Template {name!r} must contain at least one widget")
+                self.templates[name] = child
+            elif child.tag == "defaults":
+                widget_type = child.get("type")
+                if not widget_type or widget_type in self.widget_defaults:
+                    raise LayoutError("Widget defaults must have unique non-empty types")
+                self.widget_defaults[widget_type] = child.findall("option")
+            elif child.tag not in ("widget", "add"):
+                raise LayoutError(f"Unsupported layout element <{child.tag}>")
+        names = dict(self.widgets)
+        for child in root:
+            if child.tag == "widget":
+                self._build_widget(child, self.values, names)
+        for child in root:
+            if child.tag == "add":
+                self._add_item(child, self.values, names, names)
+        return self.widgets
+
     def load_file(self, path):
         try:
             root = ET.parse(path).getroot()

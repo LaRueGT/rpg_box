@@ -222,9 +222,9 @@ def test_character_controls_distribute_items_across_party(make_page):
         assert character.name in page.title["text"]
         page.handle_take(_offered(page))
         if index < 2:
-            _press(page.buttons, "Next character")
+            page.select_character(1)
     assert [character.inventory.items for character in characters] == [[item] for item in items]
-    _press(page.buttons, "Previous character")
+    page.select_character(-1)
     assert page.selected_character.name == "Hero 1"
     assert "Gem 1" in _texts(page.content)
     page.select_character(-1)
@@ -249,7 +249,7 @@ def test_party_buttons_select_character_and_give_to_chosen_recipient(make_page):
     assert characters[0].inventory.items == []
     assert characters[2].inventory.items == [item]
 
-    _press(page.content, "Hero 2")
+    page.select_character_index(2)
     assert page.selected_character.name == "Hero 2"
 
 

@@ -20,8 +20,8 @@ def test_character_sheet_selection_and_actions():
         sheet.display_character_sheet()
         assert sheet.button_frame.getParent() == ui.base_frame
         assert len(sheet.button_frame._items) == 2
-        assert len(sheet.character_picker["items"]) == 8
-        sheet.character_picker.set(7)
+        assert len(sheet.paper_party_members()) == 8
+        sheet._choose_paper_member(7)
         assert sheet.selected_character is sheet.characters[7]
         assert sheet.title_label["text"] == "Same name"
         assert "HP:" in sheet.combat_label["text"]
@@ -30,7 +30,7 @@ def test_character_sheet_selection_and_actions():
         sheet.refresh_sheet()
         title = sheet.title_label
         assert title.component("text0").textNode.getWidth() * title["text_scale"][0] <= 1.52
-        sheet.ignoreAll()
+        sheet.destroy()
     finally:
         base.destroy()
 
@@ -44,7 +44,7 @@ def test_empty_character_sheet():
         assert "No characters" in sheet.combat_label["text"]
         assert len(sheet.button_frame._items) == 2
         assert sheet.items_button.isHidden()
-        sheet.ignoreAll()
+        sheet.destroy()
     finally:
         base.destroy()
 
@@ -71,6 +71,6 @@ def test_character_sheet_hp_wound_highlights():
         member.max_hp = 0
         sheet.refresh_sheet()
         assert tuple(sheet.hp_label.component("text0").textNode.getTextColor()) == pytest.approx(ui.INK)
-        sheet.ignoreAll()
+        sheet.destroy()
     finally:
         base.destroy()
