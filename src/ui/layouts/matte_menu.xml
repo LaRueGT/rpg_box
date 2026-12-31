@@ -76,9 +76,6 @@
   </widget>
   <widget type="ActionBar" name="buttons">
     <option name="parent" ref="base_frame" />
-    <option name="frameColor" ref="TRANSPARENT" />
-    <option name="frameSize" type="tuple" value="0, 2, -0.09, 0.09" />
-    <option name="pos" ref="BUTTON_ROW_POS" />
   </widget>
   <template name="party_text">
     <widget type="DirectLabel" name="label">
@@ -104,19 +101,5 @@
       <option name="pos" ref="story_pos" />
       <option name="frameColor" ref="TRANSPARENT" />
     </widget>
-  </template>
-  <template name="scene_button">
-    <widget type="DirectButton" name="button">
-      <option name="parent" ref="buttons" />
-      <option name="text" ref="button_text" />
-      <option name="scale" ref="BUTTON" />
-      <option name="text_font" ref="label_font" />
-      <option name="text_fg" ref="INK" />
-      <option name="frameColor" type="tuple" value="0.78, 0.58, 0.25, 0.92" />
-      <option name="relief" ref="FLAT" />
-      <option name="command" ref="button_command" />
-      <option name="extraArgs" ref="button_args" />
-    </widget>
-    <add parent="buttons" child="button" />
   </template>
 </layout>

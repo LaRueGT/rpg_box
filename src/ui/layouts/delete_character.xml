@@ -22,22 +22,15 @@
   </widget>
   <widget type="ActionBar" name="button_frame">
     <option name="parent" ref="base_frame" />
-    <option name="frameColor" ref="TRANSPARENT" />
-    <option name="frameSize" type="tuple" value="0, 2, -0.09, 0.09" />
-    <option name="pos" ref="BUTTON_ROW_POS" />
   </widget>
-  <widget type="DirectButton" name="delete_button">
+  <widget type="ActionButton" name="delete_button">
     <option name="parent" ref="button_frame" />
     <option name="text" value="[D] Delete Selected" />
-    <option name="scale" ref="BUTTON" />
-    <option name="text_font" ref="label_font" />
     <option name="command" callback="handle_delete" />
   </widget>
-  <widget type="DirectButton" name="back_button">
+  <widget type="ActionButton" name="back_button">
     <option name="parent" ref="button_frame" />
     <option name="text" value="[B] Back to Menu" />
-    <option name="scale" ref="BUTTON" />
-    <option name="text_font" ref="label_font" />
     <option name="command" callback="handle_back" />
   </widget>
   <add parent="button_frame" child="delete_button" />

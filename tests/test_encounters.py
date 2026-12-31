@@ -8,9 +8,20 @@ from direct.showbase.MessengerGlobal import messenger
 from direct.showbase.ShowBase import ShowBase
 from panda3d.core import PNMImage, TextureStage, loadPrcFileData
 
+from model.encounter import (
+    Choice,
+    Combat,
+    Damage,
+    DiceRoll,
+    ItemReward,
+    RollOutcome,
+    SetFlag,
+    Teleport,
+)
 from model.game_session import GameSession
 from model.party import Party
-from rules import adventure, encounters
+from rules import adventure, encounter_data, encounter_rules
+from rules.encounters import shared
 from ui import drama_roll_dialog
 from ui.drama_roll_dialog import DramaRollDialog, face_uv_range
 
@@ -23,79 +34,79 @@ def test_test_encounter_triggers_once_per_session():
     assert result.encounter_id == "test_guard"
     assert session.position == (2, 3)
     assert not adventure.move_forward(session).moved
-    assert not encounters.resolve_encounter(session, "wrong")
-    assert encounters.resolve_encounter(session, "resolve")
+    assert not encounter_rules.resolve_encounter(session, "wrong")
+    assert encounter_rules.resolve_encounter(session, "resolve")
     assert session.position == (2, 3)
     session.facing = "south"
     assert adventure.move_forward(session).moved
     session.facing = "north"
     assert adventure.move_forward(session).encounter_id is None
-    assert encounters.enter_encounter(GameSession(Party()), "test_guard") is not None
+    assert encounter_rules.enter_encounter(GameSession(Party()), "test_guard") is not None
 
 
 def test_repeatable_and_chance_encounters(monkeypatch):
     test = replace(
-        encounters.ENCOUNTERS["test_guard"], id="chance", once=False, chance=0.5
+        encounter_data.ENCOUNTERS["test_guard"], id="chance", once=False, chance=0.5
     )
-    monkeypatch.setitem(encounters.ENCOUNTERS, test.id, test)
+    monkeypatch.setitem(encounter_data.ENCOUNTERS, test.id, test)
     session = GameSession(Party())
-    assert encounters.enter_encounter(session, "missing") is None
-    assert encounters.enter_encounter(session, "chance", lambda: 0.5) is None
-    assert encounters.enter_encounter(session, "chance", lambda: 0.49) == test
-    assert encounters.enter_encounter(session, "chance", lambda: 0) is None
-    assert encounters.resolve_encounter(session, "resolve")
-    assert encounters.enter_encounter(session, "chance", lambda: 0) == test
+    assert encounter_rules.enter_encounter(session, "missing") is None
+    assert encounter_rules.enter_encounter(session, "chance", lambda: 0.5) is None
+    assert encounter_rules.enter_encounter(session, "chance", lambda: 0.49) == test
+    assert encounter_rules.enter_encounter(session, "chance", lambda: 0) is None
+    assert encounter_rules.resolve_encounter(session, "resolve")
+    assert encounter_rules.enter_encounter(session, "chance", lambda: 0) == test
     with pytest.raises(ValueError):
         replace(test, chance=1.1)
 
 
 def test_choice_roll_branches_and_invalid_ranges():
-    damage = encounters.Damage("front", 3)
-    reward = encounters.ItemReward("key", "front")
-    roll = encounters.DiceRoll(
+    damage = Damage("front", 3)
+    reward = ItemReward("key", "front")
+    roll = DiceRoll(
         6,
         (
-            encounters.RollOutcome(2, 6, (damage,)),
-            encounters.RollOutcome(7, 12, (reward,)),
+            RollOutcome(2, 6, (damage,)),
+            RollOutcome(7, 12, (reward,)),
         ),
         count=2,
     )
-    choice = encounters.Choice("Try", "try", (encounters.SetFlag("tried"),), roll)
-    assert encounters.choice_effects(choice, lambda low, high: 1) == (
-        encounters.SetFlag("tried"),
+    choice = Choice("Try", "try", (SetFlag("tried"),), roll)
+    assert shared.choice_effects(choice, lambda low, high: 1) == (
+        SetFlag("tried"),
         damage,
     )
-    assert encounters.choice_effects(choice, lambda low, high: 6) == (
-        encounters.SetFlag("tried"),
+    assert shared.choice_effects(choice, lambda low, high: 6) == (
+        SetFlag("tried"),
         reward,
     )
     with pytest.raises(ValueError):
-        encounters.choice_effects(choice, lambda low, high: 7)
+        shared.choice_effects(choice, lambda low, high: 7)
     with pytest.raises(ValueError):
-        encounters.DiceRoll(
-            6, (encounters.RollOutcome(1, 3), encounters.RollOutcome(3, 6))
+        DiceRoll(
+            6, (RollOutcome(1, 3), RollOutcome(3, 6))
         )
     with pytest.raises(ValueError):
-        encounters.DiceRoll(6, (encounters.RollOutcome(1, 5),))
+        DiceRoll(6, (RollOutcome(1, 5),))
 
 
 def test_unimplemented_effect_does_not_partially_resolve(monkeypatch):
-    choice = encounters.Choice(
+    choice = Choice(
         "Fight",
         "fight",
         (
-            encounters.Teleport("elsewhere", (1, 1), "north"),
-            encounters.Combat("ambush"),
+            Teleport("elsewhere", (1, 1), "north"),
+            Combat("ambush"),
         ),
     )
     definition = replace(
-        encounters.ENCOUNTERS["test_guard"], id="ambush", choices=(choice,)
+        encounter_data.ENCOUNTERS["test_guard"], id="ambush", choices=(choice,)
     )
-    monkeypatch.setitem(encounters.ENCOUNTERS, definition.id, definition)
+    monkeypatch.setitem(encounter_data.ENCOUNTERS, definition.id, definition)
     session = GameSession(Party())
-    encounters.enter_encounter(session, "ambush")
+    encounter_rules.enter_encounter(session, "ambush")
     with pytest.raises(NotImplementedError):
-        encounters.resolve_encounter(session, "fight")
+        encounter_rules.resolve_encounter(session, "fight")
     assert session.area_id == "dungeon_entrance"
     assert session.active_encounter_id == "ambush"
     assert not session.completed_encounters
@@ -103,15 +114,15 @@ def test_unimplemented_effect_does_not_partially_resolve(monkeypatch):
 
 @pytest.mark.parametrize("facing, expected", [("east", "east"), (None, "south")])
 def test_teleport_facing_and_legacy_default(monkeypatch, facing, expected):
-    effect = encounters.Teleport("elsewhere", (3, 4), facing)
-    choice = encounters.Choice("Go", "go", (effect,))
+    effect = Teleport("elsewhere", (3, 4), facing)
+    choice = Choice("Go", "go", (effect,))
     definition = replace(
-        encounters.ENCOUNTERS["test_guard"], id="portal", choices=(choice,)
+        encounter_data.ENCOUNTERS["test_guard"], id="portal", choices=(choice,)
     )
-    monkeypatch.setitem(encounters.ENCOUNTERS, definition.id, definition)
+    monkeypatch.setitem(encounter_data.ENCOUNTERS, definition.id, definition)
     session = GameSession(Party(), facing="south")
-    encounters.enter_encounter(session, definition.id)
-    assert encounters.resolve_encounter(session, "go")
+    encounter_rules.enter_encounter(session, definition.id)
+    assert encounter_rules.resolve_encounter(session, "go")
     assert (session.area_id, session.position, session.facing) == (
         "elsewhere",
         (3, 4),
@@ -120,9 +131,9 @@ def test_teleport_facing_and_legacy_default(monkeypatch, facing, expected):
 
 
 def test_teleport_constructor_validates_facing():
-    assert encounters.Teleport("elsewhere", (1, 2)).facing is None
+    assert Teleport("elsewhere", (1, 2)).facing is None
     with pytest.raises(ValueError):
-        encounters.Teleport("elsewhere", (1, 2), "up")
+        Teleport("elsewhere", (1, 2), "up")
 
 
 def test_door_encounter_is_loaded_from_map():
@@ -323,7 +334,7 @@ def test_drama_roll_dialog_can_overlay_a_matte_encounter():
     try:
         fsm = MasterFSM(base)
         fsm.adventure_party.members.append(fsm._make_test_character())
-        encounters.enter_encounter(fsm.game_session, "test_d4")
+        encounter_rules.enter_encounter(fsm.game_session, "test_d4")
         fsm.main_begin_adventuring()
 
         assert fsm.state == "Encounter"
@@ -342,7 +353,7 @@ def test_drama_roll_dialog_can_overlay_a_matte_encounter():
         restored = DramaRollDialog(
             base,
             fsm.ui,
-            encounters.ENCOUNTERS["test_d4"],
+            encounter_data.ENCOUNTERS["test_d4"],
             lambda: result,
             lambda: None,
             result=result,
@@ -372,7 +383,7 @@ def test_rocks_damage_visible_during_and_after_encounter(monkeypatch):
     from master_fsm import MasterFSM
 
     rolls = iter((1, 4))
-    monkeypatch.setattr(encounters, "randint", lambda low, high: next(rolls))
+    monkeypatch.setattr(encounter_rules, "randint", lambda low, high: next(rolls))
     loadPrcFileData("", "window-type offscreen\naudio-library-name null")
     base = ShowBase()
     fsm = None
@@ -390,7 +401,7 @@ def test_rocks_damage_visible_during_and_after_encounter(monkeypatch):
         assert fsm.matte_menu_page.party_hp_labels[0]["text"] == "4"
         assert "paralysis/petrify save 1" in fsm.matte_menu_page.story_label["text"]
         assert "takes 4 damage" in fsm.matte_menu_page.story_label["text"]
-        assert encounters.resolve_encounter(fsm.game_session, "resolve")
+        assert encounter_rules.resolve_encounter(fsm.game_session, "resolve")
         fsm.request("Exploration")
         assert fsm.exploration_page.party_hp_labels[0]["text"] == "4"
         assert fsm.game_session.party.members[0] is member

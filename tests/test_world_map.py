@@ -7,7 +7,7 @@ from model.character import Character
 from model.item import Item, ItemType
 from model.party import Party
 from model.world_map import DIRECTION_OFFSETS, FIRST_ROOM_MAP_PATH, load_world_map
-from rules import adventure, encounters
+from rules import adventure, encounter_rules
 from rules.commerce import buy, sell
 
 
@@ -135,7 +135,7 @@ def test_market_room_shop_is_reachable_and_trades_all_item_types():
         assert adventure.move_forward(session).moved
     session.facing = "east"
     assert adventure.move_forward(session).encounter_id == "market_shop"
-    assert encounters.resolve_encounter(session, "trade")
+    assert encounter_rules.resolve_encounter(session, "trade")
     shop = session.shop_states[session.pending_shop]
     assert buy(shop, hero, 0).name == "Food rations"
     for item_type in ItemType:
@@ -147,7 +147,7 @@ def test_market_room_shop_is_reachable_and_trades_all_item_types():
     assert adventure.move_forward(session).moved
     session.facing = "east"
     assert adventure.move_forward(session).encounter_id == "market_shop"
-    assert encounters.resolve_encounter(session, "trade")
+    assert encounter_rules.resolve_encounter(session, "trade")
     assert session.shop_states[session.pending_shop] is shop
 
 
@@ -202,7 +202,7 @@ def test_adventure_movement_uses_map_edges_and_searches_chest():
     assert movement.encounter_id == "test_guard"
     assert session.position == (2, 3)
     assert "hallway" in adventure.scene_for_session(session)["pages"][0]["text"]
-    assert encounters.resolve_encounter(session, "resolve")
+    assert encounter_rules.resolve_encounter(session, "resolve")
 
     session.facing = "east"
     blocked = adventure.move_forward(session)
@@ -223,7 +223,7 @@ def test_adventure_movement_uses_map_edges_and_searches_chest():
         adventure.search(session, "treasure-chest").encounter_id
         == "first_room_treasure"
     )
-    assert encounters.resolve_encounter(session, "open", lambda low, high: 1)
+    assert encounter_rules.resolve_encounter(session, "open", lambda low, high: 1)
 
     session.position = (2, 1)
     session.facing = "south"

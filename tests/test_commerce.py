@@ -6,8 +6,9 @@ from model.character import Character
 from model.game_session import GameSession
 from model.item import Item, ItemType
 from model.party import Party
-from rules import encounters
-from rules.commerce import ShopDefinition, ShopState, appraise, buy, pool_gold, pool_items, pool_shop_gold, sell, share_gold
+from model.shop import ShopDefinition, ShopState
+from rules import encounter_data, encounter_rules
+from rules.commerce import appraise, buy, pool_gold, pool_items, pool_shop_gold, sell, share_gold
 from model.item import EquipmentSlot
 
 
@@ -82,23 +83,23 @@ def test_shop_loader_and_routing(tmp_path, monkeypatch):
     data = {"encounters": [{"id": "store", "name": "Store", "art": "store", "text": "Welcome", "subtype": "shop", "shop": {"stock": [{"name": "Sword", "gold_value": 4}], "funds": 9, "buys": ["weapon"], "appraisal_fee": 1}, "choices": [{"label": "Enter", "value": "enter", "effects": [{"type": "open_shop"}]}]}], "treasure_tables": []}
     path = tmp_path / "encounters.json"
     path.write_text(json.dumps(data))
-    definitions, _ = encounters.load_encounters(path)
-    monkeypatch.setattr(encounters, "ENCOUNTERS", definitions)
+    definitions, _ = encounter_data.load_encounters(path)
+    monkeypatch.setattr(encounter_data, "ENCOUNTERS", definitions)
     session = GameSession(Party())
-    assert encounters.enter_encounter(session, "store")
-    assert encounters.resolve_encounter(session, "enter")
+    assert encounter_rules.enter_encounter(session, "store")
+    assert encounter_rules.resolve_encounter(session, "enter")
     assert session.pending_shop == "store"
     state = session.shop_states["store"]
     assert (state.funds, state.definition.buys, state.definition.appraisal_fee) == (9, (ItemType.WEAPON,), 1)
     session.pending_shop = None
     state.funds = 1
-    assert encounters.enter_encounter(session, "store")
-    assert encounters.resolve_encounter(session, "enter")
+    assert encounter_rules.enter_encounter(session, "store")
+    assert encounter_rules.resolve_encounter(session, "enter")
     assert session.shop_states["store"].funds == 1
     del data["encounters"][0]["shop"]
     path.write_text(json.dumps(data))
     with pytest.raises(ValueError):
-        encounters.load_encounters(path)
+        encounter_data.load_encounters(path)
 
 
 def test_pool_items_preserves_equipment_and_container_contents():
@@ -163,11 +164,11 @@ def test_pending_shop_blocks_second_transition_without_side_effects(tmp_path, mo
     data = {"encounters": [{"id": "store", "name": "Store", "art": "store", "text": "Welcome", "subtype": "shop", "shop": {}, "choices": [{"label": "Enter", "value": "enter", "effects": [{"type": "set_flag", "name": "visited"}, {"type": "open_shop"}]}]}], "treasure_tables": []}
     path = tmp_path / "encounters.json"
     path.write_text(json.dumps(data))
-    definitions, _ = encounters.load_encounters(path)
-    monkeypatch.setattr(encounters, "ENCOUNTERS", definitions)
+    definitions, _ = encounter_data.load_encounters(path)
+    monkeypatch.setattr(encounter_data, "ENCOUNTERS", definitions)
     session = GameSession(Party(), pending_shop="other")
-    assert encounters.enter_encounter(session, "store")
+    assert encounter_rules.enter_encounter(session, "store")
     with pytest.raises(ValueError):
-        encounters.resolve_encounter(session, "enter")
+        encounter_rules.resolve_encounter(session, "enter")
     assert session.event_flags == {} and session.active_encounter_id == "store"
     assert session.pending_shop == "other" and session.shop_states == {}

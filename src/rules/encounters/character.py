@@ -1,0 +1,27 @@
+"""Character encounters and the `recruit` effect.
+
+Recruitment is parsed but cannot run yet. To enable it, add `Recruit` to
+`SUPPORTED_EFFECTS` and define `prepare_effects`, as `shop.py` does for shops.
+"""
+
+from model.encounter import Encounter, Recruit
+from model.game_session import GameSession
+from rules.encounters import shared
+from rules.encounters.shared import RollDie
+
+
+SUBTYPE = "character"
+EFFECTS = (Recruit,)
+SUPPORTED_EFFECTS = ()
+
+
+def enter(session: GameSession, encounter: Encounter, roll_die: RollDie) -> None:
+    """Run when a character encounter is triggered."""
+    shared.enter(session, encounter, roll_die)
+
+
+def resolve(
+    session: GameSession, encounter: Encounter, choice: object, roll_die: RollDie
+) -> bool:
+    """Resolve the player's choice for a character encounter."""
+    return shared.resolve(session, encounter, choice, roll_die)

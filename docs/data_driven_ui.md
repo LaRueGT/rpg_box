@@ -175,10 +175,36 @@ a refresh disposes an instance, the owning page must first destroy/remove its
 widgets, then call `forget_instance(instance_name)`. That method only drops the
 loader's name references; it does not destroy controls or their resources.
 
+### Shared bottom action bars
+
+Every layout automatically receives the widget defaults and the
+`action_button` template from `src/ui/layouts/action_bar_theme.xml`. The theme
+sets the common bar frame, aspect-aware bottom-left anchor, button cells, font,
+text colors, fill, and relief. A page declares an `ActionBar` and its fixed
+actions in its own XML; only runtime-generated actions use the shared template:
+
+```xml
+<widget type="ActionBar" name="button_frame">
+  <option name="parent" ref="base_frame" />
+</widget>
+<widget type="ActionButton" name="back_button">
+  <option name="parent" ref="button_frame" />
+  <option name="text" value="[B] Back" />
+  <option name="command" callback="handle_back" />
+</widget>
+<add parent="button_frame" child="back_button" />
+```
+
+The fixed action’s label and callback are therefore explicit in the page
+specification. Runtime-generated choices provide their parent, label, callback,
+and arguments to the shared template; they do not supply visual styling or
+position. Change the shared theme to retheme all action bars together. The
+main-menu choice grid is a separate layout, not a bottom action bar.
+
 ## Supported widget constructors
 
 The loader uses an explicit constructor registry. It currently includes the
-DirectGUI controls used in the project (`DirectButton`, `DirectCheckButton`,
+DirectGUI controls used in the project (`DirectButton`, `ActionButton`, `DirectCheckButton`,
 `DirectEntry`, `DirectFrame`, `DirectLabel`, `DirectOptionMenu`,
 `DirectRadioButton`, and `DirectScrolledFrame`), `OnscreenImage`, the project
 controls (`ActionBar`, `FittedContentFrame`, `HandCheckButton`,
@@ -189,10 +215,9 @@ deliberately before referencing it from a layout.
 Project controls keep their implementation-specific behavior while accepting
 their normal constructor options: `HandCheckButton` and `HandRadioButton`
 support transparent image indicators (for example, hand artwork supplied
-through `boxImage`), and `ActionBar` provides fixed-size, explicitly positioned
-cells plus a `show_choices()` helper. These are registered constructors, not
-special XML syntax; their dynamic choice data and callbacks are still supplied
-by Python.
+through `boxImage`), and `ActionBar` provides fixed-size cells anchored to the
+visible screen edge. `ActionButton` uses shared defaults and the XML theme
+template. These are registered constructors, not special XML syntax.
 
 ### Nested 3D viewports
 

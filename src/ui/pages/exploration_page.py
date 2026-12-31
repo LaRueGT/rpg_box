@@ -511,12 +511,13 @@ class ExplorationPage(MatteMenu, RoomViewportMixin):
             return
         self._exit_pending = False
         self._search_pending = True
-        self.buttons.show_choices(
-            self.ui,
-            "Search Where?",
-            adventure.search_options(self.session),
-            self._search,
+        self.buttons.clear_items()
+        prompt = self.ui.make_label(
+            self.buttons, "Search Where?", scale=self.ui.BUTTON, color=self.ui.PAPER,
         )
+        self.buttons.addItem(prompt)
+        for label, choice in adventure.search_options(self.session):
+            self._add_button(label, self._search, choice)
         self._add_button("View", self._view_member)
 
     def _search(self, choice):

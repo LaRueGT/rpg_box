@@ -22,30 +22,43 @@
     <widget type="DirectButton" name="back_button">
       <option name="text" value="[B] Back to Main Menu" />
       <option name="text_font" ref="label_font" />
-      <option name="scale" ref="SMALL" />
+      <option name="scale" type="float" value="0.05" />
       <option name="pos" type="tuple" value="0, 0, -0.58" />
       <option name="command" callback="handle_back" />
     </widget>
   </widget>
+  <widget type="DirectGridSizer" name="button_grid">
+    <option name="parent" ref="page_frame" />
+    <option name="numColumns" type="int" value="4" />
+    <option name="numRows" type="int" value="4" />
+    <option name="itemMargin" type="list" value="0.015, 0.015, 0.025, 0.025" />
+    <option name="frameColor" ref="TRANSPARENT" />
+    <option name="pad" type="tuple" value="-0.786, 0.285" />
+    <option name="autoUpdateFrameSize" type="bool" value="false" />
+  </widget>
   <template name="page_button">
     <widget type="DirectButton" name="button">
-      <option name="parent" ref="page_frame" />
+      <option name="parent" ref="button_grid" />
       <option name="text" ref="button_text" />
       <option name="text_font" ref="label_font" />
-      <option name="scale" ref="SMALL" />
-      <option name="pos" ref="button_pos" />
+      <option name="scale" type="float" value="0.055" />
+      <option name="frameSize" type="tuple" value="-4.4, 4.4, -1.8, 1.0" />
+      <option name="text_wordwrap" type="float" value="8.2" />
       <option name="command" callback="select_page" />
       <option name="extraArgs" ref="callback_args" />
     </widget>
+    <add parent="button_grid" child="button" row-ref="grid_row" column-ref="grid_column" />
   </template>
   <template name="tool_button">
     <widget type="DirectButton" name="button">
-      <option name="parent" ref="page_frame" />
+      <option name="parent" ref="button_grid" />
       <option name="text" ref="button_text" />
       <option name="text_font" ref="label_font" />
-      <option name="scale" type="float" value="0.032" />
-      <option name="pos" ref="button_pos" />
+      <option name="scale" type="float" value="0.055" />
+      <option name="frameSize" type="tuple" value="-4.4, 4.4, -1.8, 1.0" />
+      <option name="text_wordwrap" type="float" value="8.2" />
       <option name="command" ref="button_command" />
     </widget>
+    <add parent="button_grid" child="button" row-ref="grid_row" column-ref="grid_column" />
   </template>
 </layout>

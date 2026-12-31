@@ -10,14 +10,14 @@ from panda3d.core import loadPrcFileData
 from master_fsm import MasterFSM
 from model.game_session import GameSession
 from model.party import Party
-from rules import adventure, encounters
+from rules import adventure, encounter_data, encounter_rules
 from ui.pages.exploration_page import ExplorationPage
 
 
 def test_begin_and_resume_entrance_encounter(monkeypatch):
     session = GameSession(Party())
-    door = replace(encounters.ENCOUNTERS["test_guard"], id="entrance_door", once=False)
-    monkeypatch.setitem(encounters.ENCOUNTERS, door.id, door)
+    door = replace(encounter_data.ENCOUNTERS["test_guard"], id="entrance_door", once=False)
+    monkeypatch.setitem(encounter_data.ENCOUNTERS, door.id, door)
     monkeypatch.setattr("adventure_fsm.ensure_textures", lambda: None)
     requests = []
     fsm = SimpleNamespace(adventure_party=SimpleNamespace(members=[object()]),
@@ -37,8 +37,8 @@ def test_exit_boundary_starts_its_encounter(monkeypatch):
                                encounter_id="custom_exit")
     monkeypatch.setattr(adventure, "FIRST_ROOM_MAP", SimpleNamespace(
         boundary_at=lambda position, facing: boundary, cell_at=lambda position: None))
-    door = replace(encounters.ENCOUNTERS["test_guard"], id="custom_exit", once=False)
-    monkeypatch.setitem(encounters.ENCOUNTERS, door.id, door)
+    door = replace(encounter_data.ENCOUNTERS["test_guard"], id="custom_exit", once=False)
+    monkeypatch.setitem(encounter_data.ENCOUNTERS, door.id, door)
     result = adventure.move_forward(session)
     assert result.encounter_id == "custom_exit"
     assert session.active_encounter_id == "custom_exit"
@@ -58,8 +58,8 @@ def test_exploration_dispatches_door_encounter_before_exit_prompt(monkeypatch):
 def test_resolution_routes_by_area_and_restarts_entrance(monkeypatch):
     session = GameSession(Party(), area_id=adventure.FIRST_ROOM_ID,
                           active_encounter_id="room_exit")
-    door = replace(encounters.ENCOUNTERS["test_guard"], id="entrance_door", once=False)
-    monkeypatch.setitem(encounters.ENCOUNTERS, door.id, door)
+    door = replace(encounter_data.ENCOUNTERS["test_guard"], id="entrance_door", once=False)
+    monkeypatch.setitem(encounter_data.ENCOUNTERS, door.id, door)
     requests = []
     fsm = SimpleNamespace(game_session=session, request=requests.append)
 
@@ -71,7 +71,7 @@ def test_resolution_routes_by_area_and_restarts_entrance(monkeypatch):
             session.area_id = adventure.DUNGEON_ENTRANCE_ID
         return True
 
-    monkeypatch.setattr(encounters, "resolve_encounter", resolve)
+    monkeypatch.setattr(encounter_rules, "resolve_encounter", resolve)
     MasterFSM.handle_encounter_choice(fsm, "invalid")
     assert requests == []
     MasterFSM.handle_encounter_choice(fsm, "cancel")
@@ -122,14 +122,14 @@ def test_door_encounters_full_round_trip():
 
 def test_authored_door_choices_apply_facing_only_when_travelling():
     session = GameSession(Party(), facing="west")
-    encounters.enter_encounter(session, "entrance_door")
-    assert encounters.resolve_encounter(session, "enter_room")
+    encounter_rules.enter_encounter(session, "entrance_door")
+    assert encounter_rules.resolve_encounter(session, "enter_room")
     assert (session.area_id, session.position, session.facing) == ("first_room", adventure.FIRST_ROOM_START, "north")
     session.facing = "south"
-    encounters.enter_encounter(session, "room_exit")
-    assert not encounters.resolve_encounter(session, "invalid")
-    assert encounters.resolve_encounter(session, "stay")
+    encounter_rules.enter_encounter(session, "room_exit")
+    assert not encounter_rules.resolve_encounter(session, "invalid")
+    assert encounter_rules.resolve_encounter(session, "stay")
     assert (session.area_id, session.position, session.facing) == ("first_room", adventure.FIRST_ROOM_START, "south")
-    encounters.enter_encounter(session, "room_exit")
-    assert encounters.resolve_encounter(session, "exit_room")
+    encounter_rules.enter_encounter(session, "room_exit")
+    assert encounter_rules.resolve_encounter(session, "exit_room")
     assert (session.area_id, session.position, session.facing) == ("dungeon_entrance", (0, 0), "north")

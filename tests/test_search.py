@@ -5,7 +5,7 @@ import pytest
 from model.game_session import GameSession
 from model.party import Party
 from model.world_map import FIRST_ROOM_MAP_PATH, load_world_map
-from rules import adventure, encounters
+from rules import adventure, encounter_rules
 
 
 def session(position=(3, 6), facing="north"):
@@ -34,7 +34,7 @@ def test_chest_search_can_reopen_completed_encounter():
     result = adventure.search(game, "treasure-chest")
     assert result.accepted and result.encounter_id == "first_room_treasure"
     assert game.elapsed_seconds == 600
-    assert encounters.resolve_encounter(game, "open", lambda low, high: 1)
+    assert encounter_rules.resolve_encounter(game, "open", lambda low, high: 1)
     remaining = game.pending_treasure
     remaining.pop()
     game.pending_treasure = None
@@ -43,7 +43,7 @@ def test_chest_search_can_reopen_completed_encounter():
     assert game.elapsed_seconds == 1200
     def no_roll(low, high):
         raise AssertionError("Reopening must not roll new treasure")
-    assert encounters.resolve_encounter(game, "open", no_roll)
+    assert encounter_rules.resolve_encounter(game, "open", no_roll)
     assert game.pending_treasure is remaining
 
 

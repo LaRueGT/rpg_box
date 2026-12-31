@@ -10,7 +10,7 @@ from model.world_map import (
     WorldMap,
     load_world_map,
 )
-from rules import encounters
+from rules import encounter_rules
 
 
 DUNGEON_ENTRANCE_ID = "dungeon_entrance"
@@ -88,7 +88,7 @@ def search(session: GameSession, value: object) -> SearchResult:
         or (discovery.chance < 1 and random() >= discovery.chance)
     ):
         return SearchResult(True)
-    encounter = encounters.enter_encounter(
+    encounter = encounter_rules.enter_encounter(
         session, discovery.encounter_id, allow_completed=discovery.repeat
     )
     return SearchResult(True, encounter.id if encounter else None)
@@ -194,7 +194,7 @@ def move_forward(session: GameSession) -> MovementResult:
             session.elapsed_seconds += (2 * seconds + speed) // (2 * speed)
             session.encounter_report = ""
             session.position = next_position
-            encounter = encounters.enter_encounter(session, next_cell.encounter_id)
+            encounter = encounter_rules.enter_encounter(session, next_cell.encounter_id)
             return MovementResult(
                 moved=True, encounter_id=encounter.id if encounter else None
             )
@@ -202,7 +202,7 @@ def move_forward(session: GameSession) -> MovementResult:
     if boundary.kind == "doorway":
         encounter_id = boundary.encounter_id
         if encounter_id is not None:
-            encounter = encounters.enter_encounter(session, encounter_id)
+            encounter = encounter_rules.enter_encounter(session, encounter_id)
             return (
                 MovementResult(
                     exit_area_id=boundary.target_area_id, encounter_id=encounter.id

@@ -404,12 +404,13 @@ class MatteMenu(DirectObject):
         self._button_revision += 1
         instance_name = f"scene_button_{self._button_revision}"
         self._build_template(
-            "scene_button",
+            "action_button",
             instance_name,
             {
                 "button_text": label,
                 "button_command": command,
                 "button_args": [] if value is None else [value],
+                "action_bar_parent": self.buttons,
             },
         )
         self._button_instances.append(instance_name)

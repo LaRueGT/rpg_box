@@ -21,6 +21,9 @@ from panda3d.core import (
 from tools.sounds.generate_sounds import generate_sounds
 
 
+_ACTION_BAR_TASK_IDS = count()
+
+
 def asset_path(name):
     return str(
         Filename.fromOsSpecific(
@@ -66,11 +69,37 @@ class HandRadioButton(DirectRadioButton):
 
 
 class ActionBar(DirectFrame):
-    """Explicitly positioned bottom-left bar with fixed button cells."""
+    """Shared, aspect-aware bottom-left bar with fixed button cells."""
 
     def __init__(self, *args, **kwargs):
         self._items = []
+        self.base_window = kwargs.pop("base_window", None)
+        self.button_frame_size = kwargs.pop(
+            "buttonFrameSize", (-0.23, 0.23, -0.07, 0.07),
+        )
+        self.button_cell_start = float(kwargs.pop("buttonCellStart", 0.27))
+        self.button_cell_step = float(kwargs.pop("buttonCellStep", 0.49))
         super().__init__(*args, **kwargs)
+        self._layout_task_name = None
+        if self.base_window is not None:
+            self._layout_task_name = f"action-bar-layout-{next(_ACTION_BAR_TASK_IDS)}"
+            self.update_aspect()
+            self.base_window.taskMgr.add(self._layout_task, self._layout_task_name)
+
+    def update_aspect(self, aspect=None):
+        """Keep the shared button cells anchored to the visible screen edge."""
+        if aspect is None:
+            if self.base_window is not None and getattr(self.base_window, "win", None) is not None:
+                aspect = self.base_window.getAspectRatio()
+            else:
+                aspect = 1.33
+        self.setPos(-float(aspect) + 0.05, 0, self.getZ())
+
+    def _layout_task(self, task):
+        if self.isEmpty() or getattr(self.base_window, "win", None) is None:
+            return Task.done
+        self.update_aspect()
+        return Task.cont
 
     def addItem(self, element, **kwargs):
         # DirectGUI callers historically supplied either ``scale=.05`` or a
@@ -80,9 +109,13 @@ class ActionBar(DirectFrame):
         if current_scale < 0.5:
             element["text_scale"] = (current_scale, current_scale)
         element.setScale(1)
-        element["frameSize"] = (-0.23, 0.23, -0.07, 0.07)
+        element["frameSize"] = self.button_frame_size
         element.reparentTo(self)
-        element.setPos(0.27 + len(self._items) * 0.49, 0, 0)
+        element.setPos(
+            self.button_cell_start + len(self._items) * self.button_cell_step,
+            0,
+            0,
+        )
         self._items.append(element)
 
     def clear_items(self):
@@ -90,21 +123,11 @@ class ActionBar(DirectFrame):
             element.removeNode()
         self._items.clear()
 
-    def show_choices(self, ui, prompt, choices, command):
-        """Replace the bar with a prompt and buttons for arbitrary choices."""
-        self.clear_items()
-        label = DirectLabel(
-            parent=self,
-            text=prompt,
-            text_font=ui.label_font,
-            text_scale=(ui.BUTTON, ui.BUTTON),
-            text_fg=ui.PAPER,
-            frameColor=(0, 0, 0, 0),
-        )
-        self.addItem(label)
-        for text, value in choices:
-            self.addItem(ui.make_button(self, text, command, [value]))
-
+    def destroy(self):
+        if self._layout_task_name is not None:
+            self.base_window.taskMgr.remove(self._layout_task_name)
+            self._layout_task_name = None
+        super().destroy()
 
 _CONTENT_FIT_TASK_IDS = count()
 
@@ -374,6 +397,7 @@ class GuiRoot:
         # keeps the bar correct when the window is wider than 4:3.
         return ActionBar(
             parent=parent if parent is not None else self.base_frame,
+            base_window=self.base_window,
             frameColor=frame_color,
             frameSize=(0, 2.0, -0.09, 0.09),
             pos=(-self.screen_bounds[1] + 0.05, 0, -0.86),

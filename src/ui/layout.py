@@ -22,6 +22,7 @@ class LayoutError(ValueError):
 
 _WIDGETS = {
     "DirectButton": DirectGui.DirectButton,
+    "ActionButton": DirectGui.DirectButton,
     "DirectCheckButton": DirectGui.DirectCheckButton,
     "DirectEntry": DirectGui.DirectEntry,
     "DirectFrame": DirectGui.DirectFrame,
@@ -46,6 +47,7 @@ def ui_layout_values(ui):
     """Expose the shared GUI theme and common anchors to XML by fixed names."""
     values = {
         "base_frame": ui.base_frame,
+        "base_window": ui.base_window,
         "FLAT": DGG.FLAT,
         "HORIZONTAL": DGG.HORIZONTAL,
         "NONE": None,
@@ -57,6 +59,8 @@ def ui_layout_values(ui):
         "WHITE": (1, 1, 1, 1),
         "TRANSPARENT": (0, 0, 0, 0),
         "PANEL_GRAY": (0.25, 0.25, 0.25, 1),
+        "ACTION_BUTTON_COLOR": (0.78, 0.58, 0.25, 0.92),
+        "ACTION_DISABLED_TEXT": (0.6, 0.6, 0.6, 1),
         "BUTTON_ROW_POS": (-ui.screen_bounds[1] + 0.05, 0, -0.86),
     }
     for name in (
@@ -104,6 +108,7 @@ class LayoutLoader:
     """
 
     LAYOUT_DIR = Path(__file__).resolve().parent / "layouts"
+    THEME_LAYOUT = "action_bar_theme.xml"
 
     def __init__(self, page, ui, values=None, handlers=None, widget_registry=None):
         self.page = page
@@ -129,7 +134,8 @@ class LayoutLoader:
             root = ET.parse(path).getroot()
         except (OSError, ET.ParseError) as error:
             raise LayoutError(f"Unable to read layout {path}: {error}") from error
-        return self._load_root(root)
+        include_theme = Path(path).resolve() != (self.LAYOUT_DIR / self.THEME_LAYOUT).resolve()
+        return self._load_root(root, include_theme=include_theme)
 
     def load_xml(self, xml_text):
         try:
@@ -138,12 +144,21 @@ class LayoutLoader:
             raise LayoutError(f"Invalid layout XML: {error}") from error
         return self._load_root(root)
 
-    def _load_root(self, root):
+    def _load_root(self, root, include_theme=True):
         if root.tag != "layout":
             raise LayoutError("Layout root element must be <layout>")
+        if include_theme:
+            theme_path = self.LAYOUT_DIR / self.THEME_LAYOUT
+            try:
+                theme = ET.parse(theme_path).getroot()
+            except (OSError, ET.ParseError) as error:
+                raise LayoutError(f"Unable to read shared action-bar theme {theme_path}: {error}") from error
+            for child in theme:
+                root.insert(0, child)
         self.widgets = {}
         self.groups = {}
         self.templates = {}
+        self.widget_defaults = {}
         for child in root:
             if child.tag == "radio-group":
                 name = child.get("name")
@@ -157,6 +172,11 @@ class LayoutLoader:
                 if not any(item.tag == "widget" for item in child):
                     raise LayoutError(f"Template {name!r} must contain at least one widget")
                 self.templates[name] = child
+            elif child.tag == "defaults":
+                widget_type = child.get("type")
+                if not widget_type or widget_type in self.widget_defaults:
+                    raise LayoutError("Widget defaults must have unique non-empty types")
+                self.widget_defaults[widget_type] = child.findall("option")
             elif child.tag not in ("widget", "add"):
                 raise LayoutError(f"Unsupported layout element <{child.tag}>")
 
@@ -180,6 +200,11 @@ class LayoutLoader:
             raise LayoutError(f"Duplicate widget name {name!r}")
 
         options = {}
+        for option in self.widget_defaults.get(widget_type, ()):
+            option_name = option.get("name")
+            if not option_name:
+                raise LayoutError(f"Defaults for {widget_type!r} contain an unnamed option")
+            options[option_name] = self._option_value(option, values, names)
         for option in element.findall("option"):
             option_name = option.get("name")
             if not option_name or option_name in options:

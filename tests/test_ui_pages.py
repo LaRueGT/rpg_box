@@ -1,6 +1,10 @@
 """Offscreen coverage for XML-backed menu screens and their Python actions."""
 
+from pathlib import Path
+import xml.etree.ElementTree as ET
+
 import pytest
+from direct.gui import DirectGuiGlobals as DGG
 from direct.showbase.MessengerGlobal import messenger
 from direct.showbase.ShowBase import ShowBase
 from panda3d.core import loadPrcFileData
@@ -10,7 +14,9 @@ from model.party import Party
 from ui.pages.item_management_page import ItemManagement
 from ui.pages.narrative_page import Narrative
 from ui.gui import GuiRoot
+from ui.layout import LayoutLoader, ui_layout_values
 from ui.pages.cover_page import CoverMenu
+from ui.pages.chargen_page import Chargen
 from ui.pages.delete_character_page import DeleteCharacter
 from ui.pages.main_menu_page import MainMenu
 from ui.pages.party_assign_page import PartyAssign
@@ -63,6 +69,101 @@ def test_main_menu_grid_geometry_is_centered_and_spaced(base_and_ui, enable_test
             assert menu.test_pages_button.getZ() == pytest.approx(row_positions[-1])
     finally:
         menu.ignoreAll()
+        ui.clear_gui()
+
+
+def test_shared_action_bar_theme_styles_static_and_runtime_xml_actions(base_and_ui):
+    base, ui = base_and_ui
+    calls = []
+    loader = LayoutLoader(
+        object(), ui, values=ui_layout_values(ui),
+        handlers={"run_action": lambda *args: calls.append(args)},
+    )
+    loader.values["static_args"] = ["static"]
+    widgets = loader.load_xml("""
+    <layout>
+      <widget type="ActionBar" name="button_frame">
+        <option name="parent" ref="base_frame" />
+      </widget>
+      <widget type="ActionButton" name="back_button">
+        <option name="parent" ref="button_frame" />
+        <option name="text" value="[B] Back" />
+        <option name="command" callback="run_action" />
+        <option name="extraArgs" ref="static_args" />
+      </widget>
+      <add parent="button_frame" child="back_button" />
+    </layout>
+    """)
+    bar = widgets["button_frame"]
+    static_button = widgets["back_button"]
+    runtime = loader.instantiate_template(
+        "action_button", "runtime_action",
+        values={
+            "action_bar_parent": bar,
+            "button_text": "Runtime action",
+            "button_command": lambda *args: calls.append(args),
+            "button_args": ["dynamic"],
+        },
+    )["runtime_action.button"]
+
+    assert static_button["text_font"] == ui.label_font
+    assert runtime["text_font"] == ui.label_font
+    for button in (static_button, runtime):
+        assert button["text_scale"] == pytest.approx((ui.BUTTON, ui.BUTTON))
+        assert tuple(button.component("text0").textNode.getTextColor()) == pytest.approx(ui.INK)
+        assert tuple(button["frameColor"]) == pytest.approx((0.78, 0.58, 0.25, 0.92))
+        assert button["relief"] == DGG.FLAT
+        assert tuple(button["frameSize"]) == pytest.approx((-0.23, 0.23, -0.07, 0.07))
+    assert runtime.getPos(bar).x - static_button.getPos(bar).x == pytest.approx(0.49)
+    assert bar.getPos(ui.base_frame).z == pytest.approx(-0.86)
+    bar.update_aspect(2)
+    assert bar.getX(ui.base_frame) == pytest.approx(-1.95)
+    bar.update_aspect(0.8)
+    assert bar.getX(ui.base_frame) == pytest.approx(-0.75)
+    static_button["command"](*static_button["extraArgs"])
+    runtime["command"](*runtime["extraArgs"])
+    assert calls == [("static",), ("dynamic",)]
+    bar.destroy()
+
+
+def test_bottom_action_layouts_declare_content_without_local_styling():
+    layouts = Path(__file__).resolve().parents[1] / "src" / "ui" / "layouts"
+    pages = (
+        "cover.xml", "party_assign.xml", "delete_character.xml",
+        "character_sheet.xml", "chargen_first.xml", "chargen_second.xml",
+        "item_management.xml", "matte_menu.xml", "combat_page.xml",
+    )
+    themed_options = {
+        "scale", "text_font", "text_scale", "text_fg", "text3_fg",
+        "frameColor", "frameSize", "relief", "pos",
+    }
+    for page in pages:
+        root = ET.parse(layouts / page).getroot()
+        assert any(widget.get("type") == "ActionBar" for widget in root.iter("widget"))
+        for widget in root.iter("widget"):
+            if widget.get("type") == "ActionButton":
+                option_names = {option.get("name") for option in widget.findall("option")}
+                assert themed_options.isdisjoint(option_names), page
+
+
+def test_character_creation_actions_are_xml_bound_on_both_stages(base_and_ui):
+    base, ui = base_and_ui
+    first_page = Chargen(base, ui)
+    second_page = Chargen(base, ui, Character())
+    try:
+        assert first_page.widgets["roll_stats_button"]["command"] == first_page.handle_roll_button
+        assert first_page.widgets["next_button"]["command"] == first_page.handle_first_page_next
+        assert first_page.widgets["cancel_button"]["command"] == first_page.handle_cancel_button
+        assert second_page.widgets["done_button"]["command"] == second_page.handle_next_button
+        assert second_page.widgets["reset_button"]["command"] == second_page.handle_reset_button
+        assert second_page.widgets["cancel_button"]["command"] == second_page.handle_cancel_button
+        assert first_page.button_frame.getPos(ui.base_frame) == second_page.button_frame.getPos(ui.base_frame)
+        for page in (first_page, second_page):
+            assert page.button_frame.getParent() == ui.base_frame
+            assert all(button.getParent() == page.button_frame for button in page.button_frame._items)
+    finally:
+        first_page.ignoreAll()
+        second_page.ignoreAll()
         ui.clear_gui()
 
 
@@ -134,10 +235,51 @@ def test_narrative_and_test_page_selector_use_xml_layouts(base_and_ui):
         assert [button["extraArgs"][0] for button in options] == [
             state for _, state in selector.PAGE_OPTIONS
         ]
-        assert [selector.widgets[f"tool_option_{index}.button"]["text"]
-                for index in range(3)] == [
+        tools = [selector.widgets[f"tool_option_{index}.button"] for index in range(3)]
+        assert [button["text"] for button in tools] == [
             "Regenerate Sounds", "Regenerate Textures", "Regenerate UI",
         ]
+        grid = selector.widgets["button_grid"]
+        buttons = options + tools
+        assert grid["numColumns"] == 4
+        assert grid["numRows"] == 4
+        positions = [button.getPos(grid) for button in buttons]
+        column_positions = [positions[index].x for index in range(4)]
+        row_positions = [positions[row * 4].z for row in range(4)]
+        assert [column_positions[index + 1] - column_positions[index]
+                for index in range(3)] == pytest.approx([0.514] * 3)
+        assert [row_positions[index] - row_positions[index + 1]
+                for index in range(3)] == pytest.approx([0.204] * 3)
+        for index, button in enumerate(buttons):
+            assert button.getX(grid) == pytest.approx(column_positions[index % 4])
+            assert button.getZ(grid) == pytest.approx(row_positions[index // 4])
+            frame = tuple(button.guiItem.getFrame())
+            scale = button.getScale().getX()
+            assert frame == pytest.approx((-4.4, 4.4, -1.8, 1.0))
+            assert scale == pytest.approx(0.055)
+            left = button.getX(grid) + frame[0] * scale
+            right = button.getX(grid) + frame[1] * scale
+            bottom = button.getZ(grid) + frame[2] * scale
+            top = button.getZ(grid) + frame[3] * scale
+            assert -1.08 < left < right < 1.08
+            assert -0.78 < bottom < top < 0.78
+            assert button["text_wordwrap"] == pytest.approx(8.2)
+            text_bounds = button.component("text0").getTightBounds()
+            text_left = button.getX(grid) + text_bounds[0].x * scale
+            text_right = button.getX(grid) + text_bounds[1].x * scale
+            text_bottom = button.getZ(grid) + text_bounds[0].z * scale
+            text_top = button.getZ(grid) + text_bounds[1].z * scale
+            assert frame[0] <= text_bounds[0].x <= text_bounds[1].x <= frame[1]
+            assert frame[2] <= text_bounds[0].z <= text_bounds[1].z <= frame[3]
+            assert -1.08 < text_left < text_right < 1.08
+            assert -0.78 < text_bottom < text_top < 0.78
+        assert [button["command"] for button in options] == [selector.select_page] * len(options)
+        assert [button["command"] for button in tools] == [
+            selector.regenerate_sounds,
+            selector.regenerate_textures,
+            selector.regenerate_ui,
+        ]
+        assert selector.widgets["back_button"].getScale().getX() == pytest.approx(0.05)
         assert selector.widgets["back_button"]["command"] == selector.handle_back
     finally:
         narrative.ignoreAll()

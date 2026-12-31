@@ -35,7 +35,11 @@ class CharacterSheet(DirectObject):
             self,
             ui,
             values=ui_layout_values(ui),
-            handlers={"select_character_choice": self.select_character_choice},
+            handlers={
+                "select_character_choice": self.select_character_choice,
+                "handle_back": self.handle_back,
+                "handle_items": self.handle_items,
+            },
         )
         self.widgets = self.layout_loader.load("character_sheet.xml")
         self.page_frame = self.widgets["page_frame"]
@@ -53,6 +57,8 @@ class CharacterSheet(DirectObject):
         self.inventory_label = self.widgets["inventory_label"]
         self.money_label = self.widgets["money_label"]
         self.button_frame = self.widgets["button_frame"]
+        self.back_button = self.widgets["back_button"]
+        self.items_button = self.widgets["items_button"]
         self.accept("escape", self.handle_back)
 
     def display_character_sheet(self):
@@ -71,20 +77,9 @@ class CharacterSheet(DirectObject):
             )
             self.character_picker = picker_widgets["character_picker.picker"]
 
-        self.layout_loader.instantiate_template(
-            "action_button",
-            "back_button",
-            values={
-                "button_text": "[B] Back" if not self.allow_items else "[B] Back to Menu",
-                "button_command": self.handle_back,
-            },
-        )
-        if self.allow_items:
-            self.layout_loader.instantiate_template(
-                "action_button",
-                "items_button",
-                values={"button_text": "[M] Manage Items", "button_command": self.handle_items},
-            )
+        if not self.allow_items:
+            self.back_button["text"] = "[B] Back"
+            self.items_button.hide()
         self.refresh_sheet()
 
     def select_character_choice(self, choice):

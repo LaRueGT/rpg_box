@@ -1,6 +1,5 @@
-from enum import StrEnum
-
 from model import pcclass
+from model.saving_throw import SavingThrow
 from rules import dice
 
 
@@ -26,13 +25,6 @@ THACO_DATA = {
     6: {-3: 9, -2: 8, -1: 7, 0: 6, 1: 5, 2: 4, 3: 3, 4: 2, 5: 2, 6: 2, 7: 2, 8: 2, 9: 2},
     5: {-3: 8, -2: 7, -1: 6, 0: 5, 1: 4, 2: 3, 3: 2, 4: 2, 5: 2, 6: 2, 7: 2, 8: 2, 9: 2},
 } 
-class SavingThrow(StrEnum):
-    DEATH_POISON = "death_poison"
-    WANDS = "wands"
-    PARALYSIS_PETRIFY = "paralysis_petrify"
-    BREATH = "breath"
-    SPELLS_RODS_STAVES = "spells_rods_staves"
-
 
 SAVING_THROW_TYPES = tuple(SavingThrow)
 

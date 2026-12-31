@@ -2,8 +2,10 @@
 
 from dataclasses import dataclass, field
 
+from model.encounter import DramaRollResult
 from model.party import Party
 from model.item import Item
+from model.shop import ShopState
 
 
 @dataclass
@@ -22,9 +24,9 @@ class GameSession:
     elapsed_seconds: int = 0
     treasure_contents: dict[str, list[Item]] = field(default_factory=dict)
     encounter_report: str = ""
-    drama_roll_result: object | None = None
+    drama_roll_result: DramaRollResult | None = None
     pending_shop: str | None = None
-    shop_states: dict = field(default_factory=dict)
+    shop_states: dict[str, ShopState] = field(default_factory=dict)
 
     @property
     def time_display(self) -> str:

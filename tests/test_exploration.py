@@ -14,7 +14,7 @@ from panda3d.core import (
 
 from model.game_session import GameSession
 from model.party import Party
-from rules import adventure, encounters
+from rules import adventure, encounter_rules
 from tools.generate_textures import ensure_textures
 from ui import gui
 from ui.pages import exploration_page
@@ -263,7 +263,7 @@ def test_exploration_page_renders_room_and_releases_viewport(tmp_path):
         send_key("w", (2, 1), "south", 180)
         assert received == ["room_exit"]
         assert session.area_id == adventure.FIRST_ROOM_ID
-        assert encounters.resolve_encounter(session, "stay")
+        assert encounter_rules.resolve_encounter(session, "stay")
         listener.ignoreAll()
         send_key("s", (2, 1), "north", 0)
         assert not page._exit_pending

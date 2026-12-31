@@ -6,7 +6,7 @@ from model.character import Character
 from model.inventory import Inventory
 from model.item import Item
 from model.party import Party
-from rules.commerce import ShopDefinition, ShopState
+from model.shop import ShopDefinition, ShopState
 from ui.pages import item_management_page as page_module
 
 
@@ -49,7 +49,10 @@ class FakeLayoutLoader:
 
     def instantiate_template(self, template_name, instance_name, values=None, overrides=None):
         values = values or {}
-        parent = self.widgets["buttons"] if template_name == "row_button" else self.widgets["content"]
+        parent = values.get(
+            "action_bar_parent",
+            self.widgets["buttons"] if template_name == "action_button" else self.widgets["content"],
+        )
         widget = Widget(
             parent=parent,
             text=values.get("button_text", values.get("heading_text", "")),
@@ -74,7 +77,7 @@ def make_page(monkeypatch):
     ui = SimpleNamespace(
         PANEL=None, BUTTON=1, SMALL=1, BODY=1, TITLE=1, INK=None, GOLD=None, PAPER=None,
         SAFE=(-1, 1, -1, 1), base_frame=Widget(), screen_bounds=(-1.33, 1.33, -1, 1),
-        label_font=None,
+        base_window=None, label_font=None,
     )
     return lambda characters, **kwargs: page_module.ItemManagement(
         object(), ui, characters, **kwargs

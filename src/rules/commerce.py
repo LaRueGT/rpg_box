@@ -5,9 +5,8 @@ Prices are per unit; transactions transfer complete item stacks.
 """
 
 from copy import deepcopy
-from dataclasses import dataclass
 
-from model.item import Item, ItemType
+from model.item import Item
 from rules.encumbrance_rules import carrying_capacity, total_encumbrance
 
 
@@ -64,24 +63,6 @@ def pool_shop_gold(party, selected):
     selected.gold = total
     party.pooled_gold = 0
     return total
-
-
-@dataclass(frozen=True)
-class ShopDefinition:
-    stock: tuple[Item, ...] = ()
-    funds: int | None = None
-    buys: tuple[ItemType, ...] = tuple(ItemType)
-    appraisal_fee: int | None = None
-
-
-@dataclass
-class ShopState:
-    definition: ShopDefinition
-    funds: int | None
-
-    @classmethod
-    def create(cls, definition):
-        return cls(definition, definition.funds)
 
 
 def _price(item):

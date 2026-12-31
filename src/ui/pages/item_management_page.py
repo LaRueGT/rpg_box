@@ -83,13 +83,13 @@ class ItemManagement(DirectObject):
                 child.removeNode()
         self._refresh_number += 1
         self._add_template(
-            "row_button",
+            "action_button",
             "back",
             {
                 "button_text": "[B] Back" if self.available_items is None else "Leave remaining",
-                "button_scale": self.ui.BUTTON if self.available_items is None else self.ui.SMALL,
                 "button_command": self.handle_back,
                 "button_args": [],
+                "action_bar_parent": self.buttons,
             },
         )
         if self.party is not None:
@@ -98,12 +98,12 @@ class ItemManagement(DirectObject):
                 ((pool_label, self.handle_pool), ("Share gold", self.handle_share))
             ):
                 self._add_template(
-                    "row_button", f"party_action_{index}",
+                    "action_button", f"party_action_{index}",
                     {
                         "button_text": label,
-                        "button_scale": self.ui.SMALL,
                         "button_command": command,
                         "button_args": [],
+                        "action_bar_parent": self.buttons,
                     },
                 )
         if len(self.characters) > 1:
@@ -111,12 +111,12 @@ class ItemManagement(DirectObject):
                 (("Previous character", -1), ("Next character", 1))
             ):
                 self._add_template(
-                    "row_button", f"character_navigation_{index}",
+                    "action_button", f"character_navigation_{index}",
                     {
                         "button_text": text,
-                        "button_scale": self.ui.SMALL,
                         "button_command": self.select_character,
                         "button_args": [step],
+                        "action_bar_parent": self.buttons,
                     },
                 )
         char = self.selected_character

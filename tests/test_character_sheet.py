@@ -18,7 +18,7 @@ def test_character_sheet_selection_and_actions():
         characters[0].name = characters[7].name = "Same name"
         sheet = CharacterSheet(base, ui, characters)
         sheet.display_character_sheet()
-        assert sheet.button_frame.getParent() == sheet.page_frame
+        assert sheet.button_frame.getParent() == ui.base_frame
         assert len(sheet.button_frame._items) == 2
         assert len(sheet.character_picker["items"]) == 8
         sheet.character_picker.set(7)
@@ -42,7 +42,8 @@ def test_empty_character_sheet():
         sheet = CharacterSheet(base, GuiRoot(base), [], allow_items=False)
         sheet.display_character_sheet()
         assert "No characters" in sheet.combat_label["text"]
-        assert len(sheet.button_frame._items) == 1
+        assert len(sheet.button_frame._items) == 2
+        assert sheet.items_button.isHidden()
         sheet.ignoreAll()
     finally:
         base.destroy()

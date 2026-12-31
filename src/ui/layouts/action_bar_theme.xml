@@ -1,0 +1,29 @@
+<layout>
+  <defaults type="ActionBar">
+    <option name="frameColor" ref="TRANSPARENT" />
+    <option name="frameSize" type="tuple" value="0, 2, -0.09, 0.09" />
+    <option name="pos" ref="BUTTON_ROW_POS" />
+    <option name="base_window" ref="base_window" />
+    <option name="buttonFrameSize" type="tuple" value="-0.23, 0.23, -0.07, 0.07" />
+    <option name="buttonCellStart" type="float" value="0.27" />
+    <option name="buttonCellStep" type="float" value="0.49" />
+  </defaults>
+  <defaults type="ActionButton">
+    <option name="text_font" ref="label_font" />
+    <option name="text_scale" ref="BUTTON_TEXT_SCALE" />
+    <option name="text_fg" ref="INK" />
+    <option name="text3_fg" ref="ACTION_DISABLED_TEXT" />
+    <option name="frameColor" ref="ACTION_BUTTON_COLOR" />
+    <option name="frameSize" type="tuple" value="-0.23, 0.23, -0.07, 0.07" />
+    <option name="relief" ref="FLAT" />
+  </defaults>
+  <template name="action_button">
+    <widget type="ActionButton" name="button">
+      <option name="parent" ref="action_bar_parent" />
+      <option name="text" ref="button_text" />
+      <option name="command" ref="button_command" />
+      <option name="extraArgs" ref="button_args" />
+    </widget>
+    <add parent="action_bar_parent" child="button" />
+  </template>
+</layout>

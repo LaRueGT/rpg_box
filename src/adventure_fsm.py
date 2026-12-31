@@ -8,14 +8,15 @@ from ui.pages import matte_menu_page
 from ui.pages import party_assign_page
 from ui.drama_roll_dialog import DramaRollDialog
 from rules import adventure
-from rules import encounters
+from rules import encounter_data, encounter_rules
+from rules.encounters import drama_roll
 from tools.generate_stone_doorway import ensure_stone_doorway
 from tools.generate_textures import ensure_textures
 
 
 def adventure_state(game_session):
     if game_session.active_encounter_id:
-        encounter = encounters.ENCOUNTERS.get(game_session.active_encounter_id)
+        encounter = encounter_data.ENCOUNTERS.get(game_session.active_encounter_id)
         if encounter is None or encounter.drama_roll is None:
             return "Encounter"
         if game_session.area_id != adventure.FIRST_ROOM_ID:
@@ -43,7 +44,7 @@ class AdventureFsm:
                 self.game_session.area_id == adventure.DUNGEON_ENTRANCE_ID
                 and self.game_session.active_encounter_id is None
             ):
-                encounters.enter_encounter(
+                encounter_rules.enter_encounter(
                     self.game_session, adventure.ENTRANCE_DOOR_ENCOUNTER_ID
                 )
             self.request(adventure_state(self.game_session))
@@ -103,7 +104,7 @@ class AdventureFsm:
             scene=adventure.scene_for_session(self.game_session),
         )
         self.exploration_page.display()
-        encounter = encounters.ENCOUNTERS.get(self.game_session.active_encounter_id)
+        encounter = encounter_data.ENCOUNTERS.get(self.game_session.active_encounter_id)
         if encounter is not None and encounter.drama_roll is not None:
             self._show_drama_roll(encounter)
 
@@ -117,7 +118,7 @@ class AdventureFsm:
 
     def handle_encounter_started(self, encounter_id):
         if encounter_id == self.game_session.active_encounter_id:
-            encounter = encounters.ENCOUNTERS.get(encounter_id)
+            encounter = encounter_data.ENCOUNTERS.get(encounter_id)
             if encounter is not None and encounter.drama_roll is not None:
                 self._show_drama_roll(encounter)
             else:
@@ -134,7 +135,7 @@ class AdventureFsm:
             self.base_window,
             self.ui,
             encounter,
-            lambda: encounters.roll_drama_encounter(
+            lambda: drama_roll.roll_drama_encounter(
                 self.game_session,
                 encounter.id,
             ),
@@ -153,7 +154,7 @@ class AdventureFsm:
 
     def _complete_drama_roll(self):
         encounter_id = self.game_session.active_encounter_id
-        if not encounters.complete_drama_encounter(self.game_session, encounter_id):
+        if not drama_roll.complete_drama_encounter(self.game_session, encounter_id):
             return False
         self._destroy_drama_roll_dialog()
         if self.state == "Exploration" and self.exploration_page is not None:
@@ -181,7 +182,7 @@ class AdventureFsm:
     def enterEncounter(self):
         self.accept("main_menu_requested", self.handle_party_done)
         self.accept("matte_menu_choice", self.handle_encounter_choice)
-        encounter = encounters.ENCOUNTERS[self.game_session.active_encounter_id]
+        encounter = encounter_data.ENCOUNTERS[self.game_session.active_encounter_id]
         if encounter.art == "assets/scenes/stone_doorway.png":
             ensure_stone_doorway()
         scene = encounter.scene()
@@ -198,7 +199,7 @@ class AdventureFsm:
             self._show_drama_roll(encounter)
 
     def handle_encounter_choice(self, choice):
-        if encounters.resolve_encounter(self.game_session, choice):
+        if encounter_rules.resolve_encounter(self.game_session, choice):
             if (
                 self.game_session.pending_treasure is not None
                 or self.game_session.pending_shop is not None
@@ -206,7 +207,7 @@ class AdventureFsm:
                 self.request("TreasureManagement")
                 return
             if self.game_session.area_id == adventure.DUNGEON_ENTRANCE_ID:
-                encounters.enter_encounter(
+                encounter_rules.enter_encounter(
                     self.game_session, adventure.ENTRANCE_DOOR_ENCOUNTER_ID
                 )
             self.request(adventure_state(self.game_session))
@@ -292,7 +293,7 @@ class AdventureFsm:
         self.game_session.pending_treasure = None
         self.game_session.pending_shop = None
         if self.game_session.area_id == adventure.DUNGEON_ENTRANCE_ID:
-            encounters.enter_encounter(
+            encounter_rules.enter_encounter(
                 self.game_session, adventure.ENTRANCE_DOOR_ENCOUNTER_ID
             )
         self.request(adventure_state(self.game_session))

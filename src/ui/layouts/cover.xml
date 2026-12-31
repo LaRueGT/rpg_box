@@ -15,41 +15,20 @@
   </widget>
   <widget type="ActionBar" name="button_frame">
     <option name="parent" ref="base_frame" />
-    <option name="frameColor" ref="TRANSPARENT" />
-    <option name="frameSize" type="tuple" value="0, 2, -0.09, 0.09" />
-    <option name="pos" ref="BUTTON_ROW_POS" />
   </widget>
-  <widget type="DirectButton" name="play_button">
+  <widget type="ActionButton" name="play_button">
     <option name="parent" ref="button_frame" />
     <option name="text" value="[P] Play" />
-    <option name="text_font" ref="label_font" />
-    <option name="text_scale" ref="BUTTON_TEXT_SCALE" />
-    <option name="text_fg" ref="INK" />
-    <option name="frameColor" type="tuple" value="0.78, 0.58, 0.25, 0.92" />
-    <option name="frameSize" type="tuple" value="-0.23, 0.23, -0.07, 0.07" />
-    <option name="relief" ref="FLAT" />
     <option name="command" callback="handle_play_button" />
   </widget>
-  <widget type="DirectButton" name="demo_button">
+  <widget type="ActionButton" name="demo_button">
     <option name="parent" ref="button_frame" />
     <option name="text" value="[D] Demo" />
-    <option name="text_font" ref="label_font" />
-    <option name="text_scale" ref="BUTTON_TEXT_SCALE" />
-    <option name="text_fg" ref="INK" />
-    <option name="frameColor" type="tuple" value="0.78, 0.58, 0.25, 0.92" />
-    <option name="frameSize" type="tuple" value="-0.23, 0.23, -0.07, 0.07" />
-    <option name="relief" ref="FLAT" />
     <option name="command" callback="handle_demo_button" />
   </widget>
-  <widget type="DirectButton" name="quit_button">
+  <widget type="ActionButton" name="quit_button">
     <option name="parent" ref="button_frame" />
     <option name="text" value="[Q] Quit" />
-    <option name="text_font" ref="label_font" />
-    <option name="text_scale" ref="BUTTON_TEXT_SCALE" />
-    <option name="text_fg" ref="INK" />
-    <option name="frameColor" type="tuple" value="0.78, 0.58, 0.25, 0.92" />
-    <option name="frameSize" type="tuple" value="-0.23, 0.23, -0.07, 0.07" />
-    <option name="relief" ref="FLAT" />
     <option name="command" callback="handle_quit_button" />
   </widget>
   <add parent="button_frame" child="play_button" />

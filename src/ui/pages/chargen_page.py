@@ -51,6 +51,11 @@ class Chargen(DirectObject):
             handlers={
                 "adjust_stat": self.adjust_stat,
                 "handle_name_submit": self.handle_name_submit,
+                "handle_roll_button": self.handle_roll_button,
+                "handle_first_page_next": self.handle_first_page_next,
+                "handle_cancel_button": self.handle_cancel_button,
+                "handle_next_button": self.handle_next_button,
+                "handle_reset_button": self.handle_reset_button,
             },
         )
         self.widgets = self.layout_loader.load(
@@ -277,16 +282,7 @@ class Chargen(DirectObject):
         messenger.send("chargen_cancel")
 
     def display_chargen_buttons(self):
-        self.roll_button = self._add_action_button(
-            "roll_stats", "Roll Stats", self.handle_roll_button, self.ui.BUTTON,
-            action_color=(0, 0, 0, 1),
-        )
-        self._add_action_button(
-            "first_page_next", "Next", self.handle_first_page_next, 0.07,
-        )
-        self._add_action_button(
-            "first_page_cancel", "Cancel", self.handle_cancel_button, 0.07,
-        )
+        self.roll_button = self.widgets["roll_stats_button"]
 
     def display_race_picker(self):
         self.race_buttons = []
@@ -442,30 +438,9 @@ class Chargen(DirectObject):
             self.done_button['state'] = DGG.NORMAL if self.adjustment_points == 0 else DGG.DISABLED
 
     def display_second_page_buttons(self):
-        self.done_button = self._add_action_button(
-            "done", "[N] Next", self.handle_next_button, self.ui.BUTTON,
-        )
-        self.reset_button = self._add_action_button(
-            "reset", "[R] Reset", self.handle_reset_button, self.ui.BUTTON,
-        )
-        self._add_action_button(
-            "cancel", "[C] Cancel", self.handle_cancel_button, self.ui.BUTTON,
-        )
+        self.done_button = self.widgets["done_button"]
+        self.reset_button = self.widgets["reset_button"]
         self.refresh_ui()
-
-    def _add_action_button(self, instance_name, text, command, scale, action_color=None):
-        widgets = self.layout_loader.instantiate_template(
-            "action_button", instance_name,
-            values={
-                "action_text": text,
-                "action_scale": scale,
-                "action_command": command,
-                "action_args": [],
-                "action_color": action_color or self.ui.INK,
-                "disabled_text_color": self.DISABLED_TEXT_COLOR,
-            },
-        )
-        return widgets[f"{instance_name}.button"]
 
     def handle_reset_button(self):
         self.adjustment_points = 0

@@ -7,7 +7,8 @@ import pytest
 
 from model.game_session import GameSession
 from model.party import Party
-from rules import encounters
+from rules import encounter_data, encounter_rules
+from rules.encounters import drama_roll
 from ui.drama_roll_dialog import (
     FACE_COLUMNS,
     FACE_LABELS,
@@ -32,22 +33,22 @@ DRAMA_IDS = {
 
 def _start(encounter_id):
     session = GameSession(Party())
-    assert encounters.enter_encounter(session, encounter_id) is not None
+    assert encounter_rules.enter_encounter(session, encounter_id) is not None
     return session
 
 
 def test_dice_test_encounters_are_configured_in_data():
     definitions = {
-        key for key, value in encounters.ENCOUNTERS.items() if value.drama_roll
+        key for key, value in encounter_data.ENCOUNTERS.items() if value.drama_roll
     }
     assert definitions == DRAMA_IDS
-    assert all(encounters.ENCOUNTERS[key].subtype == "drama_roll" for key in DRAMA_IDS)
-    assert all(encounters.ENCOUNTERS[key].drama_roll.reveal_target for key in DRAMA_IDS)
+    assert all(encounter_data.ENCOUNTERS[key].subtype == "drama_roll" for key in DRAMA_IDS)
+    assert all(encounter_data.ENCOUNTERS[key].drama_roll.reveal_target for key in DRAMA_IDS)
 
 
 def test_drama_dialog_hides_comparison_direction_with_a_concealed_target():
     spec = replace(
-        encounters.ENCOUNTERS["test_d4"].drama_roll,
+        encounter_data.ENCOUNTERS["test_d4"].drama_roll,
         comparison="below",
         reveal_target=False,
     )
@@ -138,13 +139,13 @@ def test_drama_roll_plays_material_specific_sound(die, expected_sound, unused_so
 )
 def test_drama_roll_uses_strict_above_target(encounter_id, value, expected_success):
     session = _start(encounter_id)
-    result = encounters.roll_drama_encounter(
+    result = drama_roll.roll_drama_encounter(
         session, encounter_id, lambda low, high: value
     )
     assert result.value == value
     assert result.success is expected_success
     assert (
-        encounters.roll_drama_encounter(
+        drama_roll.roll_drama_encounter(
             session,
             encounter_id,
             lambda low, high: (_ for _ in ()).throw(AssertionError()),
@@ -154,28 +155,28 @@ def test_drama_roll_uses_strict_above_target(encounter_id, value, expected_succe
 
 
 def test_drama_roll_below_comparison_and_hidden_target(monkeypatch):
-    original = encounters.ENCOUNTERS["test_d4"]
+    original = encounter_data.ENCOUNTERS["test_d4"]
     spec = replace(
         original.drama_roll, comparison="below", target=3, reveal_target=False
     )
     monkeypatch.setitem(
-        encounters.ENCOUNTERS, original.id, replace(original, drama_roll=spec)
+        encounter_data.ENCOUNTERS, original.id, replace(original, drama_roll=spec)
     )
     session = _start(original.id)
-    result = encounters.roll_drama_encounter(session, original.id, lambda low, high: 2)
+    result = drama_roll.roll_drama_encounter(session, original.id, lambda low, high: 2)
     assert result.success
     assert result.reveal_target is False
     assert result.target == 3
 
     session = _start(original.id)
-    result = encounters.roll_drama_encounter(session, original.id, lambda low, high: 3)
+    result = drama_roll.roll_drama_encounter(session, original.id, lambda low, high: 3)
     assert not result.success
 
 
 def test_percentile_roll_combines_tens_and_ones_with_zero_as_one_hundred():
     session = _start("test_percentile")
     rolls = iter((1, 10))
-    result = encounters.roll_drama_encounter(
+    result = drama_roll.roll_drama_encounter(
         session, "test_percentile", lambda low, high: next(rolls)
     )
     assert result.value == 100
@@ -184,7 +185,7 @@ def test_percentile_roll_combines_tens_and_ones_with_zero_as_one_hundred():
 
     session = _start("test_percentile")
     rolls = iter((5, 7))
-    result = encounters.roll_drama_encounter(
+    result = drama_roll.roll_drama_encounter(
         session, "test_percentile", lambda low, high: next(rolls)
     )
     assert result.value == 47
@@ -195,17 +196,17 @@ def test_percentile_roll_combines_tens_and_ones_with_zero_as_one_hundred():
 def test_drama_roll_rejects_bad_die_results_and_cannot_resolve_generically():
     session = _start("test_d6")
     with pytest.raises(ValueError, match="outside its range"):
-        encounters.roll_drama_encounter(session, "test_d6", lambda low, high: high + 1)
+        drama_roll.roll_drama_encounter(session, "test_d6", lambda low, high: high + 1)
     assert session.active_encounter_id == "test_d6"
-    assert not encounters.resolve_encounter(session, "resolve")
+    assert not encounter_rules.resolve_encounter(session, "resolve")
 
 
 def test_drama_encounter_is_completed_only_after_a_roll():
     session = _start("test_d4")
-    assert not encounters.complete_drama_encounter(session, "test_d4")
+    assert not drama_roll.complete_drama_encounter(session, "test_d4")
     assert session.active_encounter_id == "test_d4"
-    encounters.roll_drama_encounter(session, "test_d4", lambda low, high: 4)
-    assert encounters.complete_drama_encounter(session, "test_d4")
+    drama_roll.roll_drama_encounter(session, "test_d4", lambda low, high: 4)
+    assert drama_roll.complete_drama_encounter(session, "test_d4")
     assert session.active_encounter_id is None
     assert "test_d4" in session.completed_encounters
     assert session.drama_roll_result is None
@@ -223,10 +224,10 @@ def test_drama_encounter_is_completed_only_after_a_roll():
     ],
 )
 def test_invalid_drama_roll_data_is_rejected(tmp_path, change):
-    data = json.loads(encounters.ENCOUNTER_DATA_PATH.read_text(encoding="utf-8"))
+    data = json.loads(encounter_data.ENCOUNTER_DATA_PATH.read_text(encoding="utf-8"))
     definition = next(item for item in data["encounters"] if item["id"] == "test_d4")
     change(definition["drama_roll"])
     path = tmp_path / "encounters.json"
     path.write_text(json.dumps(data), encoding="utf-8")
     with pytest.raises(ValueError):
-        encounters.load_encounters(path)
+        encounter_data.load_encounters(path)

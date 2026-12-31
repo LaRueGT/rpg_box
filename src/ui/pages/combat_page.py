@@ -105,8 +105,6 @@ class CombatPage(DirectObject, RoomViewportMixin):
             "story_bounds": (.04, text_width - .04, -.65, .40),
             "story_canvas_size": (content_left, content_right, -.8, .36),
             "story_width": story_width,
-            "buttons_bounds": (0, screen_right - screen_left, -.1, .1),
-            "buttons_pos": (screen_left, 0, -.88),
         }
 
     def _bind_inputs(self):
@@ -132,8 +130,7 @@ class CombatPage(DirectObject, RoomViewportMixin):
         self.member_label.setPos(*values["member_pos"])
         self.member_label["text_wordwrap"] = values["member_wordwrap"]
         self.story_frame["frameSize"] = values["story_bounds"]
-        self.buttons["frameSize"] = values["buttons_bounds"]
-        self.buttons.setPos(*values["buttons_pos"])
+        self.buttons.update_aspect(aspect)
         self.story_width = values["story_width"]
         self._layout_aspect = aspect
         if self.viewport_widget is not None:
@@ -503,11 +500,12 @@ class CombatPage(DirectObject, RoomViewportMixin):
             self._button_revision += 1
             instance_name = f"combat_action_{self._button_revision}"
             self.layout_loader.instantiate_template(
-                "combat_action", instance_name,
+                "action_button", instance_name,
                 values={
                     "button_text": label,
                     "button_command": command,
                     "button_args": arguments,
+                    "action_bar_parent": self.buttons,
                 },
             )
             self._button_instances.append(instance_name)

@@ -51,19 +51,14 @@ class TestPagesPage(DirectObject):
         self.widgets = self.layout_loader.load("test_pages.xml")
         self.page_frame = self.widgets["page_frame"]
         for index, (label, state) in enumerate(self.PAGE_OPTIONS):
-            column = index % 2
-            row = index // 2
             self.layout_loader.instantiate_template(
                 "page_button",
                 f"page_option_{index}",
                 values={
                     "button_text": label,
                     "callback_args": [state],
-                    "button_pos": (
-                        -0.53 if column == 0 else 0.53,
-                        0,
-                        0.36 - row * 0.105,
-                    ),
+                    "grid_row": index // 4,
+                    "grid_column": index % 4,
                 },
             )
         for index, (label, command) in enumerate(
@@ -79,7 +74,8 @@ class TestPagesPage(DirectObject):
                 values={
                     "button_text": label,
                     "button_command": command,
-                    "button_pos": ((index - 1) * 0.7, 0, -0.43),
+                    "grid_row": (len(self.PAGE_OPTIONS) + index) // 4,
+                    "grid_column": (len(self.PAGE_OPTIONS) + index) % 4,
                 },
             )
 

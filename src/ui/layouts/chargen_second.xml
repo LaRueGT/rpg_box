@@ -60,24 +60,25 @@
   </widget>
   <widget type="ActionBar" name="button_frame">
     <option name="parent" ref="base_frame" />
-    <option name="frameColor" ref="TRANSPARENT" />
-    <option name="frameSize" type="tuple" value="0, 2, -0.09, 0.09" />
-    <option name="pos" ref="BUTTON_ROW_POS" />
   </widget>
-  <template name="action_button">
-    <widget type="DirectButton" name="button">
-      <option name="parent" ref="button_frame" />
-      <option name="text" ref="action_text" />
-      <option name="scale" ref="action_scale" />
-      <option name="command" ref="action_command" />
-      <option name="extraArgs" ref="action_args" />
-      <option name="text_font" ref="selection_font" />
-      <option name="text_align" ref="LEFT_ALIGN" />
-      <option name="text_fg" ref="action_color" />
-      <option name="text3_fg" ref="disabled_text_color" />
-    </widget>
-    <add parent="button_frame" child="button" />
-  </template>
+  <widget type="ActionButton" name="done_button">
+    <option name="parent" ref="button_frame" />
+    <option name="text" value="[N] Next" />
+    <option name="command" callback="handle_next_button" />
+  </widget>
+  <widget type="ActionButton" name="reset_button">
+    <option name="parent" ref="button_frame" />
+    <option name="text" value="[R] Reset" />
+    <option name="command" callback="handle_reset_button" />
+  </widget>
+  <widget type="ActionButton" name="cancel_button">
+    <option name="parent" ref="button_frame" />
+    <option name="text" value="[C] Cancel" />
+    <option name="command" callback="handle_cancel_button" />
+  </widget>
+  <add parent="button_frame" child="done_button" />
+  <add parent="button_frame" child="reset_button" />
+  <add parent="button_frame" child="cancel_button" />
   <template name="radio_picker">
     <widget type="HandRadioButton" name="button">
       <option name="parent" ref="picker_parent" />
