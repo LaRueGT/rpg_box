@@ -33,13 +33,29 @@ The useful next work is to keep the existing seams honest and to finish the smal
 
 ## Verdict by review goal
 
-| Goal | Assessment |
-| --- | --- |
-| Elegance | Mostly good. Newer modules (`world_map.py`, `layout.py`, `viewport.py`, `combat_spawning.py`, `commerce.py`, `dice.py`, `rules/encounters/`) are careful and small. Older character-creation and menu code carries leftover naming and print statements, and adventure routing keeps special cases. |
-| Modularity | The package split is right, and FSM and encounter code now follow it. Cross-layer shortcuts still leak: models call rules, rules format Panda color tags, UI pages reach into private viewport fields, and encounter loading happens at import time. |
-| Consistency | Uneven. Some files use dataclasses, type hints, and explicit error types. Nearby files still use mutable bags, substring checks, and compatibility wrappers. Tool paths were relocated without finishing the migration. |
-| Extensibility | Encounter subtypes and effects now have clear extension points. The weakest area is the first-room prototype: movement, search, maps, combat views, and FSM routing all name `first_room`. |
-| Separation of functions | Largely successful. XML owns most widget trees. Rules own adventure, encounter, dice, equipment, and commerce behavior. Character creation, item distribution, adventure routing, and test-page session setup still mix UI, rules, and mutable state. |
+Goal
+
+Assessment
+
+Elegance
+
+Mostly good. Newer modules (`world_map.py`, `layout.py`, `viewport.py`, `combat_spawning.py`, `commerce.py`, `dice.py`, `rules/encounters/`) are careful and small. Older character-creation and menu code carries leftover naming and print statements, and adventure routing keeps special cases.
+
+Modularity
+
+The package split is right, and FSM and encounter code now follow it. Cross-layer shortcuts still leak: models call rules, rules format Panda color tags, UI pages reach into private viewport fields, and encounter loading happens at import time.
+
+Consistency
+
+Uneven. Some files use dataclasses, type hints, and explicit error types. Nearby files still use mutable bags, substring checks, and compatibility wrappers. Tool paths were relocated without finishing the migration.
+
+Extensibility
+
+Encounter subtypes and effects now have clear extension points. The weakest area is the first-room prototype: movement, search, maps, combat views, and FSM routing all name `first_room`.
+
+Separation of functions
+
+Largely successful. XML owns most widget trees. Rules own adventure, encounter, dice, equipment, and commerce behavior. Character creation, item distribution, adventure routing, and test-page session setup still mix UI, rules, and mutable state.
 
 Ruff currently reports 6 findings (three unused `Party` imports, an unused `game_state` assignment, an ambiguous loop name, and one test lambda). Those are small. The architectural issues below matter more.
 
@@ -223,15 +239,37 @@ Pick one public import path, keep generators in the subpackages, and give every 
 
 The drift found in the first review has been corrected:
 
-| Document | What was reconciled |
-| --- | --- |
-| `readme.md` | Encounters execute; the map description, controls, and project layout match the game. |
-| `docs/encounters.md` | Trap behavior, triggers, retained treasure, unsupported effects, drama rolls, and authored content. |
-| `docs/map_object_placement.md` | Searchable objects and how search discoveries work. |
-| `docs/encounter_signposts.md` | The signpost model exists; which encounters can have signs. |
-| `docs/drama_dice_assets.md` | The dialog is implemented and uses the 2D images. |
-| `docs/data_driven_ui.md` | `<defaults>`, the combat page layout, and code-built UI. |
-| `planning.md` | Current test results, authored drama-roll and shop content, the Give picker, and completed roadmap work. |
+Document
+
+What was reconciled
+
+`readme.md`
+
+Encounters execute; the map description, controls, and project layout match the game.
+
+`docs/encounters.md`
+
+Trap behavior, triggers, retained treasure, unsupported effects, drama rolls, and authored content.
+
+`docs/map_object_placement.md`
+
+Searchable objects and how search discoveries work.
+
+`docs/encounter_signposts.md`
+
+The signpost model exists; which encounters can have signs.
+
+`docs/drama_dice_assets.md`
+
+The dialog is implemented and uses the 2D images.
+
+`docs/data_driven_ui.md`
+
+`<defaults>`, the combat page layout, and code-built UI.
+
+`planning.md`
+
+Current test results, authored drama-roll and shop content, the Give picker, and completed roadmap work.
 
 `docs/classes.txt` and `docs/races.txt` are design references. Where the code disagrees with them, as with XP bonuses and alignment requirements, fix the code. The race level limits and the Knight's liege alignment are not implemented.
 
@@ -434,37 +472,245 @@ Avoid, unless a concrete failure demands them:
 
 ## File-level summary
 
-| File | Lines | Role | Review note |
-| --- | --- | --- | --- |
-| `src/tools/generate_drama_dice.py` | 842 | Dice asset pipeline | Keep as a tool; already cohesive. |
-| `src/ui/pages/exploration_page.py` | 543 | Room view + scene mixin | Move mixin/shader to a scene module; drop first-room hardcoding. |
-| `src/ui/pages/combat_page.py` | 536 | Combat test presentation | Keep presentation-only until combat state exists. |
-| `src/ui/pages/chargen_page.py` | 493 | Character creation UI and flow | Move remaining chargen rules out; validate Next. |
-| `src/ui/pages/matte_menu_page.py` | 435 | Adventure chrome | Shared and useful; formalize sheet overlay teardown. |
-| `src/ui/gui.py` | 417 | Theme and shared widgets | Keep; drop styling duplicated from the XML theme. |
-| `src/ui_fsm.py` | 409 | Menus, chargen flow, test sessions | Move test fixtures to their own module. |
-| `src/rules/encounter_data.py` | 383 | Load and validate encounters | Keep; load explicitly later. |
-| `src/ui/pages/item_management_page.py` | 369 | Items, treasure, shops | Split modes or push remaining transactions into rules. |
-| `src/ui/layout.py` | 369 | XML DirectGUI loader | Keep as the UI authoring boundary. |
-| `src/adventure_fsm.py` | 304 | Adventure and party screens | Share repeated routing in rules. |
-| `src/model/world_map.py` | 294 | Map model and loader | Keep; generalize path lookup later. |
-| `src/model/pcclass.py` | 253 | Class tables and requirements | Data-heavy; fix XP/alignment/prime-req checks. |
-| `src/rules/combat_spawning.py` | 248 | Tactical placement | Keep independent of combat rules. |
-| `src/ui/pages/character_sheet_page.py` | 225 | Character sheet | Stop mutating saves while rendering. |
-| `src/rules/adventure.py` | 209 | Exploration commands | Session map lookup and one door path. |
-| `src/rules/dice.py` | 208 | Dice and randomness | Keep as the only random source. |
-| `src/model/encounter.py` | 201 | Encounter definitions | Keep presentation-neutral. |
-| `src/ui/drama_roll_dialog.py` | 198 | Drama-roll modal | Fine as a modal; keep roll rules outside. |
-| `src/ui/viewport.py` | 191 | 3D UI viewport | Keep; expose camera/buffer cleanly. |
-| `src/rules/encumbrance_rules.py` | 188 | Weight and movement | Collapse item shapes; pick table authority. |
-| `src/rules/ability_rules.py` | 167 | Ability modifiers | Keep as the rules style guide. |
-| `src/rules/combat_rules.py` | 155 | THAC0 and saves | Reuse for combat; align missing-save policy. |
-| `src/rules/commerce.py` | 134 | Gold and shops | Keep; good transaction style. |
-| `src/rules/encounter_rules.py` | 48 | Encounter dispatch | Keep thin. |
-| `src/master_fsm.py` | 45 | Shared state and startup | Keep small. |
-| `src/combat_fsm.py` | 43 | Combat screen lifetime | Keep rules out. |
-| `src/rules/encounters/` (9 files) | 451 | Subtype behavior and effects | Keep; fill in subtypes as content needs them. |
-| Remaining pages, model, rules, tools, tests | — | Supporting code | Mostly sized well; finish migrations and lifetime contracts. |
+File
+
+Lines
+
+Role
+
+Review note
+
+`src/tools/generate_drama_dice.py`
+
+842
+
+Dice asset pipeline
+
+Keep as a tool; already cohesive.
+
+`src/ui/pages/exploration_page.py`
+
+543
+
+Room view + scene mixin
+
+Move mixin/shader to a scene module; drop first-room hardcoding.
+
+`src/ui/pages/combat_page.py`
+
+536
+
+Combat test presentation
+
+Keep presentation-only until combat state exists.
+
+`src/ui/pages/chargen_page.py`
+
+493
+
+Character creation UI and flow
+
+Move remaining chargen rules out; validate Next.
+
+`src/ui/pages/matte_menu_page.py`
+
+435
+
+Adventure chrome
+
+Shared and useful; formalize sheet overlay teardown.
+
+`src/ui/gui.py`
+
+417
+
+Theme and shared widgets
+
+Keep; drop styling duplicated from the XML theme.
+
+`src/ui_fsm.py`
+
+409
+
+Menus, chargen flow, test sessions
+
+Move test fixtures to their own module.
+
+`src/rules/encounter_data.py`
+
+383
+
+Load and validate encounters
+
+Keep; load explicitly later.
+
+`src/ui/pages/item_management_page.py`
+
+369
+
+Items, treasure, shops
+
+Split modes or push remaining transactions into rules.
+
+`src/ui/layout.py`
+
+369
+
+XML DirectGUI loader
+
+Keep as the UI authoring boundary.
+
+`src/adventure_fsm.py`
+
+304
+
+Adventure and party screens
+
+Share repeated routing in rules.
+
+`src/model/world_map.py`
+
+294
+
+Map model and loader
+
+Keep; generalize path lookup later.
+
+`src/model/pcclass.py`
+
+253
+
+Class tables and requirements
+
+Data-heavy; fix XP/alignment/prime-req checks.
+
+`src/rules/combat_spawning.py`
+
+248
+
+Tactical placement
+
+Keep independent of combat rules.
+
+`src/ui/pages/character_sheet_page.py`
+
+225
+
+Character sheet
+
+Stop mutating saves while rendering.
+
+`src/rules/adventure.py`
+
+209
+
+Exploration commands
+
+Session map lookup and one door path.
+
+`src/rules/dice.py`
+
+208
+
+Dice and randomness
+
+Keep as the only random source.
+
+`src/model/encounter.py`
+
+201
+
+Encounter definitions
+
+Keep presentation-neutral.
+
+`src/ui/drama_roll_dialog.py`
+
+198
+
+Drama-roll modal
+
+Fine as a modal; keep roll rules outside.
+
+`src/ui/viewport.py`
+
+191
+
+3D UI viewport
+
+Keep; expose camera/buffer cleanly.
+
+`src/rules/encumbrance_rules.py`
+
+188
+
+Weight and movement
+
+Collapse item shapes; pick table authority.
+
+`src/rules/ability_rules.py`
+
+167
+
+Ability modifiers
+
+Keep as the rules style guide.
+
+`src/rules/combat_rules.py`
+
+155
+
+THAC0 and saves
+
+Reuse for combat; align missing-save policy.
+
+`src/rules/commerce.py`
+
+134
+
+Gold and shops
+
+Keep; good transaction style.
+
+`src/rules/encounter_rules.py`
+
+48
+
+Encounter dispatch
+
+Keep thin.
+
+`src/master_fsm.py`
+
+45
+
+Shared state and startup
+
+Keep small.
+
+`src/combat_fsm.py`
+
+43
+
+Combat screen lifetime
+
+Keep rules out.
+
+`src/rules/encounters/` (9 files)
+
+451
+
+Subtype behavior and effects
+
+Keep; fill in subtypes as content needs them.
+
+Remaining pages, model, rules, tools, tests
+
+—
+
+Supporting code
+
+Mostly sized well; finish migrations and lifetime contracts.
 
 ## Closing judgment
 
