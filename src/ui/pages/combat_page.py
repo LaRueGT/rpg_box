@@ -7,7 +7,14 @@ from pathlib import Path
 from direct.showbase.DirectObject import DirectObject
 from direct.showbase.MessengerGlobal import messenger
 from direct.task import Task
-from panda3d.core import Filename, LineSegs, Point2, Point3, TransparencyAttrib
+from panda3d.core import (
+    Filename,
+    LineSegs,
+    OrthographicLens,
+    Point2,
+    Point3,
+    TransparencyAttrib,
+)
 
 from ui.gui import ACTION_BUTTON_FRAME, action_bar_pos, action_button_top, screen_margin, snap_debug_panel
 from ui.layout import LayoutLoader, ui_layout_values
@@ -16,13 +23,18 @@ from ui.pages.matte_menu_page import MatteMenu
 
 
 GRID_SIZE = 5
-CAMERA_PITCH = -45
-CAMERA_FOV = 55
+CAMERA_PITCH = -50
 GRID_SPAN = 10 * GRID_SIZE
-CAMERA_DISTANCE = GRID_SPAN / (2 * math.tan(math.radians(CAMERA_FOV / 2)))
-CAMERA_HEADING = -25
+CAMERA_DISTANCE = GRID_SPAN
+CAMERA_HEADING = 0
+CAMERA_ROLL = 0
+CAMERA_NEAR = -100
+CAMERA_FAR = 200
 CAMERA_PAN_STEP = TILE_SIZE / 2
 CAMERA_PAN_RANGE = GRID_SPAN / 2
+CAMERA_ZOOM_STEP = 1.1
+CAMERA_FILM_SPAN_MIN = GRID_SPAN / 4
+CAMERA_FILM_SPAN_MAX = GRID_SPAN * 2
 CAMERA_COVERAGE_TOLERANCE = .02
 CAMERA_FRAME_MARGIN = .97
 CUTAWAY_ALPHA = .4
@@ -63,6 +75,8 @@ class CombatPage(DirectObject, RoomViewportMixin):
         self._button_instances = []
         self._layout_aspect = None
         self._framing_aspect = None
+        self._camera_target = (0.0, 0.0)
+        self._camera_film_span = GRID_SPAN
         self._combat = combat
         self._combat_map = combat.map
         self._position = combat.position
@@ -153,6 +167,12 @@ class CombatPage(DirectObject, RoomViewportMixin):
 
     def _bind_inputs(self):
         self.accept("escape", self.handle_back)
+        self.accept("arrow_left", self._pan_camera_focus, [-CAMERA_PAN_STEP, 0])
+        self.accept("arrow_right", self._pan_camera_focus, [CAMERA_PAN_STEP, 0])
+        self.accept("arrow_up", self._pan_camera_focus, [0, CAMERA_PAN_STEP])
+        self.accept("arrow_down", self._pan_camera_focus, [0, -CAMERA_PAN_STEP])
+        self.accept("wheel_up", self._zoom_camera_film, [1 / CAMERA_ZOOM_STEP])
+        self.accept("wheel_down", self._zoom_camera_film, [CAMERA_ZOOM_STEP])
 
     def _layout_update(self, task):
         self._sync_layout()
@@ -189,49 +209,61 @@ class CombatPage(DirectObject, RoomViewportMixin):
         if self._testing_enabled():
             self._refresh_debug_panel()
 
-    @staticmethod
-    def _combat_camera_position(position):
-        x, y = position
-        pitch = math.radians(-CAMERA_PITCH)
-        ground_offset = CAMERA_DISTANCE * math.cos(pitch)
-        height = CAMERA_DISTANCE * math.sin(pitch)
-        center_x = (x - 1) * TILE_SIZE - TILE_SIZE / 2
-        center_y = (y - 1) * TILE_SIZE - TILE_SIZE / 2
-        heading = math.radians(CAMERA_HEADING)
-        return (center_x + ground_offset * math.sin(heading),
-                center_y - ground_offset * math.cos(heading), height)
-
     def _sync_camera_film(self):
         if self._camera is None:
             return
-        lens = self._camera.node().getLens()
+        lens = self._ensure_orthographic_lens()
         aspect = lens.getAspectRatio()
+        film_span = self._camera_film_span
         if aspect >= 1:
-            film_width = GRID_SPAN
-            film_height = GRID_SPAN / aspect
+            film_width = film_span
+            film_height = film_span / aspect
         else:
-            film_height = GRID_SPAN
-            film_width = GRID_SPAN * aspect
+            film_height = film_span
+            film_width = film_span * aspect
         lens.setFilmSize(film_width, film_height)
+        lens.setNearFar(CAMERA_NEAR, CAMERA_FAR)
         if self._framing_aspect is None or not math.isclose(
                 aspect, self._framing_aspect, rel_tol=1e-4, abs_tol=1e-4):
             self._sync_camera_framing(aspect)
+
+    def _ensure_orthographic_lens(self):
+        lens = self._camera.node().getLens()
+        if isinstance(lens, OrthographicLens):
+            return lens
+        ortho = OrthographicLens()
+        ortho.setAspectRatio(lens.getAspectRatio())
+        ortho.setNearFar(CAMERA_NEAR, CAMERA_FAR)
+        self._camera.node().setLens(ortho)
+        return ortho
 
     @staticmethod
     def _camera_position_for_target(target):
         x, y = target
         pitch = math.radians(-CAMERA_PITCH)
-        ground_offset = CAMERA_DISTANCE * math.cos(pitch)
-        height = CAMERA_DISTANCE * math.sin(pitch)
-        heading = math.radians(CAMERA_HEADING)
-        return (x + ground_offset * math.sin(heading),
-                y - ground_offset * math.cos(heading), height)
+        return (
+            x,
+            y - CAMERA_DISTANCE * math.cos(pitch),
+            CAMERA_DISTANCE * math.sin(pitch),
+        )
 
     def _set_camera_target(self, target):
-        self._camera.setPos(*self._camera_position_for_target(target))
-        self._camera.setHpr(CAMERA_HEADING, CAMERA_PITCH, 0)
+        self._camera_target = (float(target[0]), float(target[1]))
+        self._camera.setPos(*self._camera_position_for_target(self._camera_target))
+        self._camera.setHpr(CAMERA_HEADING, CAMERA_PITCH, CAMERA_ROLL)
         self._shadow_light.setPos(self._camera.getX() - 15, self._camera.getY() - 20, 35)
         self._shadow_light.lookAt(self._camera.getX(), self._camera.getY(), 0)
+
+    def _pan_camera_focus(self, dx, dy):
+        target = (self._camera_target[0] + dx, self._camera_target[1] + dy)
+        self._set_camera_target(target)
+
+    def _zoom_camera_film(self, factor):
+        self._camera_film_span = min(
+            CAMERA_FILM_SPAN_MAX,
+            max(CAMERA_FILM_SPAN_MIN, self._camera_film_span * factor),
+        )
+        self._sync_camera_film()
 
     def _project_to_film(self, point):
         camera_point = self._camera.getRelativePoint(self.base_window.render, point)
@@ -364,9 +396,7 @@ class CombatPage(DirectObject, RoomViewportMixin):
 
     def _sync_camera_framing(self, aspect):
         if not self._center_camera_on_active_turn():
-            target = self._choose_camera_target()
-            self._set_camera_target(target)
-            self._camera_target = target
+            self._set_camera_target(self._choose_camera_target())
         self._framing_aspect = aspect
 
     def _build_background_floor(self, position):
@@ -381,13 +411,14 @@ class CombatPage(DirectObject, RoomViewportMixin):
         )
 
     def _configure_camera(self):
+        self._ensure_orthographic_lens()
         if not self._center_camera_on_active_turn():
             self._set_camera_target(self._cell_center(self._position))
         self._sync_camera_film()
 
     def _make_cutaway_walls(self):
         for wall in self._room.getChildren():
-            if not wall.getName().startswith("boundary-") or not wall.getName().endswith(("-south", "-west")):
+            if not wall.getName().startswith("boundary-") or not wall.getName().endswith("-south"):
                 continue
             wall.setScale(1, 1, .5)
             wall.setShaderInput("surface_alpha", CUTAWAY_ALPHA)
@@ -486,9 +517,7 @@ class CombatPage(DirectObject, RoomViewportMixin):
         if token is None or token.isEmpty():
             return False
         position = token.getPos(self.base_window.render)
-        target = (position.x, position.y)
-        self._set_camera_target(target)
-        self._camera_target = target
+        self._set_camera_target((position.x, position.y))
         return True
 
     def _clear_turn_box(self):

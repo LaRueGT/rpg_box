@@ -17,7 +17,15 @@ from rules.combat_spawning import nearest_tactical_distance, tactical_squares
 from tools.generate_textures import ensure_textures
 from ui import gui
 from ui.gui import DEBUG_SNAP_PAD
-from ui.pages.combat_page import CombatPage, GRID_SPAN
+from ui.pages.combat_page import (
+    CAMERA_DISTANCE,
+    CAMERA_FAR,
+    CAMERA_NEAR,
+    CAMERA_PAN_STEP,
+    CAMERA_ZOOM_STEP,
+    CombatPage,
+    GRID_SPAN,
+)
 from ui.pages.matte_menu_page import MatteMenu
 
 
@@ -89,6 +97,8 @@ def test_combat_page_builds_tactical_view_and_releases_resources(tmp_path, posit
         assert page.viewport_widget.getParent() == page.viewport_frame
         assert page.viewport_widget.lens_type == "orthographic"
         assert isinstance(lens, OrthographicLens)
+        assert lens.getNear() == pytest.approx(CAMERA_NEAR)
+        assert lens.getFar() == pytest.approx(CAMERA_FAR)
         assert lens.getAspectRatio() == pytest.approx(
             page._buffer.getXSize() / page._buffer.getYSize()
         )
@@ -99,29 +109,30 @@ def test_combat_page_builds_tactical_view_and_releases_resources(tmp_path, posit
         else:
             assert film_height == pytest.approx(GRID_SPAN)
             assert film_width < film_height
-        assert page._camera.getP(base.render) == pytest.approx(-45)
-        assert page._camera.getH(base.render) == pytest.approx(-25)
+        assert page._camera.getP(base.render) == pytest.approx(-50)
+        assert page._camera.getH(base.render) == pytest.approx(0)
+        assert page._camera.getR(base.render) == pytest.approx(0)
         forward = page._camera.getQuat(base.render).getForward()
         assert forward.y > 0
-        assert forward.x > 0
+        assert forward.x == pytest.approx(0, abs=1e-5)
         assert forward.z < 0
         camera_position = page._camera.getPos(base.render)
-        center_x, center_y = page._cell_center(position)
         ground_distance = -camera_position.z / forward.z
         target_x, target_y = page._camera_target
+        assert camera_position.x == pytest.approx(target_x, abs=1e-4)
         assert camera_position.x + forward.x * ground_distance == pytest.approx(
             target_x, abs=1e-4
         )
         assert camera_position.y + forward.y * ground_distance == pytest.approx(
             target_y, abs=1e-4
         )
+        assert camera_position.y < target_y
+        assert camera_position.z > 0
         assert math.hypot(camera_position.x - target_x,
                           camera_position.y - target_y) == pytest.approx(
-                              ground_distance * math.cos(math.radians(45))
+                              ground_distance * math.cos(math.radians(50))
                           )
-        assert ground_distance == pytest.approx(
-            GRID_SPAN / (2 * math.tan(math.radians(55 / 2)))
-        )
+        assert ground_distance == pytest.approx(CAMERA_DISTANCE)
         assert tuple(page._camera.getPos(base.render)) == pytest.approx(
             page._camera_position_for_target(page._camera_target)
         )
@@ -184,7 +195,7 @@ def test_combat_page_builds_tactical_view_and_releases_resources(tmp_path, posit
         center = Point3((lower.x + upper.x) / 2, (lower.y + upper.y) / 2, 0)
         bottom = project_to_film(Point3(center.x, center.y, lower.z))
         top = project_to_film(Point3(center.x, center.y, upper.z))
-        assert top.y - bottom.y > .08
+        assert top.y - bottom.y > .07
         assert -1 < bottom.y < 1 and -1 < top.y < 1
         assert len(set(page._party_spawn_squares)) == len(page._party_tokens)
         assert set(page._party_spawn_squares) <= tactical_squares(adventure.FIRST_ROOM_MAP)
@@ -273,7 +284,7 @@ def test_combat_page_builds_tactical_view_and_releases_resources(tmp_path, posit
 
         assert page._cutaway_walls
         assert {wall.getName().rsplit("-", 1)[-1] for wall in page._cutaway_walls} == {
-            "south", "west",
+            "south",
         }
         assert all(wall.hasTransparency() for wall in page._cutaway_walls)
         assert all(wall.getScale().z == pytest.approx(.5) for wall in page._cutaway_walls)
@@ -314,6 +325,8 @@ def test_combat_page_builds_tactical_view_and_releases_resources(tmp_path, posit
         portrait_width, portrait_height = portrait_lens.getFilmSize()
         assert portrait_height == pytest.approx(GRID_SPAN)
         assert portrait_width < portrait_height
+        assert portrait_lens.getNear() == pytest.approx(CAMERA_NEAR)
+        assert portrait_lens.getFar() == pytest.approx(CAMERA_FAR)
         assert_active_turn_is_presented()
         assert page._framing_aspect == pytest.approx(portrait_lens.getAspectRatio())
 
@@ -332,6 +345,49 @@ def test_combat_page_builds_tactical_view_and_releases_resources(tmp_path, posit
         assert page._camera is None
         assert page._room.isEmpty()
         assert not base.taskMgr.hasTaskNamed(page._layout_task_name)
+    finally:
+        if page is not None:
+            page.destroy()
+        base.destroy()
+
+
+def test_combat_camera_pan_moves_focus_and_zoom_changes_film_size(tmp_path):
+    textures = ensure_textures(tmp_path)
+    loadPrcFileData("", "window-type offscreen\naudio-library-name null")
+    base = ShowBase()
+    page = None
+    try:
+        page = CombatPage(base, gui.GuiRoot(base), make_client((2, 1)),
+                          texture_paths=textures)
+        page.display()
+        start_target = page._camera_target
+        start_pos = tuple(page._camera.getPos(base.render))
+        start_z = page._camera.getZ(base.render)
+        start_film = tuple(page._camera.node().getLens().getFilmSize())
+
+        page._pan_camera_focus(CAMERA_PAN_STEP, -CAMERA_PAN_STEP)
+        assert page._camera_target == pytest.approx(
+            (start_target[0] + CAMERA_PAN_STEP, start_target[1] - CAMERA_PAN_STEP)
+        )
+        panned_pos = page._camera.getPos(base.render)
+        assert panned_pos.x == pytest.approx(start_pos[0] + CAMERA_PAN_STEP)
+        assert panned_pos.y == pytest.approx(start_pos[1] - CAMERA_PAN_STEP)
+        assert panned_pos.z == pytest.approx(start_z)
+        assert tuple(page._camera.getHpr(base.render)) == pytest.approx((0, -50, 0))
+        assert tuple(page._camera.node().getLens().getFilmSize()) == pytest.approx(
+            start_film
+        )
+
+        page._zoom_camera_film(1 / CAMERA_ZOOM_STEP)
+        zoomed_film = page._camera.node().getLens().getFilmSize()
+        assert zoomed_film[0] == pytest.approx(start_film[0] / CAMERA_ZOOM_STEP)
+        assert zoomed_film[1] == pytest.approx(start_film[1] / CAMERA_ZOOM_STEP)
+        assert page._camera.getZ(base.render) == pytest.approx(start_z)
+        assert tuple(page._camera.getPos(base.render)) == pytest.approx(
+            (panned_pos.x, panned_pos.y, panned_pos.z)
+        )
+        assert page._camera.node().getLens().getNear() == pytest.approx(CAMERA_NEAR)
+        assert page._camera.node().getLens().getFar() == pytest.approx(CAMERA_FAR)
     finally:
         if page is not None:
             page.destroy()
