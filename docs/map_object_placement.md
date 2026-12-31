@@ -3,16 +3,64 @@
 Add an `objects` list to a cell in `data/maps/first_room.json`:
 
 ```json
-"objects": [{"id": "treasure-chest", "model": "treasure_chest.egg"}]
+"objects": [
+  {
+    "id": "treasure-chest",
+    "model": "treasure_chest.egg",
+    "search_label": "Wooden chest",
+    "search": {"encounter_id": "first_room_treasure", "chance": 1.0, "repeat": true}
+  }
+]
 ```
 
+`id` and `model` are required. `id` must be unique within the cell and cannot be
+`floor` or `wall`, which are reserved search targets.
+
 Place the `.egg` model in `assets/models`; `model` is a filename, not a path.
+The map loader checks only the filename. A missing model raises an error when
+the scene is built.
 Move the entry to another cell to move the object. Cells use one-based coordinates:
 east increases `x` and north increases `y`. With 10-foot cells, the renderer
 places cell `(x, y)` at `((x - 1) * 10 - 5, (y - 1) * 10 - 5)`.
 It centers the model's horizontal bounding box there and places its lowest point
 at floor height. Model dimensions are used as exported, in world units (feet).
 
-These entries are visual only: they do not block movement or trigger encounters.
+Objects do not block movement, and entering a cell does not interact with them.
+To start an encounter on entry, set the cell's own `encounter_id`, as the market
+stall at `(3, 12)` does.
+
 There are currently no per-object offsets, rotation, or scale; multiple objects in
-one cell overlap at its center. The exploration page currently loads the first-room map.
+one cell overlap at its center. The exploration and combat pages both render
+the first-room map. Decorative encounter markers are configured separately; see
+`docs/encounter_signposts.md`.
+
+## Searching
+
+The `Search` action in exploration lists the targets in the party's current
+cell:
+
+| Target | Where to put the discovery | Available |
+| --- | --- | --- |
+| Floor | `floor_search` on the cell | Always |
+| Wall | `search` on a `wall` boundary | When facing a wall |
+| Object | `search` on the object, with `search_label` | For every object with a `search_label` |
+
+An object with only a `search_label` can be searched and never yields anything.
+`search` without `search_label` is rejected. A discovery on an interior wall
+must be identical on both sides, because shared boundaries must match.
+
+A discovery has these fields:
+
+- `encounter_id` (required): an ID from `data/encounters/encounters.json`.
+- `chance` (default `1`): probability from 0 to 1.
+- `repeat` (default `false`): allow a completed `once` encounter to start again.
+
+Every accepted search advances the clock by ten minutes. The discovery's
+`chance` is checked first, and then the encounter's own `chance` and `once`
+rules apply, so both checks must pass. `repeat: false` adds no limit of its own;
+a repeatable encounter can still be found again. When no encounter starts,
+including when the ID is unknown, the player sees "You find nothing."
+
+Turning or moving to another cell closes the search prompt. There is no separate
+cancel action. See `docs/encounters.md` for what happens after an encounter
+starts.

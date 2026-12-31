@@ -2,9 +2,9 @@
 
 The DirectGUI screens `cover`, `main_menu`, `party_assign`, `delete_character`,
 both character-creation stages, `character_sheet`, `item_management`,
-`matte_menu`, `narrative`, and `test_pages`, plus exploration and combat
-viewports, use `src/ui/layouts/*.xml` to describe their widget trees and
-placement. Page classes still own game state, dynamic data, event handlers, and
+`matte_menu`, `combat_page`, `narrative`, and `test_pages`, plus exploration and
+combat viewports, use `src/ui/layouts/*.xml` to describe their widget trees and
+placement. Page classes still own dynamic data, event handlers, and page-level
 decisions; they pass those values into `LayoutLoader` explicitly. The XML files
 are resolved relative to `src/ui/layout.py`, not the current working directory.
 Pages create a `LayoutLoader` with explicit values and handler bindings, then
@@ -34,7 +34,7 @@ through to that constructor:
 ```
 
 Direct children of `<layout>` may be `<widget>`, `<radio-group>`, `<template>`,
-or `<add>` elements. Radio-group names are declared before widgets are built;
+`<defaults>`, or `<add>` elements. Radio-group names are declared before widgets are built;
 templates are stored for explicit instantiation and are not built by `load()`.
 The returned widget map (also available as `loader.widgets`) contains named
 controls, including nested controls. Names are unique within one loaded layout.
@@ -166,10 +166,10 @@ Created widget names are prefixed with the instance name (for example,
 control's value is derived by Python rather than stored in the XML; they are
 applied after construction through that widget's `configure()` method, so use
 references for constructor-time or non-configurable options. The method returns
-the template's top-level controls, while nested controls are also available by
-their prefixed names in `loader.widgets`. The current
-party, deletion, item-management, character-creation, and matte-scene screens
-use templates for data-driven controls while preserving their existing Python
+the template's top-level controls, keyed by their prefixed names, while nested
+controls are also available by their prefixed names in `loader.widgets`. The
+current main-menu, party, deletion, character-sheet, item-management,
+character-creation, test-pages, matte-scene, and combat screens use templates for data-driven controls while preserving their existing Python
 selection rules. Template instance names must be unique while registered. When
 a refresh disposes an instance, the owning page must first destroy/remove its
 widgets, then call `forget_instance(instance_name)`. That method only drops the
@@ -181,7 +181,9 @@ Every layout automatically receives the widget defaults and the
 `action_button` template from `src/ui/layouts/action_bar_theme.xml`. The theme
 sets the common bar frame, aspect-aware bottom-left anchor, button cells, font,
 text colors, fill, and relief. A page declares an `ActionBar` and its fixed
-actions in its own XML; only runtime-generated actions use the shared template:
+actions in its own XML; only runtime-generated actions use the shared template.
+The page must pass `ui_layout_values(ui)` to the loader, because the defaults
+reference those values:
 
 ```xml
 <widget type="ActionBar" name="button_frame">
@@ -196,18 +198,23 @@ actions in its own XML; only runtime-generated actions use the shared template:
 ```
 
 The fixed action’s label and callback are therefore explicit in the page
-specification. Runtime-generated choices provide their parent, label, callback,
-and arguments to the shared template; they do not supply visual styling or
-position. Change the shared theme to retheme all action bars together. The
+specification. Runtime-generated choices provide `action_bar_parent`,
+`button_text`, `button_command`, and `button_args` to the shared template; they
+do not supply visual styling or position.
+
+A `<defaults type="...">` element lists options applied to every widget of that
+type. A widget cannot override a defaulted option, and a layout cannot declare
+a second set of defaults or reuse the `action_button` template name; both raise
+`LayoutError`. Change the shared theme to retheme all action bars together. The
 main-menu choice grid is a separate layout, not a bottom action bar.
 
 ## Supported widget constructors
 
 The loader uses an explicit constructor registry. It currently includes the
-DirectGUI controls used in the project (`DirectButton`, `ActionButton`, `DirectCheckButton`,
+DirectGUI controls used in the project (`DirectButton`, `DirectCheckButton`,
 `DirectEntry`, `DirectFrame`, `DirectLabel`, `DirectOptionMenu`,
 `DirectRadioButton`, and `DirectScrolledFrame`), `OnscreenImage`, the project
-controls (`ActionBar`, `FittedContentFrame`, `HandCheckButton`,
+controls (`ActionBar`, `ActionButton`, `FittedContentFrame`, `HandCheckButton`,
 `HandRadioButton`), and the used `DirectBoxSizer`, `DirectGridSizer`, and
 `Viewport3D`. Add a new constructor to the registry in `src/ui/layout.py`
 deliberately before referencing it from a layout.
@@ -216,8 +223,8 @@ Project controls keep their implementation-specific behavior while accepting
 their normal constructor options: `HandCheckButton` and `HandRadioButton`
 support transparent image indicators (for example, hand artwork supplied
 through `boxImage`), and `ActionBar` provides fixed-size cells anchored to the
-visible screen edge. `ActionButton` uses shared defaults and the XML theme
-template. These are registered constructors, not special XML syntax.
+visible screen edge. `ActionButton` is a `DirectButton` styled by the shared
+theme defaults. These are registered constructors, not special XML syntax.
 
 ### Nested 3D viewports
 
@@ -246,8 +253,9 @@ The viewport supports `lensType="perspective"` with `fieldOfView`, or
 `lensType="orthographic"` with `filmHeight`; `near`, `far`, `clearColor`, and
 `textureName` are also explicit XML options. Exploration and combat declare
 their viewport placement and lens settings in `exploration.xml` and
-`combat.xml`. Their Python pages still own the 3D world, camera movement, and
-gameplay; page teardown calls `Viewport3D.destroy()` to release the output and
+`combat.xml`, which are loaded separately from the surrounding `matte_menu.xml`
+and `combat_page.xml`. Their Python pages still own the 3D world and camera
+movement; page teardown calls `Viewport3D.destroy()` to release the output and
 camera.
 
 ### Fitted text content
@@ -264,8 +272,7 @@ pixel-level clipping of text or content outside the registered widgets'
 measured bounds. It rechecks while active, so changed text, rebuilt party rows,
 and resized panels are handled. Call `destroy()` with the page to stop its
 geometry task. The shared matte layout uses fitted containers for the party
-list and area/status indicator; matte, exploration, and combat share that
-behavior.
+list and area/status indicator, so matte and exploration share that behavior.
 
 ### Scope and limitations
 
@@ -288,8 +295,9 @@ structure, and unbound callbacks raise `LayoutError` during layout construction.
 
 1. Add a layout file under `src/ui/layouts/` for the fixed widget tree and
    sizer placement.
-2. Keep state transitions and game rules in the page class; register only the
-   runtime values and callback methods needed by its layout.
+2. Keep game rules in `src/rules/`, state transitions in the FSM modules, and
+   page behavior in the page class; register only the runtime values and
+   callback methods needed by its layout.
 3. Use a template for controls repeated from runtime data instead of creating
    each repeated control directly in Python.
 4. Add offscreen tests for widget options, callback arguments, dynamic refresh
@@ -299,6 +307,7 @@ structure, and unbound callbacks raise `LayoutError` during layout construction.
 
 All current DirectGUI page trees and the exploration/combat viewport widgets
 are described by XML. Runtime calculations, dynamic data, event handlers,
-generated decorative underlines, and the exploration/combat 3D world scenes
-remain in Python. The slideshow's timed `CardMaker` artwork also remains
+generated decorative underlines, the combat story label, the search prompt
+label, and the exploration/combat 3D world scenes remain in Python. The modal
+`DramaRollDialog` in `src/ui/drama_roll_dialog.py` is also built in code. The slideshow's timed `CardMaker` artwork also remains
 code-owned because it is a timed 3D scene rather than a GUI page tree.

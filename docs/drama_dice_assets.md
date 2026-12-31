@@ -1,8 +1,8 @@
 # Drama dice assets
 
-Generated art for the planned drama-roll interface lives in
+Generated art for the drama-roll dialog (`src/ui/drama_roll_dialog.py`) lives in
 `assets/textures/drama_dice/`; standalone Panda3D models live in
-`assets/models/drama_dice/`. The icons have transparent backgrounds. Dice
+`assets/models/drama_dice/`. The dialog uses only the 2D images. The icons have transparent backgrounds. Dice
 numbers use the bundled EB Garamond font. The current dice palette is inspired
 by the dark violet facets and pale markings in `docs/references/roll_dialog.png`.
 
@@ -38,7 +38,9 @@ the ones die's 10 as zero when combining the pair; `00` on the tens die with
 
 All PNGs in `assets/textures/drama_dice/` are generated and ignored by Git.
 The quarter source photographs remain tracked. When a drama-roll dialog opens,
-it generates any missing dice images and leaves existing files untouched.
+it generates any missing dice images and models with the default palette and
+leaves existing files untouched. The Test Pages regeneration controls do not
+cover these assets.
 
 ## Result-facing die sprites
 
@@ -46,6 +48,8 @@ Each `*_roll_faces.png` is a transparent four-column atlas of rendered die
 views. Tiles are ordered by the corresponding face texture's labels; the d6
 order is `1, 6, 2, 5, 3, 4`. The drama-roll dialog selects the tile matching
 the stored result, and percentile rolls show the tens and ones dice separately.
+A coin result shows `coin_heads.png` or `coin_tails.png`. `FACE_LABELS` in the
+dialog must keep the same order as the generator.
 Use the existing image's UV range to select a tile rather than cropping a new
 PNG for each outcome. Regenerating the dice also regenerates these sheets with
 the chosen body, marking, and edge colors.
@@ -71,6 +75,12 @@ Supported dice are `coinflip`, `d4`, `d6`, `d8`, `d10`, `d12`, `d20`, and
 Percentile rolls use the tens die plus the ones die, with `00` and a ones face
 of `10` representing 100. Coin values are heads = 1 and tails = 2.
 `src/rules/dice.py` defines these dice and performs the rolls.
+
+All four fields are required, and targets may be fractional. The dialog shows
+the encounter's `name` and `text`; its `art` appears only when the dialog opens
+over a matte scene outside the first room. Rolling plays a dice sound, or a coin
+sound for `coinflip`. The first room's eight test encounters all reveal their
+target and use `above`. `docs/encounters.md` describes the roll lifecycle.
 
 ## Recoloring
 

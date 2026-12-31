@@ -1,7 +1,26 @@
-rpg_box
+# rpg_box
 
-experimenting with panda 3d while I study
-There isn't much of anything here at the moment
+A party-based fantasy RPG prototype built with Panda3D in the style of the classic Gold Box games. You can create characters, form a party, and explore one authored area with encounters, a trap, searchable treasure, a shop, and dice-roll tests. Combat is a visual test view for now, and progress lasts only while the game is running.
+
+`planning.md` tracks the roadmap and `codereview.md` records known structural issues.
+
+## Running
+
+The project uses [uv](https://docs.astral.sh/uv/) and Python 3.14. Start the game from `src/`, because it loads `../config/conf.prc` relative to the working directory:
+
+```bash
+cd src && uv run python rpg_box.py
+```
+
+Run the tests from the project root with `uv run pytest`.
+
+## Project layout
+
+- `src/master_fsm.py` owns the application state and combines three groups of screens: menus, character creation, and test pages in `src/ui_fsm.py`; party, inventory, exploration, and encounters in `src/adventure_fsm.py`; and the combat test view in `src/combat_fsm.py`.
+- `src/model/` and `src/rules/` hold game state and rules without depending on Panda3D. Encounter rules live in `src/rules/encounters/`.
+- `src/ui/` holds pages, widgets, and XML layouts (see `docs/data_driven_ui.md`).
+- `src/tools/` generates textures, sounds, and other art.
+- `data/` holds the map, encounters, and reference tables.
 
 ## Local-only references and feedback
 
@@ -16,14 +35,20 @@ Git and repository history must be available when running the game; otherwise th
 
 ## Page testing
 
-Set `ENABLE_TEST_PAGES = True` in `src/ui_fsm.py` to enable the `[X] test pages` button on the main menu and start directly at the main menu. The test picker opens each existing game page with generic character, party, inventory, and adventure data where needed. Press `F10` from a test page to return to the picker; page-test changes are isolated from the normal game session. Set the flag back to `False` to hide and disable the test-page controls and restore the intro and cover startup flow.
+`ENABLE_TEST_PAGES` in `src/ui_fsm.py` is currently `True`. This enables the `[X] test pages` button on the main menu and start directly at the main menu. The test picker opens each existing game page with generic character, party, inventory, and adventure data where needed. Press `F10` from a test page to return to the picker; page-test changes are isolated from the normal game session. Set the flag back to `False` to hide and disable the test-page controls and restore the intro and cover startup flow.
 
 ## 3D exploration controls
 
-In the first room's 3D exploration view, press `W` to move forward one 10-foot tile, `A` to turn left, `D` to turn right, and `S` to turn around. The party cannot move through the room walls; the status panel's `POS` and `FACE` indicators show the current coordinates and compass direction.
+In the first room's 3D exploration view, press `W` to move forward one 10-foot tile, `A` to turn left, `D` to turn right, and `S` to turn around. The party cannot move through the room walls; the status panel's `POS`, `FACE`, and `TIME` indicators show the current coordinates, compass direction, and time of day.
+
+The up and down arrows select a party member, and `View` opens that member's character sheet. `Search` checks the floor, the wall ahead, or an object in the current cell and takes ten minutes. `Test Combat` opens the combat test view. `Esc` returns to the main menu, and beginning the adventure again resumes where you left off.
 
 The exploration panel uses a GLSL shader for per-pixel lighting and generated brick and cobblestone normal maps. The maps are derived from the existing textures in memory; no texture files are overwritten. The stone shader does not yet receive cast shadows. Other objects use Panda3D's automatic shader and directional shadow light where supported; on macOS, the automatic shader may be unavailable even when GLSL works. Check the console for shader or framebuffer errors if the panel does not render correctly.
 
-## World map data
+## World map and encounter data
 
-The first room is authored in `data/maps/first_room.json`. Coordinates are one-based cell positions, and each cell represents a 10-by-10-foot area. Every cell defines its numeric ID, description, four directional boundaries (`wall`, `open`, or `doorway`), and optional encounter/event IDs. Shared boundaries must agree in both adjacent cells; an exterior doorway names its target area. Encounter IDs are content placeholders only and are not executed yet. Existing CSV and TXT reference tables are kept in `data/tables/`.
+The first room is authored in `data/maps/first_room.json`. Its 36 cells form a series of rooms joined by hallways, running north from the entrance. Coordinates are one-based cell positions, and each cell represents a 10-by-10-foot area. Every cell defines its numeric ID, description, and four directional boundaries (`wall`, `open`, or `doorway`), and may add an encounter ID, objects, and search discoveries. Shared boundaries must agree in both adjacent cells; an exterior doorway names its target area.
+
+Encounter IDs on cells, exterior doorways, and search discoveries start the matching encounter from `data/encounters/encounters.json`. Unknown IDs are ignored. Optional `event_ids` on cells are validated but not used. See `docs/encounters.md` for encounter authoring, `docs/map_object_placement.md` for objects and searching, and `docs/dice.md` for dice.
+
+CSV and TXT reference tables are kept in `data/tables/`. The game does not load them; the rules it uses are written in code and JSON.

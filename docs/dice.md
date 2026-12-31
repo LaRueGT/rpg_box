@@ -17,8 +17,11 @@ Asset generators in `src/tools/` keep their own seeded generators.
 | Coin and percentile dice | `flip_coin()`, `coin_side(value)`, `roll_percentile()`, `percentile_faces(value)` |
 | Art and sound variation | `variant_number(count)`, `pick_variant(options)` |
 
-`DIE_SIDES` lists the named dice. Comparisons are `above`, `below`, `at_least`
-(the default), and `at_most`.
+`DIE_SIDES` lists the named dice: `coinflip`, `d4`, `d6`, `d8`, `d10`, `d12`,
+`d20`, and `percentile`. Comparisons are `above`, `below`, `at_least` (the
+default), and `at_most`. `roll_save` succeeds on the target or higher, with no
+automatic result for a natural 1 or 20. `check_chance` does not consume a roll
+when the probability is 0 or 1.
 
 Other rules decide what to roll and what a result means. For example,
 `leveling_rules` decides that characters of level 3 or lower reroll a 1 on hit
@@ -28,8 +31,10 @@ to `rules/dice.py`.
 ## Deterministic rolls
 
 Gameplay rolls take an optional `roll_die(low, high)` callable, and
-`check_chance` takes an optional `roll_chance()` callable. Results outside the
-die's range raise `ValueError`. To control rolls made deep in a call chain,
+`check_chance` takes an optional `roll_chance()` callable returning a float in
+`[0, 1)`. `roll_die` results that are not integers inside the die's range raise
+`ValueError`. `roll_between` and `choose` call `roll_die(1, n)` and map the
+result onto the range or options. To control rolls made deep in a call chain,
 replace `dice.default_roll_die` or `dice.default_roll_chance` in a test.
 
 Art and sound variants use a separate generator, so drawing the UI never
