@@ -1,4 +1,8 @@
-"""Party, encounter, inventory, and exploration flow for the master FSM."""
+"""Party, encounter, inventory, and exploration flow for the master FSM.
+
+Adventure handlers send requests through `self.client` and show the screen for
+the phase the server reports.
+"""
 
 from ui.pages import camp_page
 from ui.pages import character_sheet_page
@@ -8,59 +12,72 @@ from ui.pages import item_management_page
 from ui.pages import matte_menu_page
 from ui.pages import party_assign_page
 from ui.drama_roll_dialog import DramaRollDialog
-from rules import adventure, camp_rules
-from rules import encounter_data, encounter_rules
-from rules.encounters import drama_roll
+from protocol import requests
+from protocol.views import Phase
 from tools.generate_stone_doorway import ensure_stone_doorway
 from tools.generate_textures import ensure_textures
 
 
-def adventure_state(game_session):
-    if game_session.active_encounter_id:
-        encounter = encounter_data.ENCOUNTERS.get(game_session.active_encounter_id)
-        if encounter is None or encounter.drama_roll is None:
-            return "Encounter"
-        if game_session.area_id != adventure.FIRST_ROOM_ID:
-            return "Encounter"
-    return (
-        "Exploration"
-        if game_session.area_id == adventure.FIRST_ROOM_ID
-        else "MatteMenu"
-    )
+PHASE_SCREENS = {
+    Phase.SCENE: "MatteMenu",
+    Phase.EXPLORATION: "Exploration",
+    Phase.CAMP: "Camp",
+    Phase.ENCOUNTER: "Encounter",
+    Phase.DISTRIBUTION: "TreasureManagement",
+}
+ADVENTURE_SCREENS = frozenset(PHASE_SCREENS.values())
+
+
+def adventure_state(state):
+    """Return the screen that presents an adventure state."""
+    if state.phase is Phase.DRAMA_ROLL:
+        # A drama roll overlays the 3D view when the area has one.
+        return "Exploration" if state.map_id is not None else "Encounter"
+    return PHASE_SCREENS[state.phase]
 
 
 class AdventureFsm:
     """Own adventure screens and the party/inventory camp screens."""
 
-    def main_begin_adventuring(self):
-        if self.adventure_party.members:
-            ensure_textures()
-            if (
-                self.game_session.pending_treasure is not None
-                or self.game_session.pending_shop is not None
-            ):
-                self.request("TreasureManagement")
-                return
-            if (
-                self.game_session.area_id == adventure.DUNGEON_ENTRANCE_ID
-                and self.game_session.active_encounter_id is None
-            ):
-                encounter_rules.enter_encounter(
-                    self.game_session, adventure.ENTRANCE_DOOR_ENCOUNTER_ID
-                )
-            self.request(adventure_state(self.game_session))
+    def _send_and_follow(self, request):
+        """Send a request and, if accepted, show the resulting screen."""
+        response = self.client.send(request)
+        if response.accepted:
+            self.request(adventure_state(response.state))
+        return response
 
-    def handle_delete_characters(self, characters):
-        party_members = set(self.adventure_party.members)
-        characters_to_delete = {
-            character for character in characters if character not in party_members
-        }
-        self.character_list[:] = [
-            character
-            for character in self.character_list
-            if character not in characters_to_delete
-        ]
-        self.request("Main")
+    def handle_adventure_update(self, state):
+        """Follow a change that another player caused."""
+        if self.state == "Main":
+            self.main_menu.update_party_display()
+            return
+        if self.state == "CharacterSheet":
+            self.sheet_page.refresh_sheet()
+            return
+        if self.state == "ItemManagement":
+            if state.phase is Phase.DISTRIBUTION:
+                self.request("TreasureManagement")
+            else:
+                self.item_page.refresh()
+            return
+        if self.state not in ADVENTURE_SCREENS:
+            return
+        screen = adventure_state(state)
+        if screen == self.state == "Exploration" and state.encounter is None:
+            self._destroy_drama_roll_dialog()
+            self.exploration_page.refresh_state()
+        elif screen == self.state == "Camp":
+            self.camp_page.show_scene(self.camp_page.scene)
+        elif screen == self.state == "TreasureManagement":
+            self.item_page.refresh()
+        else:
+            self.request(screen)
+
+    def main_begin_adventuring(self):
+        response = self.client.send(requests.BeginAdventure())
+        if response.accepted:
+            ensure_textures()
+            self.request(adventure_state(response.state))
 
     def enterMatteMenu(self):
         self.accept("main_menu_requested", self.handle_party_done)
@@ -69,18 +86,20 @@ class AdventureFsm:
         self.matte_menu_page = matte_menu_page.MatteMenu(
             self.base_window,
             self.ui,
-            self.game_session,
-            scene=adventure.scene_for_session(self.game_session),
+            self.client,
+            scene=self.client.refresh().scene,
         )
         self.matte_menu_page.display()
 
     def handle_matte_menu_choice(self, choice):
-        result = adventure.apply_choice(self.game_session, choice)
-        if result.accepted and result.scene is not None:
-            if self.game_session.area_id == adventure.FIRST_ROOM_ID:
-                self.request("Exploration")
-            elif self.matte_menu_page is not None:
-                self.matte_menu_page.show_scene(result.scene)
+        response = self.client.send(requests.ChooseSceneOption(choice))
+        if not response.accepted:
+            return
+        screen = adventure_state(response.state)
+        if screen != "MatteMenu":
+            self.request(screen)
+        elif self.matte_menu_page is not None:
+            self.matte_menu_page.show_scene(response.state.scene)
 
     def exitMatteMenu(self):
         self.ignore("main_menu_requested")
@@ -95,38 +114,34 @@ class AdventureFsm:
 
     def enterExploration(self):
         self.accept("main_menu_requested", self.handle_party_done)
-        self.accept("exploration_choice", self.handle_exploration_choice)
+        self.accept("exploration_exit_requested", self.handle_exploration_exit)
         self.accept("encounter_started", self.handle_encounter_started)
         self.accept("combat_test_requested", self.handle_combat_test_requested)
         self.accept("camp_requested", self.handle_camp_requested)
+        state = self.client.refresh()
         self.exploration_page = exploration_page.ExplorationPage(
             self.base_window,
             self.ui,
-            self.game_session,
-            scene=adventure.scene_for_session(self.game_session),
+            self.client,
+            scene=state.scene,
         )
         self.exploration_page.selected_member_index = self._camp_selected_member
         self._camp_selected_member = 0
         self.exploration_page.display()
-        encounter = encounter_data.ENCOUNTERS.get(self.game_session.active_encounter_id)
-        if encounter is not None and encounter.drama_roll is not None:
-            self._show_drama_roll(encounter)
+        if state.phase is Phase.DRAMA_ROLL:
+            self._show_drama_roll(state.encounter)
 
-    def handle_exploration_choice(self, choice):
-        result = adventure.apply_choice(self.game_session, choice)
-        if (
-            result.accepted
-            and self.game_session.area_id == adventure.DUNGEON_ENTRANCE_ID
-        ):
-            self.request("MatteMenu")
+    def handle_exploration_exit(self):
+        self._send_and_follow(requests.LeaveArea())
 
     def handle_encounter_started(self, encounter_id):
-        if encounter_id == self.game_session.active_encounter_id:
-            encounter = encounter_data.ENCOUNTERS.get(encounter_id)
-            if encounter is not None and encounter.drama_roll is not None:
-                self._show_drama_roll(encounter)
-            else:
-                self.request("Encounter")
+        state = self.client.state
+        if state.encounter is None or state.encounter.id != encounter_id:
+            return
+        if state.phase is Phase.DRAMA_ROLL:
+            self._show_drama_roll(state.encounter)
+        else:
+            self.request(adventure_state(state))
 
     def _show_drama_roll(self, encounter):
         if self.drama_roll_dialog is not None:
@@ -139,13 +154,14 @@ class AdventureFsm:
             self.base_window,
             self.ui,
             encounter,
-            lambda: drama_roll.roll_drama_encounter(
-                self.game_session,
-                encounter.id,
-            ),
-            self._complete_drama_roll,
-            result=self.game_session.drama_roll_result,
+            lambda: self._roll_drama(encounter.id),
+            lambda: self._complete_drama_roll(encounter.id),
+            result=encounter.drama_result,
         )
+
+    def _roll_drama(self, encounter_id):
+        response = self.client.send(requests.RollDrama(encounter_id))
+        return response.state.encounter.drama_result if response.accepted else None
 
     def _destroy_drama_roll_dialog(self):
         if self.exploration_page is not None:
@@ -156,22 +172,21 @@ class AdventureFsm:
             self.drama_roll_dialog.destroy()
             self.drama_roll_dialog = None
 
-    def _complete_drama_roll(self):
-        encounter_id = self.game_session.active_encounter_id
-        if not drama_roll.complete_drama_encounter(self.game_session, encounter_id):
+    def _complete_drama_roll(self, encounter_id):
+        response = self.client.send(requests.CompleteDrama(encounter_id))
+        if not response.accepted:
             return False
         self._destroy_drama_roll_dialog()
-        if self.state == "Exploration" and self.exploration_page is not None:
-            self.exploration_page.show_scene(
-                adventure.scene_for_session(self.game_session)
-            )
+        screen = adventure_state(response.state)
+        if screen == self.state == "Exploration" and self.exploration_page is not None:
+            self.exploration_page.show_scene(response.state.scene)
         else:
-            self.request("MatteMenu")
+            self.request(screen)
         return True
 
     def exitExploration(self):
         self.ignore("main_menu_requested")
-        self.ignore("exploration_choice")
+        self.ignore("exploration_exit_requested")
         self.ignore("encounter_started")
         self.ignore("combat_test_requested")
         self.ignore("camp_requested")
@@ -185,9 +200,10 @@ class AdventureFsm:
         self.ui.clear_gui()
 
     def handle_camp_requested(self):
-        if camp_rules.can_camp(self.game_session):
+        response = self.client.send(requests.MakeCamp())
+        if response.accepted:
             self._camp_selected_member = self.exploration_page.selected_member_index
-            self.request("Camp")
+            self.request(adventure_state(response.state))
 
     def enterCamp(self):
         self.accept("camp_done", self.handle_camp_done)
@@ -196,7 +212,7 @@ class AdventureFsm:
         self.camp_page = camp_page.CampPage(
             self.base_window,
             self.ui,
-            self.game_session,
+            self.client,
             selected_member_index=self._camp_selected_member,
         )
         self._camp_selected_member = 0
@@ -204,11 +220,13 @@ class AdventureFsm:
 
     def handle_camp_done(self):
         self._camp_selected_member = self.camp_page.selected_member_index
-        self.request(adventure_state(self.game_session))
+        response = self.client.send(requests.BreakCamp())
+        self.request(adventure_state(response.state))
 
     def handle_camp_interrupted(self, encounter_id):
-        if encounter_id == self.game_session.active_encounter_id:
-            self.request(adventure_state(self.game_session))
+        state = self.client.state
+        if state.encounter is not None and state.encounter.id == encounter_id:
+            self.request(adventure_state(state))
 
     def exitCamp(self):
         self.ignore("camp_done")
@@ -221,35 +239,24 @@ class AdventureFsm:
     def enterEncounter(self):
         self.accept("main_menu_requested", self.handle_party_done)
         self.accept("matte_menu_choice", self.handle_encounter_choice)
-        encounter = encounter_data.ENCOUNTERS[self.game_session.active_encounter_id]
-        if encounter.art == "assets/scenes/stone_doorway.png":
+        state = self.client.refresh()
+        self._shown_encounter_id = state.encounter.id
+        if any(page.art == "assets/scenes/stone_doorway.png" for page in state.scene.pages):
             ensure_stone_doorway()
-        scene = encounter.scene()
-        if self.game_session.encounter_report:
-            scene["pages"][0]["text"] += "\n" + self.game_session.encounter_report
         self.matte_menu_page = matte_menu_page.MatteMenu(
             self.base_window,
             self.ui,
-            self.game_session,
-            scene=scene,
+            self.client,
+            scene=state.scene,
         )
         self.matte_menu_page.display()
-        if encounter.drama_roll is not None:
-            self._show_drama_roll(encounter)
+        if state.phase is Phase.DRAMA_ROLL:
+            self._show_drama_roll(state.encounter)
 
     def handle_encounter_choice(self, choice):
-        if encounter_rules.resolve_encounter(self.game_session, choice):
-            if (
-                self.game_session.pending_treasure is not None
-                or self.game_session.pending_shop is not None
-            ):
-                self.request("TreasureManagement")
-                return
-            if self.game_session.area_id == adventure.DUNGEON_ENTRANCE_ID:
-                encounter_rules.enter_encounter(
-                    self.game_session, adventure.ENTRANCE_DOOR_ENCOUNTER_ID
-                )
-            self.request(adventure_state(self.game_session))
+        self._send_and_follow(
+            requests.ChooseEncounterOption(self._shown_encounter_id, choice)
+        )
 
     def exitEncounter(self):
         self._destroy_drama_roll_dialog()
@@ -257,8 +264,9 @@ class AdventureFsm:
 
     def enterParty(self):
         self.accept("main_menu_requested", self.handle_party_done)
+        self.client.refresh()
         party_page = party_assign_page.PartyAssign(
-            self.base_window, self.ui, self.character_list, self.adventure_party
+            self.base_window, self.ui, self.client
         )
         party_page.display_party_assign()
 
@@ -267,77 +275,67 @@ class AdventureFsm:
         self.ui.clear_gui()
 
     def enterDeleteCharacter(self):
-        self.accept("delete_characters_requested", self.handle_delete_characters)
         self.accept("main_menu_requested", self.handle_party_done)
+        self.client.refresh()
         delete_page = delete_character_page.DeleteCharacter(
-            self.base_window,
-            self.ui,
-            self.character_list,
-            self.adventure_party,
+            self.base_window, self.ui, self.client
         )
         delete_page.display_delete_characters()
 
     def exitDeleteCharacter(self):
-        self.ignore("delete_characters_requested")
         self.ignore("main_menu_requested")
         self.ui.clear_gui()
 
     def enterCharacterSheet(self):
         self.accept("main_menu_requested", self.handle_party_done)
-        self.accept("item_management_requested", self.main_item_management)
-        character_sheet = character_sheet_page.CharacterSheet(
-            self.base_window,
-            self.ui,
-            self.character_list,
+        self.accept("item_management_requested", self.handle_items_requested)
+        self.sheet_page = character_sheet_page.CharacterSheet(
+            self.base_window, self.ui, self.client
         )
-        character_sheet.display_character_sheet()
+        self.sheet_page.display_character_sheet()
 
     def exitCharacterSheet(self):
         self.ignore("main_menu_requested")
         self.ignore("item_management_requested")
         self.ignore("escape")
+        self.sheet_page = None
         self.ui.clear_gui()
+
+    def handle_items_requested(self):
+        # Unfinished treasure or shopping takes over item management.
+        if self.client.refresh().phase is Phase.DISTRIBUTION:
+            self.request("TreasureManagement")
+        else:
+            self.main_item_management()
 
     def enterItemManagement(self):
         self.accept("main_menu_requested", self.handle_party_done)
-        item_page = item_management_page.ItemManagement(
-            self.base_window,
-            self.ui,
-            self.adventure_party.members or self.character_list,
+        self.client.refresh()
+        self.item_page = item_management_page.ItemManagement(
+            self.base_window, self.ui, self.client
         )
-        item_page.display()
+        self.item_page.display()
 
     def exitItemManagement(self):
         self.ignore("main_menu_requested")
         self.ignore("escape")
+        self.item_page = None
         self.ui.clear_gui()
 
     def enterTreasureManagement(self):
         self.accept("treasure_done", self.handle_treasure_done)
-        shop_id = self.game_session.pending_shop
-        item_page = item_management_page.ItemManagement(
-            self.base_window,
-            self.ui,
-            self.adventure_party.members,
-            available_items=self.game_session.pending_treasure,
-            done_event="treasure_done",
-            party=self.adventure_party,
-            shop=self.game_session.shop_states[shop_id]
-            if shop_id is not None
-            else None,
+        self.client.refresh()
+        self.item_page = item_management_page.ItemManagement(
+            self.base_window, self.ui, self.client, done_event="treasure_done"
         )
-        item_page.display()
+        self.item_page.display()
 
     def handle_treasure_done(self):
-        self.game_session.pending_treasure = None
-        self.game_session.pending_shop = None
-        if self.game_session.area_id == adventure.DUNGEON_ENTRANCE_ID:
-            encounter_rules.enter_encounter(
-                self.game_session, adventure.ENTRANCE_DOOR_ENCOUNTER_ID
-            )
-        self.request(adventure_state(self.game_session))
+        response = self.client.send(requests.FinishDistribution())
+        self.request(adventure_state(response.state))
 
     def exitTreasureManagement(self):
         self.ignore("treasure_done")
         self.ignore("escape")
+        self.item_page = None
         self.ui.clear_gui()

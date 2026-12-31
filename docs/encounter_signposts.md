@@ -1,11 +1,12 @@
 # Exploration encounter signposts
 
-`ENCOUNTER_SIGNPOSTS` in `src/ui/pages/exploration_page.py` associates an
+`ENCOUNTER_SIGNPOSTS` in `src/rules/signposts.py` associates an
 encounter ID with its label, `(x, y)` offset in feet from the cell center,
 and Panda3D heading in degrees. Add an entry to mark another cell encounter
 or object search encounter; all matching cells receive a sign. Floor, wall,
 and doorway encounters are not matched. An unmatched ID produces no sign.
-Signs are decorative and remain after an encounter is completed; they do not
+The server sends clients only the signs listed here, so other encounters stay
+hidden. Signs are decorative and remain after an encounter is completed; they do not
 change movement, search, or encounter rules. The combat view reuses the same
 scene, so signs appear there too.
 

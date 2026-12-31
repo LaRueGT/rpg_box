@@ -169,8 +169,7 @@ references for constructor-time or non-configurable options. The method returns
 the template's top-level controls, keyed by their prefixed names, while nested
 controls are also available by their prefixed names in `loader.widgets`. The
 current main-menu, party, deletion, character-sheet, item-management,
-character-creation, test-pages, matte-scene, and combat screens use templates for data-driven controls while preserving their existing Python
-selection rules. Template instance names must be unique while registered. When
+character-creation, test-pages, matte-scene, and combat screens use templates for data-driven controls. Pages render the choices the server currently allows and keep only local presentation state. Template instance names must be unique while registered. When
 a refresh disposes an instance, the owning page must first destroy/remove its
 widgets, then call `forget_instance(instance_name)`. That method only drops the
 loader's name references; it does not destroy controls or their resources.
@@ -295,9 +294,9 @@ structure, and unbound callbacks raise `LayoutError` during layout construction.
 
 1. Add a layout file under `src/ui/layouts/` for the fixed widget tree and
    sizer placement.
-2. Keep game rules in `src/rules/`, state transitions in the FSM modules, and
-   page behavior in the page class; register only the runtime values and
-   callback methods needed by its layout.
+2. Keep game rules on the server in `src/rules/`, send player actions as
+   requests, and leave page behavior in the page class; register only the
+   runtime values and callback methods needed by its layout.
 3. Use a template for controls repeated from runtime data instead of creating
    each repeated control directly in Python.
 4. Add offscreen tests for widget options, callback arguments, dynamic refresh

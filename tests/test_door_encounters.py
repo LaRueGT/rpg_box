@@ -7,6 +7,7 @@ from direct.showbase.MessengerGlobal import messenger
 from direct.showbase.ShowBase import ShowBase
 from panda3d.core import loadPrcFileData
 
+from client_support import FsmStub, connect, make_test_character, party_of, room_session
 from master_fsm import MasterFSM
 from model.game_session import GameSession
 from model.party import Party
@@ -15,19 +16,17 @@ from ui.pages.exploration_page import ExplorationPage
 
 
 def test_begin_and_resume_entrance_encounter(monkeypatch):
-    session = GameSession(Party())
+    session = GameSession(party_of())
     door = replace(encounter_data.ENCOUNTERS["test_guard"], id="entrance_door", once=False)
     monkeypatch.setitem(encounter_data.ENCOUNTERS, door.id, door)
     monkeypatch.setattr("adventure_fsm.ensure_textures", lambda: None)
-    requests = []
-    fsm = SimpleNamespace(adventure_party=SimpleNamespace(members=[object()]),
-                          game_session=session, request=requests.append)
+    fsm = FsmStub(session)
 
-    MasterFSM.main_begin_adventuring(fsm)
+    fsm.main_begin_adventuring()
     assert session.active_encounter_id == "entrance_door"
-    assert requests == ["Encounter"]
-    MasterFSM.main_begin_adventuring(fsm)
-    assert requests == ["Encounter", "Encounter"]
+    assert fsm.requests == ["Encounter"]
+    fsm.main_begin_adventuring()
+    assert fsm.requests == ["Encounter", "Encounter"]
 
 
 def test_exit_boundary_starts_its_encounter(monkeypatch):
@@ -47,11 +46,10 @@ def test_exit_boundary_starts_its_encounter(monkeypatch):
 
 def test_exploration_dispatches_door_encounter_before_exit_prompt(monkeypatch):
     sent = []
-    monkeypatch.setattr(adventure, "move_forward", lambda session: adventure.MovementResult(
-        exit_area_id=adventure.DUNGEON_ENTRANCE_ID, encounter_id="room_exit"))
+    client = connect(room_session(facing="south"))
     monkeypatch.setattr("ui.pages.exploration_page.messenger.send",
                         lambda event, args: sent.append((event, args)))
-    ExplorationPage._move_forward(SimpleNamespace(session=object()))
+    ExplorationPage._move_forward(SimpleNamespace(client=client))
     assert sent == [("encounter_started", ["room_exit"])]
 
 
@@ -60,8 +58,8 @@ def test_resolution_routes_by_area_and_restarts_entrance(monkeypatch):
                           active_encounter_id="room_exit")
     door = replace(encounter_data.ENCOUNTERS["test_guard"], id="entrance_door", once=False)
     monkeypatch.setitem(encounter_data.ENCOUNTERS, door.id, door)
-    requests = []
-    fsm = SimpleNamespace(game_session=session, request=requests.append)
+    fsm = FsmStub(session)
+    requests = fsm.requests
 
     def resolve(session, choice):
         if choice == "invalid":
@@ -72,12 +70,12 @@ def test_resolution_routes_by_area_and_restarts_entrance(monkeypatch):
         return True
 
     monkeypatch.setattr(encounter_rules, "resolve_encounter", resolve)
-    MasterFSM.handle_encounter_choice(fsm, "invalid")
+    fsm.handle_encounter_choice("invalid")
     assert requests == []
-    MasterFSM.handle_encounter_choice(fsm, "cancel")
+    fsm.handle_encounter_choice("cancel")
     assert requests == ["Exploration"]
     session.active_encounter_id = "room_exit"
-    MasterFSM.handle_encounter_choice(fsm, "exit")
+    fsm.handle_encounter_choice("exit")
     assert session.active_encounter_id == "entrance_door"
     assert requests == ["Exploration", "Encounter"]
 
@@ -88,32 +86,32 @@ def test_door_encounters_full_round_trip():
     fsm = None
     try:
         fsm = MasterFSM(base)
-        fsm.adventure_party.members.append(fsm._make_test_character())
+        fsm._game.session.party.members.append(make_test_character())
         fsm.main_begin_adventuring()
         assert fsm.state == "Encounter"
-        assert fsm.game_session.active_encounter_id == "entrance_door"
+        assert fsm._game.session.active_encounter_id == "entrance_door"
         messenger.send("escape")
         assert fsm.state == "Main"
         fsm.main_begin_adventuring()
-        assert fsm.game_session.active_encounter_id == "entrance_door"
+        assert fsm._game.session.active_encounter_id == "entrance_door"
         fsm.handle_encounter_choice("enter_room")
         assert fsm.state == "Exploration"
-        assert fsm.game_session.event_flags["first_room_entered"]
+        assert fsm._game.session.event_flags["first_room_entered"]
         messenger.send("s")
         messenger.send("w")
-        assert fsm.game_session.active_encounter_id == "room_exit"
+        assert fsm._game.session.active_encounter_id == "room_exit"
         fsm.handle_encounter_choice("stay")
         assert fsm.state == "Exploration"
-        assert fsm.game_session.area_id == adventure.FIRST_ROOM_ID
+        assert fsm._game.session.area_id == adventure.FIRST_ROOM_ID
         messenger.send("w")
-        assert fsm.game_session.active_encounter_id == "room_exit"
+        assert fsm._game.session.active_encounter_id == "room_exit"
         fsm.handle_encounter_choice("exit_room")
         assert fsm.state == "Encounter"
-        assert fsm.game_session.area_id == adventure.DUNGEON_ENTRANCE_ID
-        assert fsm.game_session.active_encounter_id == "entrance_door"
+        assert fsm._game.session.area_id == adventure.DUNGEON_ENTRANCE_ID
+        assert fsm._game.session.active_encounter_id == "entrance_door"
         fsm.handle_encounter_choice("enter_room")
         assert fsm.state == "Exploration"
-        assert fsm.game_session.position == adventure.FIRST_ROOM_START
+        assert fsm._game.session.position == adventure.FIRST_ROOM_START
     finally:
         if fsm is not None:
             fsm.request("Off")

@@ -3,6 +3,7 @@ from PIL import Image
 from direct.showbase.ShowBase import ShowBase
 from panda3d.core import loadPrcFileData
 
+from client_support import connect
 from model.game_session import GameSession
 from model.party import Party
 from rules import adventure
@@ -62,7 +63,7 @@ def test_matte_menu_renders_entrance_art_in_standard_left_layout(tmp_path):
         session = GameSession(Party())
         scene = adventure.scene_for_session(session)
         scene["pages"][0]["art"] = str(doorway)
-        page = MatteMenu(base, ui, session, scene=scene)
+        page = MatteMenu(base, ui, connect(session), scene=scene)
         page.display()
         base.graphicsEngine.renderFrame()
 

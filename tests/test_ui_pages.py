@@ -9,7 +9,9 @@ from direct.showbase.MessengerGlobal import messenger
 from direct.showbase.ShowBase import ShowBase
 from panda3d.core import loadPrcFileData
 
+from client_support import connect, creation_client, party_of, room_session
 from model.character import Character
+from model.game_session import GameSession
 from model.party import Party
 from ui.pages.item_management_page import ItemManagement
 from ui.pages.narrative_page import Narrative
@@ -23,11 +25,10 @@ from ui.pages.party_assign_page import PartyAssign
 from ui.pages.test_pages_page import TestPagesPage as PageTestingScreen
 
 
-class CharacterStub:
-    def __init__(self, name):
-        self.name = name
-        self.armor_class = 12
-        self.current_hp = 8
+def _named(name):
+    character = Character()
+    character.name = name
+    return character
 
 
 @pytest.fixture
@@ -43,7 +44,7 @@ def base_and_ui():
 @pytest.mark.parametrize("enable_test_pages", (False, True))
 def test_main_menu_grid_geometry_is_centered_and_spaced(base_and_ui, enable_test_pages):
     base, ui = base_and_ui
-    menu = MainMenu(base, ui, enable_test_pages=enable_test_pages)
+    menu = MainMenu(base, ui, connect(), enable_test_pages=enable_test_pages)
 
     menu.display_main_menu()
     try:
@@ -148,8 +149,8 @@ def test_bottom_action_layouts_declare_content_without_local_styling():
 
 def test_character_creation_actions_are_xml_bound_on_both_stages(base_and_ui):
     base, ui = base_and_ui
-    first_page = Chargen(base, ui)
-    second_page = Chargen(base, ui, Character())
+    first_page = Chargen(base, ui, connect())
+    second_page = Chargen(base, ui, creation_client(), second_page=True)
     try:
         assert first_page.widgets["roll_stats_button"]["command"] == first_page.handle_roll_button
         assert first_page.widgets["next_button"]["command"] == first_page.handle_first_page_next
@@ -171,7 +172,7 @@ def test_xml_menu_pages_preserve_dynamic_values_and_event_flows(base_and_ui, mon
     base, ui = base_and_ui
     sent = []
     monkeypatch.setattr(messenger, "send", lambda event, args=None: sent.append((event, args)))
-    first, second, third = (CharacterStub(name) for name in ("Ada", "Bram", "Cy"))
+    first, second, third = (_named(name) for name in ("Ada", "Bram", "Cy"))
 
     cover = CoverMenu(base, ui)
     cover.display_cover_menu()
@@ -181,43 +182,64 @@ def test_xml_menu_pages_preserve_dynamic_values_and_event_flows(base_and_ui, mon
     ui.clear_gui()
     cover.ignoreAll()
 
-    menu = MainMenu(base, ui, [first, second, third])
+    roster = [first, second, third]
+    party = Party()
+    client = connect(GameSession(party), roster)
+    first_id, second_id, third_id = (member.id for member in client.state.roster)
+
+    menu = MainMenu(base, ui, client)
     menu.display_main_menu()
     assert "(None selected)" in menu.cover_label["text"]
     menu.handle_play_button()
     assert "Assign at least one character" in menu.cover_label["text"]
-    menu.party.members = [first]
+    party.members = [first]
+    client.refresh()
     menu.update_party_display()
     assert "Ada" in menu.cover_label["text"]
+    menu.handle_quit_button()
+    assert sent[-1] == ("main_finished", None)
     ui.clear_gui()
     menu.ignoreAll()
 
-    party = Party()
-    party.members = [first]
-    assign = PartyAssign(base, ui, [first, second, third], party)
+    assign = PartyAssign(base, ui, client)
     assign.display_party_assign()
-    assert assign.check_buttons[first]["indicatorValue"] is True
-    assert assign.check_buttons[second]["text"] == "Bram"
-    assign.check_buttons[second]["command"](True, *assign.check_buttons[second]["extraArgs"])
-    assert assign.party_rules.is_selected(second)
+    assert assign.check_buttons[first_id]["indicatorValue"] is True
+    assert assign.check_buttons[second_id]["text"] == "Bram"
+    assign.check_buttons[second_id]["command"](True, *assign.check_buttons[second_id]["extraArgs"])
+    assert assign.is_selected(second_id)
+    assert party.members == [first]
     assign.handle_back()
     assert party.members == [first, second]
     assert sent[-1] == ("main_menu_requested", None)
     ui.clear_gui()
     assign.ignoreAll()
 
-    deletion = DeleteCharacter(base, ui, [first, second, third], party)
+    deletion = DeleteCharacter(base, ui, client)
     deletion.display_delete_characters()
     assert [character.name for character in deletion.available_characters] == ["Cy"]
-    check_button = deletion.check_buttons[third]
+    check_button = deletion.check_buttons[third_id]
     check_button["command"](True, *check_button["extraArgs"])
-    assert deletion.selected_characters == {third}
+    assert deletion.selected_ids == {third_id}
+    sent.clear()
     deletion.handle_delete()
-    event, args = sent[-1]
-    assert event == "delete_characters_requested"
-    assert args == [[third]]
+    assert sent[-1] == ("main_menu_requested", None)
+    assert roster == [first, second]
     ui.clear_gui()
     deletion.ignoreAll()
+
+
+def test_party_assign_refuses_more_than_the_server_limit(base_and_ui):
+    base, ui = base_and_ui
+    client = connect(characters=[Character() for _ in range(7)])
+    assign = PartyAssign(base, ui, client)
+    assign.display_party_assign()
+    ids = [member.id for member in client.state.roster]
+    for char_id in ids:
+        assign.handle_check(True, char_id)
+    assert assign.selected_ids == set(ids[:6])
+    assert not assign.check_buttons[ids[6]]["indicatorValue"]
+    ui.clear_gui()
+    assign.ignoreAll()
 
 
 def test_narrative_and_test_page_selector_use_xml_layouts(base_and_ui):
@@ -289,7 +311,7 @@ def test_narrative_and_test_page_selector_use_xml_layouts(base_and_ui):
 
 def test_item_management_xml_templates_refresh_without_duplicate_widgets(base_and_ui):
     base, ui = base_and_ui
-    page = ItemManagement(base, ui, [Character()])
+    page = ItemManagement(base, ui, connect(room_session(party_of())))
     try:
         page.display()
         first_instances = tuple(page._template_instances)

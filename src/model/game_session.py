@@ -27,6 +27,7 @@ class GameSession:
     drama_roll_result: DramaRollResult | None = None
     pending_shop: str | None = None
     shop_states: dict[str, ShopState] = field(default_factory=dict)
+    camping: bool = False
 
     @property
     def time_display(self) -> str:

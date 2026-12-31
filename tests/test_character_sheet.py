@@ -4,7 +4,7 @@ import pytest
 from direct.showbase.ShowBase import ShowBase
 from panda3d.core import loadPrcFileData
 
-from master_fsm import MasterFSM
+from client_support import connect, make_test_character
 from ui.gui import GuiRoot
 from ui.pages.character_sheet_page import CharacterSheet
 
@@ -14,15 +14,15 @@ def test_character_sheet_selection_and_actions():
     base = ShowBase()
     try:
         ui = GuiRoot(base)
-        characters = [MasterFSM._make_test_character() for _ in range(8)]
+        characters = [make_test_character() for _ in range(8)]
         characters[0].name = characters[7].name = "Same name"
-        sheet = CharacterSheet(base, ui, characters)
+        sheet = CharacterSheet(base, ui, connect(characters=characters))
         sheet.display_character_sheet()
         assert sheet.button_frame.getParent() == ui.base_frame
         assert len(sheet.button_frame._items) == 2
         assert len(sheet.character_picker["items"]) == 8
         sheet.character_picker.set(7)
-        assert sheet.selected_character is characters[7]
+        assert sheet.selected_character is sheet.characters[7]
         assert sheet.title_label["text"] == "Same name"
         assert "HP:" in sheet.combat_label["text"]
         assert "Movement:" in sheet.money_label["text"]
@@ -39,7 +39,7 @@ def test_empty_character_sheet():
     loadPrcFileData("", "window-type offscreen\naudio-library-name null")
     base = ShowBase()
     try:
-        sheet = CharacterSheet(base, GuiRoot(base), [], allow_items=False)
+        sheet = CharacterSheet(base, GuiRoot(base), connect(), allow_items=False)
         sheet.display_character_sheet()
         assert "No characters" in sheet.combat_label["text"]
         assert len(sheet.button_frame._items) == 2
@@ -54,9 +54,9 @@ def test_character_sheet_hp_wound_highlights():
     base = ShowBase()
     try:
         ui = GuiRoot(base)
-        member = MasterFSM._make_test_character()
+        member = make_test_character()
         member.max_hp = 100
-        sheet = CharacterSheet(base, ui, [member])
+        sheet = CharacterSheet(base, ui, connect(characters=[member]))
         sheet.display_character_sheet()
         for hp, color, wounded in [(51, ui.INK, False), (50, (1, 1, 0, 1), True),
                                    (26, (1, 1, 0, 1), True), (25, (1, 0, 0, 1), True),

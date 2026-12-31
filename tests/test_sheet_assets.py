@@ -7,7 +7,9 @@ from tools import generate_drawings, generate_paper
 from ui import gui
 from ui.pages.chargen_page import Chargen
 from ui.pages import chargen_page
-from model.character import Character
+from client_support import connect, creation_client
+from protocol import requests
+from rules import character_creation
 from master_fsm import MasterFSM
 import ui_fsm
 
@@ -64,7 +66,7 @@ def test_character_controls_and_page_textures(tmp_path, monkeypatch):
     base = ShowBase()
     try:
         ui = gui.GuiRoot(base)
-        first = Chargen(base, ui)
+        first = Chargen(base, ui, connect())
         first.display_first_page()
         radio1, radio2 = first.gender_buttons
         expected_headings = {
@@ -115,14 +117,13 @@ def test_character_controls_and_page_textures(tmp_path, monkeypatch):
                    for button in (*first.race_buttons, *first.class_buttons))
         assert radio1.indicator.getState().getAttrib(
             TransparencyAttrib.getClassType()).getMode() == TransparencyAttrib.MAlpha
-        monkeypatch.setattr(chargen_page.character_creation, "roll_base_stats",
-                            lambda: dict.fromkeys(chargen_page.character_creation.ABILITY_NAMES, 10))
+        monkeypatch.setattr(character_creation, "roll_base_stats",
+                            lambda roll_die=None: dict.fromkeys(character_creation.ABILITY_NAMES, 10))
         first.handle_roll_button()
         assert all(line.startswith("    ") for line in first.ability_label['text'].splitlines()[1:])
         assert all(not underline.isEmpty() for underline in first.heading_underlines.values())
-        first.new_char.char_race = chargen_page.race.Race.Human
-        first.new_char.char_alignment = chargen_page.alignment.Alignment.Lawful
-        first.update_class_buttons()
+        first.handle_choice(requests.ChooseRace, "Human")
+        first.handle_choice(requests.ChooseAlignment, "Lawful")
         disabled_classes = [button for button in first.class_buttons
                             if button['state'] == gui.DGG.DISABLED]
         enabled_classes = [button for button in first.class_buttons
@@ -132,8 +133,8 @@ def test_character_controls_and_page_textures(tmp_path, monkeypatch):
         assert any(button.component('text0').fg != disabled_gray for button in enabled_classes)
         selected_at_limit = enabled_classes[:3]
         assert len(selected_at_limit) == 3
-        first.selected_classes = [button['extraArgs'][0] for button in selected_at_limit]
-        first.update_class_buttons()
+        for button in selected_at_limit:
+            first.handle_class_button(True, *button['extraArgs'])
         limited_classes = [button for button in first.class_buttons
                            if button['state'] == gui.DGG.DISABLED]
         assert limited_classes
@@ -147,49 +148,44 @@ def test_character_controls_and_page_textures(tmp_path, monkeypatch):
         assert radio1.indicator.guiItem.getState() == 0
         assert radio2.indicator.guiItem.getState() == 1
         checkbox = first.class_buttons[0]
-        checkbox.commandFunc(None)
         assert checkbox.indicator.guiItem.getState() == 1
         checkbox.commandFunc(None)
         assert checkbox.indicator.guiItem.getState() == 0
+        checkbox.commandFunc(None)
+        assert checkbox.indicator.guiItem.getState() == 1
         assert "chargen_1" in first.screen_frame['frameTexture']
         ui.clear_gui()
-        character = Character()
-        for stat in ("strength", "intelligence", "wisdom", "dexterity", "constitution", "charisma"):
-            setattr(character, stat, 10)
-        second = Chargen(base, ui, character)
+        client = creation_client(10)
+        second = Chargen(base, ui, client, second_page=True)
         second.display_second_page()
-        assert character.model == "fighter"
+        assert second.selected_model == ["fighter"]
         assert [button['text'] for button in second.model_buttons] == [
             "Fighter", "Thief", "Wizard", "Cleric"]
-        for choice, button in zip(second.MODEL_CHOICES, second.model_buttons):
+        for choice, button in zip(("fighter", "thief", "wizard", "cleric"), second.model_buttons):
             button.commandFunc(None)
-            assert character.model == choice
             assert second.selected_model == [choice]
         second.handle_reset_button()
-        assert character.model == "cleric"
-        completed = []
-        monkeypatch.setattr(chargen_page.messenger, "send",
-                            lambda event, args: completed.append((event, args)))
-        second.handle_name_submit("  Hero  ")
-        assert completed == [("chargen_done", [character])]
-        assert character.name == "Hero" and character.model == "cleric"
         assert all(button.getScale().getX() >= .07
                    for button in (*second.stat_dec_buttons.values(),
                                   *second.stat_inc_buttons.values()))
-        second.calculate_modifiers()
-        second.display_attack_values()
+        second.handle_next_button()
         assert second.modifiers_label.getZ() - second.attacks_label.getZ() >= .5
         assert second.attacks_label.getZ() - second.hp_label.getZ() >= .3
-        second.reveal_name_entry()
+        second.handle_next_button()
         assert second.name_entry.getParent().getZ(second.screen_frame) >= -.70
         assert "chargen_2" in second.screen_frame['frameTexture']
         assert second.name_entry['relief'] is None
         assert second.name_entry.getState().getAttrib(
             TransparencyAttrib.getClassType()).getMode() == TransparencyAttrib.MAlpha
         ui.clear_gui()
-        reopened = Chargen(base, ui, character)
+        reopened = Chargen(base, ui, client, second_page=True)
         reopened.display_second_page()
         assert reopened.selected_model == ["cleric"]
         assert reopened.model_buttons[-1].indicator.guiItem.getState() == 1
+        completed = []
+        monkeypatch.setattr(chargen_page.messenger, "send", completed.append)
+        reopened.handle_name_submit("  Hero  ")
+        assert completed == ["chargen_done"]
+        assert [member.name for member in client.state.roster] == ["Hero"]
     finally:
         base.destroy()

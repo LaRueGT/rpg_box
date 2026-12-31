@@ -5,7 +5,7 @@ from direct.showbase.MessengerGlobal import messenger
 from direct.showbase.ShowBase import ShowBase
 from panda3d.core import Point3, loadPrcFileData
 
-from master_fsm import MasterFSM
+from client_support import connect, make_test_character, room_session
 from model.game_session import GameSession
 from model.party import Party
 from tools.generate_textures import ensure_textures
@@ -21,15 +21,15 @@ def test_party_selection_and_sheet_return(tmp_path, exploration):
     page = None
     try:
         ui = GuiRoot(base)
-        members = [MasterFSM._make_test_character() for _ in range(2)]
+        members = [make_test_character() for _ in range(2)]
         members[0].name, members[1].name = "First", "Second"
         party = Party()
         party.members = members
-        session = GameSession(party)
+        session = room_session(party)
         if exploration:
-            page = ExplorationPage(base, ui, session, texture_paths=ensure_textures(tmp_path))
+            page = ExplorationPage(base, ui, connect(session), texture_paths=ensure_textures(tmp_path))
         else:
-            page = MatteMenu(base, ui, session, scene={"pages": [
+            page = MatteMenu(base, ui, connect(session), scene={"pages": [
                 {"text": "First page"}, {"text": "Second page"}]})
         page.display()
         assert page.selected_member_index == 0
@@ -42,7 +42,7 @@ def test_party_selection_and_sheet_return(tmp_path, exploration):
         assert page.party_labels[1].component("text0").textNode.getShadow().x > 0
         view = next(button for button in page.buttons._items if button["text"] == "View")
         view["command"](*view["extraArgs"])
-        assert page._character_sheet.selected_character is members[1]
+        assert page._character_sheet.selected_character.member.name == "Second"
         messenger.send("arrow_up")
         assert page.selected_member_index == 1
         messenger.send("escape")
@@ -69,7 +69,7 @@ def test_empty_party_selection_is_safe():
     base = ShowBase()
     page = None
     try:
-        page = MatteMenu(base, GuiRoot(base), GameSession(Party()), scene={"text": ""})
+        page = MatteMenu(base, GuiRoot(base), connect(GameSession(Party())), scene={"text": ""})
         page.display()
         messenger.send("arrow_up")
         messenger.send("arrow_down")
@@ -89,21 +89,22 @@ def test_party_hp_wound_highlights(tmp_path, exploration):
     page = None
     try:
         ui = GuiRoot(base)
-        member = MasterFSM._make_test_character()
+        member = make_test_character()
         member.max_hp = 100
         party = Party()
         party.members = [member]
-        session = GameSession(party)
+        session = room_session(party)
         if exploration:
-            page = ExplorationPage(base, ui, session, texture_paths=ensure_textures(tmp_path))
+            page = ExplorationPage(base, ui, connect(session), texture_paths=ensure_textures(tmp_path))
         else:
-            page = MatteMenu(base, ui, session, scene={"text": ""})
+            page = MatteMenu(base, ui, connect(session), scene={"text": ""})
         for hp, color, bold in [(51, (1, 1, 1, 1), False),
                                 (50, (1, 1, 0, 1), True),
                                 (26, (1, 1, 0, 1), True),
                                 (25, (1, 0, 0, 1), True),
                                 (0, (1, 0, 0, 1), True)]:
             member.damage_taken = member.max_hp - hp
+            page.client.refresh()
             page._refresh_party_panel()
             label = page.party_hp_labels[0]
             assert label["text"].strip() == str(hp)
@@ -111,6 +112,7 @@ def test_party_hp_wound_highlights(tmp_path, exploration):
             assert tuple(node.getTextColor()) == pytest.approx(color)
             assert (node.getShadow().x > 0) == bold
         member.max_hp = 0
+        page.client.refresh()
         page._refresh_party_panel()
         assert tuple(page.party_hp_labels[0].component("text0").textNode.getTextColor()) == (1, 1, 1, 1)
     finally:
@@ -141,17 +143,17 @@ def test_party_and_status_text_remain_inside_responsive_panels(tmp_path, page_ty
     page = None
     try:
         ui = GuiRoot(base)
-        members = [MasterFSM._make_test_character() for _ in range(10)]
+        members = [make_test_character() for _ in range(10)]
         for index, member in enumerate(members):
             member.name = f"A very long adventurer name {index}"
         party = Party()
         party.members = members
-        session = GameSession(party)
+        session = room_session(party)
         textures = ensure_textures(tmp_path)
         if page_type == "matte":
-            page = MatteMenu(base, ui, session, scene={"text": ""})
+            page = MatteMenu(base, ui, connect(session), scene={"text": ""})
         else:
-            page = ExplorationPage(base, ui, session, texture_paths=textures)
+            page = ExplorationPage(base, ui, connect(session), texture_paths=textures)
         page.display()
 
         page.status_label["text"] = (
@@ -192,6 +194,7 @@ def test_party_and_status_text_remain_inside_responsive_panels(tmp_path, page_ty
         assert page.party_content.getScale().x <= 1
 
         party.members.clear()
+        page.client.refresh()
         page._refresh_party_panel()
         page.status_label["text"] = "AREA  TEST\nPOS   1,2\nFACE  SOUTH\nTIME  12:00 PM"
         base.taskMgr.step()

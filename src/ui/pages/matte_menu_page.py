@@ -13,18 +13,33 @@ from direct.showbase.DirectObject import DirectObject
 from direct.showbase.MessengerGlobal import messenger
 from panda3d.core import CardMaker, Filename, TextNode
 
+from protocol.views import SceneView
 from ui.pages.character_sheet_page import CharacterSheet
 from ui.layout import LayoutLoader, ui_layout_values
+
+
+def _scene_mapping(scene):
+    """Convert a server scene into the mapping form this page renders."""
+    if not isinstance(scene, SceneView):
+        return scene
+    return {
+        "pages": [{"art": page.art, "text": page.text} for page in scene.pages],
+        "choices": [
+            {"label": choice.label, "value": choice.value} for choice in scene.choices
+        ],
+        "show_choices_immediately": scene.show_choices_immediately,
+    }
 
 
 class MatteMenu(DirectObject):
     """Display a sequence of art-and-text pages and then scene choices."""
 
     def __init__(
-        self, base, ui, session, scene=None, art=None, text=None, choices=None
+        self, base, ui, client, scene=None, art=None, text=None, choices=None
     ):
         super().__init__()
-        self.base_window, self.ui, self.session = base, ui, session
+        self.base_window, self.ui, self.client = base, ui, client
+        scene = _scene_mapping(scene)
         if scene is None and any(value is not None for value in (art, text, choices)):
             scene = {"art": art, "text": text or "", "choices": choices or []}
         self.scene = scene or self.default_scene()
@@ -153,7 +168,7 @@ class MatteMenu(DirectObject):
         self.party_labels.clear()
         self.party_hp_labels.clear()
         self._party_revision += 1
-        members = self.session.party.members
+        members = self.client.state.party
         self.selected_member_index = min(
             self.selected_member_index, max(0, len(members) - 1)
         )
@@ -161,10 +176,7 @@ class MatteMenu(DirectObject):
         hp_heading = self.widgets["hp_heading"]
         row_top = heading.getZ() - 0.10
         for index, member in enumerate(members):
-            try:
-                ac = member.armor_class
-            except (AttributeError, TypeError, ValueError):
-                ac = "-"
+            ac = "-" if member.armor_class is None else member.armor_class
             selected = index == self.selected_member_index
             name_instance = f"party_{self._party_revision}_{index}_name"
             label = self._build_template(
@@ -224,18 +236,19 @@ class MatteMenu(DirectObject):
         self.party_content.fit_content()
 
     def _select_member(self, offset):
-        if self.session.party.members:
+        members = self.client.state.party
+        if members:
             self.selected_member_index = max(
                 0,
                 min(
                     self.selected_member_index + offset,
-                    len(self.session.party.members) - 1,
+                    len(members) - 1,
                 ),
             )
             self._refresh_party_panel()
 
     def _view_member(self):
-        members = self.session.party.members
+        members = self.client.state.party
         if not members:
             return
         self._refresh_party_panel()
@@ -246,10 +259,11 @@ class MatteMenu(DirectObject):
         self._character_sheet = CharacterSheet(
             self.base_window,
             self.ui,
-            members,
-            members[self.selected_member_index],
+            self.client,
+            members[self.selected_member_index].id,
             back_event="adventure_sheet_back",
             allow_items=False,
+            group="party",
         )
         self._character_sheet.display_character_sheet()
 
@@ -278,11 +292,12 @@ class MatteMenu(DirectObject):
         self.status_content.fit_content()
 
     def _status_text(self):
-        area = self.session.area_id.replace("_", " ").upper()
-        x, y = self.session.position
+        state = self.client.state
+        area = state.area_id.replace("_", " ").upper()
+        x, y = state.position
         return (
-            f"AREA  {area}\nPOS   {x},{y}\nFACE  {self.session.facing.upper()}"
-            f"\nTIME  {self.session.time_display}"
+            f"AREA  {area}\nPOS   {x},{y}\nFACE  {state.facing.upper()}"
+            f"\nTIME  {state.time_display}"
         )
 
     def _set_art(self, art):
@@ -346,7 +361,7 @@ class MatteMenu(DirectObject):
         self._show_page()
 
     def show_scene(self, scene):
-        self.scene = scene
+        scene = self.scene = _scene_mapping(scene)
         self.pages = self._pages_from_scene(scene)
         self.page_index = 0
         self._finished_pages = False

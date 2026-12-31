@@ -4,8 +4,6 @@ from direct.showbase.DirectObject import DirectObject
 from direct.showbase.MessengerGlobal import messenger
 from panda3d.core import TextNode
 
-from rules import ability_rules, leveling_rules
-from rules.character_creation import ABILITY_ATTRS
 from ui.layout import LayoutLoader, ui_layout_values
 
 
@@ -20,14 +18,15 @@ class CharacterSheet(DirectObject):
         ("spells_rods_staves", "Spells / Rods / Staves"),
     )
 
-    def __init__(self, base, ui, character_list, selected_character=None,
-                 back_event="main_menu_requested", allow_items=True):
+    def __init__(self, base, ui, client, selected_id=None,
+                 back_event="main_menu_requested", allow_items=True, group="roster"):
         super().__init__()
         self.base_window = base
         self.ui = ui
-        self.characters = list(character_list)
-        self.selected_character = (selected_character if selected_character in self.characters
-                                   else self.characters[0] if self.characters else None)
+        self.client = client
+        self.group = group
+        self.selected_id = selected_id
+        self._load()
         self.back_event = back_event
         self.allow_items = allow_items
 
@@ -61,11 +60,21 @@ class CharacterSheet(DirectObject):
         self.items_button = self.widgets["items_button"]
         self.accept("escape", self.handle_back)
 
+    def _load(self):
+        """Fetch current sheets, keeping the selection when it still exists."""
+        self.characters = list(self.client.character_sheets(self.group))
+        self.selected_character = next(
+            (sheet for sheet in self.characters if sheet.member.id == self.selected_id),
+            self.characters[0] if self.characters else None,
+        )
+        if self.selected_character is not None:
+            self.selected_id = self.selected_character.member.id
+
     def display_character_sheet(self):
         """Create the picker and render the first available character."""
         if self.characters:
             self.character_choices = [
-                f"{index + 1}. {(character.name or 'Unnamed')[:22]}"
+                f"{index + 1}. {(character.member.name or 'Unnamed')[:22]}"
                 for index, character in enumerate(self.characters)
             ]
             picker_widgets = self.layout_loader.instantiate_template(
@@ -86,7 +95,7 @@ class CharacterSheet(DirectObject):
         self.select_character(self.characters[self.character_choices.index(choice)])
 
     def select_character(self, character):
-        self.selected_character = character
+        self.selected_id = character.member.id
         self.refresh_sheet()
 
     def _fit_text(self):
@@ -106,8 +115,9 @@ class CharacterSheet(DirectObject):
             label["text_scale"] = (fitted, fitted)
 
     def refresh_sheet(self):
-        character = self.selected_character
-        if character is None:
+        self._load()
+        sheet = self.selected_character
+        if sheet is None:
             self.title_label["text"] = "CHARACTER SHEET"
             self.identity_label["text"] = ""
             self.combat_label["text"] = "No characters have been created yet."
@@ -121,35 +131,31 @@ class CharacterSheet(DirectObject):
             self._fit_text()
             return
 
-        # Characters created by the current chargen flow already have these
-        # values. Recalculate saves here as a safe fallback for older objects.
-        if character.char_classes:
-            leveling_rules.update_saving_throws(character)
-
-        abilities = self._ability_lines(character)
-        saves = self._saving_throw_lines(character)
-        classes = ", ".join(str(value) for value in character.char_classes) or "None"
-        levels = ", ".join(str(value) for value in character.level) or "1"
-        race = str(character.char_race) if character.char_race else "-"
-        alignment = str(character.char_alignment) if character.char_alignment else "-"
-        ac = character.armor_class
+        character = sheet.member
+        abilities = self._ability_lines(sheet)
+        saves = self._saving_throw_lines(sheet)
+        classes = ", ".join(sheet.classes) or "None"
+        levels = ", ".join(str(value) for value in sheet.levels) or "1"
+        race = sheet.race or "-"
+        alignment = sheet.alignment or "-"
+        ac = "-" if character.armor_class is None else character.armor_class
 
         self.title_label["text"] = character.name or "Unnamed"
         self.identity_label["text"] = f"{race}   |   {alignment}   |   {classes}   |   Level {levels}"
         self.combat_label["text"] = (
             "HP: \n"
             f"Armor Class: {ac}\n"
-            f"THAC0: {character.thaco}\n"
-            f"Melee bonus: {self._modifier(character.strength)}\n"
-            f"Missile bonus: {self._modifier(character.dexterity)}"
+            f"THAC0: {sheet.thaco}\n"
+            f"Melee bonus: {self._modifier(sheet.melee_bonus)}\n"
+            f"Missile bonus: {self._modifier(sheet.missile_bonus)}"
         )
         self.ability_label["text"] = abilities
         self.saving_label["text"] = saves
-        self.inventory_label["text"] = self._equipment_lines(character)
+        self.inventory_label["text"] = self._equipment_lines(sheet)
         self.money_label["text"] = (
             "Encumbrance\n"
-            f"{character.encumbrance}/{character.carrying_capacity} coins\n"
-            f"Movement: {character.movement_rate}"
+            f"{sheet.encumbrance}/{sheet.carrying_capacity} coins\n"
+            f"Movement: {sheet.movement_rate}"
         )
         self._fit_text()
         self._refresh_hp(character)
@@ -182,38 +188,27 @@ class CharacterSheet(DirectObject):
         self.hp_max_label.setX(x + measure.getWidth() * scale)
 
     @staticmethod
-    def _equipment_lines(character):
+    def _equipment_lines(sheet):
         return "\n".join(
-            f"{slot.value.replace('_', ' '):<12}: {item.name if item else '-'}"
-            for slot, item in character.inventory.equipped.items()
+            f"{entry.slot.replace('_', ' '):<12}: {entry.item_name or '-'}"
+            for entry in sheet.equipment
         )
 
     @staticmethod
-    def _modifier(score):
-        try:
-            value = ability_rules.ability_modifier(score)
-        except (TypeError, ValueError):
-            return "-"
-        return f"{value:+d}"
+    def _modifier(value):
+        return "-" if value is None else f"{value:+d}"
 
     @classmethod
-    def _armor_class(cls, character):
-        try:
-            return ability_rules.armor_class(character.dexterity)
-        except (TypeError, ValueError):
-            return "-"
-
-    @classmethod
-    def _ability_lines(cls, character):
+    def _ability_lines(cls, sheet):
         return "\n".join(
-            f"{name[:3].upper():<4} {getattr(character, attr):>2}  {cls._modifier(getattr(character, attr)):>2}"
-            for name, attr in ABILITY_ATTRS.items()
+            f"{ability.name[:3].upper():<4} {ability.score:>2}  {cls._modifier(ability.modifier):>2}"
+            for ability in sheet.abilities
         )
 
     @staticmethod
-    def _saving_throw_lines(character):
+    def _saving_throw_lines(sheet):
         return "\n".join(
-            f"{label:<24} {character.saving_throws.get(key, '-') or '-'}"
+            f"{label:<24} {sheet.saving_throws.get(key, '-') or '-'}"
             for key, label in CharacterSheet.SAVE_LABELS
         )
 

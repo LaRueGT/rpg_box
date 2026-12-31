@@ -30,8 +30,9 @@ To start an encounter on entry, set the cell's own `encounter_id`, as the market
 stall at `(3, 12)` does.
 
 There are currently no per-object offsets, rotation, or scale; multiple objects in
-one cell overlap at its center. The exploration and combat pages both render
-the first-room map. Decorative encounter markers are configured separately; see
+one cell overlap at its center. The exploration page renders the map layout
+the server sends for the current area, and the combat page renders the
+combat view's map. Decorative encounter markers are configured separately; see
 `docs/encounter_signposts.md`.
 
 ## Searching
@@ -83,4 +84,5 @@ camp menu's text.
 rest to the healing needed. To interrupt rest in unsafe cells, check
 `is_safe_rest_area()`, start an encounter, and return its ID in
 `RestResult.encounter_id`; the game then leaves camp for that encounter.
+`GameSession.camping` records that the party is camped.
 Advance the clock through `src/rules/time_rules.py`.

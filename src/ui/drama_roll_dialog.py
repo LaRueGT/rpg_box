@@ -6,7 +6,7 @@ from direct.gui.DirectGui import DirectFrame
 from direct.gui.OnscreenImage import OnscreenImage
 from panda3d.core import TextureStage, TransparencyAttrib
 
-from rules.dice import coin_side, percentile_faces
+from protocol.dice_faces import coin_side, percentile_faces
 from tools.generate_drama_dice import generate_assets
 from ui.gui import asset_path
 
@@ -135,6 +135,8 @@ class DramaRollDialog:
         if self._destroyed or self.result is not None:
             return
         result = self.roll_callback()
+        if result is None:
+            return
         self.show_result(result)
         if result.die == "coinflip":
             self.ui.play_coin_ting()

@@ -170,6 +170,24 @@ def turn(session: GameSession, offset: int) -> bool:
     return True
 
 
+def exit_ahead(session: GameSession) -> str | None:
+    """Return the area beyond a faced exterior doorway that has no encounter."""
+    world_map = map_for_session(session)
+    if (
+        world_map is None
+        or session.active_encounter_id is not None
+        or session.facing not in DIRECTION_OFFSETS
+    ):
+        return None
+    boundary = world_map.boundary_at(session.position, session.facing)
+    if boundary is None or boundary.kind != "doorway" or boundary.encounter_id is not None:
+        return None
+    dx, dy = DIRECTION_OFFSETS[session.facing]
+    if world_map.cell_at((session.position[0] + dx, session.position[1] + dy)) is not None:
+        return None
+    return boundary.target_area_id
+
+
 def move_forward(session: GameSession) -> MovementResult:
     """Move one cell in the facing direction or report a map exit doorway."""
     if session.area_id != FIRST_ROOM_ID or session.facing not in DIRECTION_OFFSETS:

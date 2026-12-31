@@ -2,44 +2,63 @@ from direct.gui.DirectGui import DGG
 from direct.gui.OnscreenImage import OnscreenImage
 from direct.showbase.DirectObject import DirectObject
 from direct.showbase.MessengerGlobal import messenger
+from direct.task.TaskManagerGlobal import taskMgr
 from panda3d.core import NodePath, TextNode, TransparencyAttrib
 
-from model import alignment
-from model import pcclass
-from model import race
-from model.character import Character
-from rules import character_creation
-from rules import combat_rules, dice, leveling_rules
-from direct.task.TaskManagerGlobal import taskMgr
+from protocol import requests
+from protocol.views import CreationStage
+from ui import variants
 from ui.gui import asset_path, drawing_options
-
 from ui.layout import LayoutLoader, ui_layout_values
 
+
+def _state(enabled):
+    return DGG.NORMAL if enabled else DGG.DISABLED
+
+
+def _selected(options):
+    return next((option.value for option in options if option.selected), None)
+
+
+def _factor_color(factor):
+    # color mapping: dark red, red, black, green, blue
+    if factor <= 0.8:
+        return (0.5, 0, 0, 1)
+    if factor <= 0.9:
+        return (1, 0, 0, 1)
+    if factor >= 1.1:
+        return (0, 0, 1, 1)
+    if factor >= 1.05:
+        return (0, 0.5, 0, 1)
+    return (0, 0, 0, 1)
+
+
 class Chargen(DirectObject):
-    """Character creation flow and its page-specific widgets.
-    gui.py supplies only the shared paper frame;
-    this class owns the controls and translates user
-    actions into the chargen events consumed by masterFSM.
+    """Character creation pages for the draft the server holds.
+
+    The first page starts a new draft; the second continues the current one.
     """
     FIRST_PAGE_INDENT = .05
     FIRST_PAGE_ROW_SPACING = .075
     DISABLED_TEXT_COLOR = (.6, .6, .6, 1)
     PICKER_TEXT_POS = (1.25, -.32)
-    MODEL_CHOICES = ("fighter", "thief", "wizard", "cleric")
 
-    def __init__(self, base, ui, character_obj=None):
+    def __init__(self, base, ui, client, second_page=False):
         super().__init__()
         self.base = base
         self.ui = ui
+        self.client = client
         self.label_font = ui.selection_font
-        self.new_char = character_obj or Character()
-        paper_page = "chargen_2" if character_obj else "chargen_1"
+        request = requests.GetCreation() if second_page else requests.StartCreation()
+        self.draft = client.send(request).creation
+        if self.draft is None:
+            raise ValueError("No character is being created")
+        paper_page = "chargen_2" if second_page else "chargen_1"
         layout_values = ui_layout_values(ui)
         layout_values.update({
             "paper_texture": asset_path(f"ui/graph_sheet_{paper_page}.png"),
             "initial_ability_text": "Roll Ability Scores\n" + "\n".join(
-                f"    {name.title()}: ROLL READY"
-                for name in character_creation.ABILITY_NAMES
+                f"    {ability.name}: ROLL READY" for ability in self.draft.abilities
             ),
             "disabled_text_color": self.DISABLED_TEXT_COLOR,
         })
@@ -58,25 +77,25 @@ class Chargen(DirectObject):
             },
         )
         self.widgets = self.layout_loader.load(
-            "chargen_second.xml" if character_obj else "chargen_first.xml"
+            "chargen_second.xml" if second_page else "chargen_first.xml"
         )
         self.screen_frame = self.widgets["screen_frame"]
         self.button_frame = self.widgets["button_frame"]
         self.roll_button = NodePath()
-        self.races = []
         self.race_buttons = []
         self.selected_race = [None]
-        self.alignments = []
         self.alignment_buttons = []
         self.selected_alignment = [None]
         self.gender_buttons = []
         self.selected_gender = [None]
         self.class_buttons = []
-        self.selected_classes = []
-        self.base_stats = {
-            ability_name: 0
-            for ability_name in character_creation.ABILITY_NAMES
-        }
+
+    def _send(self, request):
+        """Send a creation step and keep the draft the server returns."""
+        response = self.client.send(request)
+        if response.creation is not None:
+            self.draft = response.creation
+        return response.accepted
 
     def display_first_page(self):
         """Build the race, alignment, gender, and class selection page."""
@@ -96,29 +115,35 @@ class Chargen(DirectObject):
         ):
             heading = self.widgets[widget_name]
             self._add_heading_underline(frame, heading, title)
-        self.display_chargen_buttons()
-        self.display_race_picker()
-        self.display_alignment_picker()
-        self.display_gender_picker()
-        self.display_class_picker()
+        self.roll_button = self.widgets["roll_stats_button"]
+        self.next_button = self.widgets["next_button"]
+        self._radio_group("race", self.draft.races, self.race_buttons,
+                          self.race_list_frame, 5, requests.ChooseRace, self.selected_race)
+        self._radio_group("alignment", self.draft.alignments, self.alignment_buttons,
+                          self.alignment_frame, 4.5, requests.ChooseAlignment,
+                          self.selected_alignment)
+        self._radio_group("gender", self.draft.genders, self.gender_buttons,
+                          self.gender_frame, 4.5, requests.ChooseGender, self.selected_gender)
+        for index, option in enumerate(self.draft.classes):
+            self.class_buttons.append(self._picker_button(
+                "class_picker", f"class_{index}", self.class_list_frame,
+                option.label, self._row(index), (0, 6.5, -.45, .45),
+                self.handle_class_button, [option.value], drawing_kind="box",
+            ))
+        self._refresh_first_page()
 
-    def display_second_page(self):
-        """Replace the first page with the ability adjustment page."""
-        self.ability_frame = self.widgets["ability_frame"]
-        self.modifiers_label = self.widgets["modifiers_label"]
-        self.attacks_label = self.widgets["attacks_label"]
-        self.hp_label = self.widgets["hp_label"]
-        self.base_stats = character_creation.get_base_stats(self.new_char)
-        self.stat_value_labels = {}
-        self.stat_inc_buttons = {}
-        self.stat_dec_buttons = {}
-        self.adjustments = {name: 0 for name in character_creation.ABILITY_NAMES}
-        self.adjustment_points = 0
-        self.points_label = self.widgets["points_label"]
-        self.display_adjustment_boxes()
-        self.display_model_picker()
-        self.display_second_page_buttons()
+    def _row(self, index):
+        return (self.FIRST_PAGE_INDENT, 0, -0.05 - index * self.FIRST_PAGE_ROW_SPACING)
 
+    def _radio_group(self, prefix, options, buttons, frame, width, kind, variable):
+        for index, option in enumerate(options):
+            buttons.append(self._picker_button(
+                "radio_picker", f"{prefix}_{index}", frame,
+                option.label, self._row(index), (0, width, -.45, .45),
+                self.handle_choice, [kind, option.value],
+                variable=variable, value=[option.value],
+                others=buttons, drawing_kind="radio",
+            ))
 
     def _add_heading_underline(self, parent, heading, text):
         metrics = TextNode("chargen-heading-metrics")
@@ -133,7 +158,7 @@ class Chargen(DirectObject):
         text_pos = heading["text_pos"]
         text_x = heading.getX(parent) + text_pos[0]
         text_z = heading.getZ(parent) + text_pos[1]
-        variant = dice.variant_number(5)
+        variant = variants.variant_number(5)
         underline = OnscreenImage(
             parent=parent,
             image=asset_path(f"ui/hand_underline_{variant}.png"),
@@ -147,196 +172,60 @@ class Chargen(DirectObject):
 
 
     def handle_roll_button(self):
-        print("roll button pressed")
-        self.roll_button['state'] = DGG.DISABLED
-        self.base_stats = character_creation.roll_base_stats()
-        character_creation.apply_base_stats(self.new_char, self.base_stats)
-        self.update_ability_label()
-        for race_index in range(len(self.races)):
-            if race.meets_requirements(self.races[race_index], self.new_char.strength, self.new_char.intelligence, self.new_char.wisdom, self.new_char.dexterity, self.new_char.constitution, self.new_char.charisma):
-                self.race_buttons[race_index]['state'] = DGG.NORMAL
-        for btn in self.alignment_buttons:
-            btn['state'] = DGG.NORMAL
-        for btn in self.gender_buttons:
-            btn['state'] = DGG.NORMAL
+        if self._send(requests.RollAbilities()):
+            self._refresh_first_page()
 
-    def update_ability_label(self):
-        lines = character_creation.build_ability_score_lines(
-            self.new_char,
-            self.base_stats,
-        )
-        self.ability_label['text'] = "\n".join(
-            [lines[0], *(f"    {line}" for line in lines[1:])]
-        )
-
-    def update_class_buttons(self):
-        #Enables or disables class buttons based on requirements and the 3-selection limit
-        if self.new_char.char_race is None or self.new_char.char_alignment is None:
-            for btn in self.class_buttons:
-                btn['state'] = DGG.DISABLED
-            return
-        num_selected = len(self.selected_classes)
-        for btn in self.class_buttons:
-            cls = btn['extraArgs'][0]
-            meets = pcclass.meets_requirements(
-                cls, self.new_char.char_race, self.new_char.char_alignment,
-                self.new_char.strength, self.new_char.intelligence, self.new_char.wisdom,
-                self.new_char.dexterity, self.new_char.constitution, self.new_char.charisma
-            )
-            # Calculate prime requisite factor and determine color
-            factor = pcclass.prime_requisite_factor(
-                cls, self.new_char.strength, self.new_char.dexterity, self.new_char.constitution,
-                self.new_char.intelligence, self.new_char.wisdom, self.new_char.charisma
-            )
-            # color mapping: dark red, red, black, green, blue
-            if factor <= 0.8:
-                color = (0.5, 0, 0, 1)
-            elif factor <= 0.9:
-                color = (1, 0, 0, 1)
-            elif factor >= 1.1:
-                color = (0, 0, 1, 1)
-            elif factor >= 1.05:
-                color = (0, 0.5, 0, 1)
-            else:
-                color = (0, 0, 0, 1)
-            btn['text_fg'] = color
-            if not meets:
-                btn['state'] = DGG.DISABLED
-                btn['text_fg'] = self.DISABLED_TEXT_COLOR
-            elif num_selected >= 3 and cls not in self.selected_classes:
-                btn['state'] = DGG.DISABLED
-                btn['text_fg'] = self.DISABLED_TEXT_COLOR
-            else:
-                btn['state'] = DGG.NORMAL
-                btn['text_fg'] = color
-
-    def handle_race_button(self, race_index):
-        new_race = self.races[race_index]
-        if self.new_char.char_race == new_race:
-            return
-        self.new_char.char_race = self.races[race_index]
-        print(f"Selected race: {self.new_char.char_race.name}")
-        # Apply modifiers from base stats
-        mods = race.get_stat_mods(new_race)
-        character_creation.apply_race_modifiers(
-            self.new_char,
-            self.base_stats,
-            mods,
-        )
-        self.update_ability_label()
-        self.update_class_buttons()
-        # Clear existing class selections
-        self.selected_classes = []
-        for btn in self.class_buttons:
-            btn["indicatorValue"] = 0
-            btn.setIndicatorValue()
-        self.update_class_buttons()
-
-    def handle_alignment_button(self, align_index):
-        if self.new_char.char_alignment == self.alignments[align_index]:
-            return
-        self.new_char.char_alignment = self.alignments[align_index]
-        print(f"Selected alignemnt: {self.new_char.char_alignment.name}")
-        self.update_class_buttons()
-        # Clear existing class selections
-        self.selected_classes = []
-        for btn in self.class_buttons:
-            btn['indicatorValue'] = 0
-            btn.setIndicatorValue()
-        self.update_class_buttons()
-
-    def handle_gender_button(self, gender):
-        self.new_char.gender = gender
-        print(f"Selected gender: {gender}")
+    def handle_choice(self, kind, value):
+        self._send(kind(value))
+        self._refresh_first_page()
 
     def handle_class_button(self, status, pc_class):
-        if status:
-            if pc_class not in self.selected_classes:
-                self.selected_classes.append(pc_class)
-        else:
-            if pc_class in self.selected_classes:
-                self.selected_classes.remove(pc_class)
-        self.selected_classes.sort(key=lambda c: str(c))
-        print(f"Selected classes: {[str(c) for c in self.selected_classes]}")
-        self.new_char.char_classes = self.selected_classes
-        # Character levels are stored per class.  A new character starts at
-        # level 1 in every selected class, rather than only in the default
-        # single-class slot created by Character.
-        self.new_char.level = [1] * len(self.selected_classes)
-        leveling_rules.update_saving_throws(self.new_char)
-        # Update experience factors for all selected classes
-        self.new_char.exp_factor = character_creation.calculate_exp_factors(
-            self.new_char,
-            self.selected_classes,
-        )
-        print(f"XP Factors: {[str(c) for c in self.new_char.exp_factor]}")
-        self.update_class_buttons()
+        self._send(requests.SetClass(pc_class, bool(status)))
+        self._refresh_first_page()
+
+    def _refresh_first_page(self):
+        draft = self.draft
+        self.roll_button['state'] = _state(not draft.rolled)
+        self.next_button['state'] = _state(draft.can_continue)
+        if draft.rolled:
+            self.update_ability_label()
+        for buttons, options in (
+            (self.race_buttons, draft.races),
+            (self.alignment_buttons, draft.alignments),
+            (self.gender_buttons, draft.genders),
+        ):
+            for button, option in zip(buttons, options):
+                button['state'] = _state(option.enabled)
+        for button, option in zip(self.class_buttons, draft.classes):
+            if bool(button["indicatorValue"]) != option.selected:
+                button["indicatorValue"] = int(option.selected)
+                button.setIndicatorValue()
+            button['state'] = _state(option.enabled)
+            if option.exp_factor is not None:
+                button['text_fg'] = (
+                    _factor_color(option.exp_factor) if option.enabled
+                    else self.DISABLED_TEXT_COLOR
+                )
+
+    def update_ability_label(self):
+        lines = ["Roll Ability Scores"]
+        for ability in self.draft.abilities:
+            score = str(ability.score)
+            if ability.score > ability.rolled:
+                score = f"\1green\1{score}\2"
+            elif ability.score < ability.rolled:
+                score = f"\1red\1{score}\2"
+            lines.append(f"    {ability.name}: {score}")
+        self.ability_label['text'] = "\n".join(lines)
 
     def handle_first_page_next(self):
-        print("Next button pressed")
-        messenger.send("chargen_continue")
+        if self._send(requests.ConfirmChoices()):
+            messenger.send("chargen_continue")
 
     def handle_cancel_button(self):
-        print("cancel button pressed")
+        taskMgr.remove("refresh_chargen_ui")
+        self.client.send(requests.CancelCreation())
         messenger.send("chargen_cancel")
-
-    def display_chargen_buttons(self):
-        self.roll_button = self.widgets["roll_stats_button"]
-
-    def display_race_picker(self):
-        self.race_buttons = []
-        for race_index, race_option in enumerate(race.Race):
-            self.races.append(race_option)
-            btn = self._picker_button(
-                "radio_picker", f"race_{race_index}", self.race_list_frame,
-                str(race_option), (self.FIRST_PAGE_INDENT, 0,
-                                   -0.05 - race_index * self.FIRST_PAGE_ROW_SPACING),
-                (0, 5, -.45, .45), self.handle_race_button, [race_index],
-                variable=self.selected_race, value=[race_option.value],
-                others=self.race_buttons, drawing_kind="radio",
-            )
-            self.race_buttons.append(btn)
-
-    def display_alignment_picker(self):
-        alignments = [alignment.Alignment.Lawful, alignment.Alignment.Neutral, alignment.Alignment.Chaotic]
-        self.alignment_buttons = []
-        for align_index, align_name in enumerate(alignments):
-            self.alignments.append(align_name)
-            btn = self._picker_button(
-                "radio_picker", f"alignment_{align_index}", self.alignment_frame,
-                str(align_name), (self.FIRST_PAGE_INDENT, 0,
-                                  -0.05 - align_index * self.FIRST_PAGE_ROW_SPACING),
-                (0, 4.5, -.45, .45), self.handle_alignment_button, [align_index],
-                variable=self.selected_alignment, value=[align_name],
-                others=self.alignment_buttons, drawing_kind="radio",
-            )
-            self.alignment_buttons.append(btn)
-
-    def display_gender_picker(self):
-        genders = ["Male", "Female"]
-        self.gender_buttons = []
-        for g_index, g_name in enumerate(genders):
-            btn = self._picker_button(
-                "radio_picker", f"gender_{g_index}", self.gender_frame,
-                g_name, (self.FIRST_PAGE_INDENT, 0,
-                         -0.05 - g_index * self.FIRST_PAGE_ROW_SPACING),
-                (0, 4.5, -.45, .45), self.handle_gender_button, [g_name],
-                variable=self.selected_gender, value=[g_name],
-                others=self.gender_buttons, drawing_kind="radio",
-            )
-            self.gender_buttons.append(btn)
-
-    def display_class_picker(self):
-        self.class_buttons = []
-        for class_index, class_option in enumerate(pcclass.PCClass):
-            btn = self._picker_button(
-                "class_picker", f"class_{class_index}", self.class_list_frame,
-                str(class_option), (self.FIRST_PAGE_INDENT, 0,
-                                    -0.05 - class_index * self.FIRST_PAGE_ROW_SPACING),
-                (0, 6.5, -.45, .45), self.handle_class_button, [class_option],
-                drawing_kind="box",
-            )
-            self.class_buttons.append(btn)
 
     def _picker_button(self, template_name, instance_name, parent, text, pos,
                        frame_size, command, args, variable=None, value=None,
@@ -364,57 +253,67 @@ class Chargen(DirectObject):
         return button
 
     # --- second chargen stage -------------------------------------------------
+    def display_second_page(self):
+        """Build the ability adjustment page."""
+        self.ability_frame = self.widgets["ability_frame"]
+        self.modifiers_label = self.widgets["modifiers_label"]
+        self.attacks_label = self.widgets["attacks_label"]
+        self.hp_label = self.widgets["hp_label"]
+        self.points_label = self.widgets["points_label"]
+        self.done_button = self.widgets["done_button"]
+        self.reset_button = self.widgets["reset_button"]
+        self.name_entry = None
+        self.stat_value_labels = {}
+        self.stat_inc_buttons = {}
+        self.stat_dec_buttons = {}
+        self.display_adjustment_boxes()
+        self.display_model_picker()
+        self.refresh_ui()
+
     def display_model_picker(self):
-        self.selected_model = [getattr(self.new_char, 'model', 'fighter')]
+        self.selected_model = [_selected(self.draft.models)]
         self.model_buttons = []
-        for index, choice in enumerate(self.MODEL_CHOICES):
+        for index, option in enumerate(self.draft.models):
             button = self._picker_button(
                 "radio_picker", f"model_{index}", self.screen_frame,
-                choice.title(),
+                option.label,
                 (.17 + (index % 2) * .46, 0, -.41 - (index // 2) * .075),
-                (0, 4.5, -.45, .45), self.handle_model_button, [choice],
-                variable=self.selected_model, value=[choice],
+                (0, 4.5, -.45, .45), self.handle_model_button, [option.value],
+                variable=self.selected_model, value=[option.value],
                 others=self.model_buttons, state=DGG.NORMAL, drawing_kind="radio",
             )
             self.model_buttons.append(button)
 
     def handle_model_button(self, choice):
-        self.new_char.model = choice
+        self._send(requests.ChooseModel(choice))
 
     def display_adjustment_boxes(self):
-        for index, stat in enumerate(self.base_stats):
+        for index, ability in enumerate(self.draft.abilities):
+            stat = ability.name
             z_pos = -0.15 - index * 0.12
             instance_name = f"stat_{index}"
             row_widgets = self.layout_loader.instantiate_template(
                 "stat_row", instance_name,
                 values={
                     "stat_name": stat,
-                    "stat_value": str(self.base_stats[stat]),
+                    "stat_value": str(ability.score),
                     "stat_pos": (0, 0, z_pos),
                     "decrement_pos": (.38, 0, z_pos + .015),
                     "value_pos": (.52, 0, z_pos),
                     "increment_pos": (.68, 0, z_pos + .015),
-                    "decrement_args": [stat, -1],
-                    "increment_args": [stat, 1],
+                    "decrement_args": [stat, "down"],
+                    "increment_args": [stat, "up"],
                 },
             )
             self.stat_dec_buttons[stat] = row_widgets[f"{instance_name}.decrement"]
             self.stat_value_labels[stat] = row_widgets[f"{instance_name}.value"]
             self.stat_inc_buttons[stat] = row_widgets[f"{instance_name}.increment"]
-        self.refresh_ui()
 
-    def adjust_stat(self, stat_name, delta):
-        current = self.base_stats[stat_name] + self.adjustments[stat_name]
-        if delta > 0:
-            if self.adjustment_points <= 0 or current >= 18:
-                return
-            self.adjustments[stat_name] += 2 if self.adjustments[stat_name] < 0 else 1
-            self.adjustment_points -= 1
-        elif current - 2 >= 9 and pcclass.can_reduce(self.new_char.char_classes, stat_name.lower()):
-            if stat_name.lower() not in {"dexterity", "constitution", "charisma"}:
-                self.adjustments[stat_name] -= 2
-                self.adjustment_points += 1
-        self.stat_value_labels[stat_name]['text'] = str(self.base_stats[stat_name] + self.adjustments[stat_name])
+    def adjust_stat(self, stat_name, direction):
+        if not self._send(requests.AdjustAbility(stat_name, direction)):
+            return
+        self._show_scores()
+        # Disabling a button inside its own click handler upsets DirectGUI.
         taskMgr.remove("refresh_chargen_ui")
         taskMgr.doMethodLater(.05, self._deferred_refresh, "refresh_chargen_ui")
 
@@ -422,72 +321,71 @@ class Chargen(DirectObject):
         self.refresh_ui()
         return task.done
 
-    def refresh_ui(self):
-        self.points_label['text'] = f"Points Available: {self.adjustment_points}"
-        for stat in self.base_stats:
-            value = self.base_stats[stat] + self.adjustments[stat]
-            inc, dec = self.stat_inc_buttons[stat], self.stat_dec_buttons[stat]
-            inc['state'] = DGG.NORMAL if self.adjustment_points and value < 18 else DGG.DISABLED
-            can_reduce = (value - 2 >= 9 and stat.lower() not in {"dexterity", "constitution", "charisma"}
-                          and pcclass.can_reduce(self.new_char.char_classes, stat.lower()))
-            dec['state'] = DGG.NORMAL if can_reduce else DGG.DISABLED
-            if not any(pcclass.is_prime_requisite(c, stat.lower()) for c in self.new_char.char_classes):
-                inc['state'] = DGG.DISABLED
-        if getattr(self, 'done_button', None):
-            self.done_button['state'] = DGG.NORMAL if self.adjustment_points == 0 else DGG.DISABLED
+    def _show_scores(self):
+        for ability in self.draft.abilities:
+            self.stat_value_labels[ability.name]['text'] = str(ability.score)
 
-    def display_second_page_buttons(self):
-        self.done_button = self.widgets["done_button"]
-        self.reset_button = self.widgets["reset_button"]
-        self.refresh_ui()
+    def refresh_ui(self):
+        draft = self.draft
+        adjusting = draft.stage is CreationStage.ADJUST
+        named = draft.stage is CreationStage.NAME
+        self.points_label['text'] = f"Points Available: {draft.points}"
+        self._show_scores()
+        for ability in draft.abilities:
+            self.stat_inc_buttons[ability.name]['state'] = _state(ability.can_raise)
+            self.stat_dec_buttons[ability.name]['state'] = _state(ability.can_lower)
+        self.reset_button['state'] = _state(adjusting)
+        if not adjusting:
+            self.display_modifiers()
+            self.display_attack_values()
+            self.done_button['text'] = "Roll HP"
+        self.done_button['state'] = _state(draft.can_continue and not named)
+        if named:
+            self.hp_label['text'] = f"HP: {draft.max_hp}"
+            if self.name_entry is None:
+                self.reveal_name_entry()
 
     def handle_reset_button(self):
-        self.adjustment_points = 0
-        self.adjustments = {name: 0 for name in self.adjustments}
-        for stat, label in self.stat_value_labels.items():
-            label['text'] = str(self.base_stats[stat])
-        self.refresh_ui()
+        if self._send(requests.ResetAdjustments()):
+            self.refresh_ui()
 
     def handle_next_button(self):
-        current = self.done_button['text']
-        current = current[0] if isinstance(current, tuple) else current
-        current = current.split("] ", 1)[-1]
-        if current == "Next":
-            self.calculate_modifiers()
-            self.display_attack_values()
-            for button in (*self.stat_inc_buttons.values(), *self.stat_dec_buttons.values()):
-                button['state'] = DGG.DISABLED
-            self.reset_button['state'] = DGG.DISABLED
-            self.done_button['text'] = "Roll HP"
-            self.done_button['state'] = DGG.NORMAL
-        else:
-            leveling_rules.roll_hp_for_character(self.new_char)
-            self.hp_label['text'] = f"HP: {self.new_char.max_hp}"
-            self.done_button['state'] = DGG.DISABLED
-            self.reveal_name_entry()
+        taskMgr.remove("refresh_chargen_ui")
+        if self.draft.stage is CreationStage.ADJUST:
+            self._send(requests.ConfirmAdjustments())
+        elif self.draft.stage is CreationStage.ROLL_HP:
+            self._send(requests.RollHitPoints())
+        self.refresh_ui()
 
-    def calculate_modifiers(self):
-        character_creation.apply_ability_adjustments(self.new_char, self.base_stats, self.adjustments)
-        self.modifiers_label['text'] = "\n".join(character_creation.build_modifier_lines(self.new_char))
+    def display_modifiers(self):
+        lines = ["Ability Score Modifiers"]
+        for ability in self.draft.abilities:
+            sign = "+" if ability.modifier > 0 else ""
+            lines.append(f"{ability.name}: {sign}{ability.modifier}")
+        self.modifiers_label['text'] = "\n".join(lines)
 
     def display_attack_values(self):
-        attacks = combat_rules.get_attack_values(self.new_char.thaco)
-        keys = sorted(attacks)
+        attacks = self.draft.attack_values
         self.attacks_label['text'] = ("Attack Values (Target AC: Roll Needed)\nAC:  "
-            + ''.join(f"{key:4}" for key in keys) + "\nRoll:"
-            + ''.join(f"{attacks[key]:4}" for key in keys))
+            + ''.join(f"{ac:4}" for ac, _ in attacks) + "\nRoll:"
+            + ''.join(f"{needed:4}" for _, needed in attacks))
 
     def reveal_name_entry(self):
         instance_name = "name_entry_row"
         self.layout_loader.instantiate_template(
             "name_entry_row", instance_name,
-            values={"entry_image": asset_path(f"ui/hand_underline_{dice.variant_number(5)}.png")},
+            values={"entry_image": asset_path(f"ui/hand_underline_{variants.variant_number(5)}.png")},
         )
+        self.name_label = self.layout_loader.widgets[f"{instance_name}.name_label"]
         self.name_entry = self.layout_loader.widgets[f"{instance_name}.name_entry"]
         self.name_entry.setTransparency(TransparencyAttrib.MAlpha)
 
     def handle_name_submit(self, submitted_text=None):
         name = submitted_text if submitted_text is not None else self.name_entry.get()
-        if name and name.strip():
-            self.new_char.name = name.strip()
-            messenger.send("chargen_done", [self.new_char])
+        if not name or not name.strip():
+            return
+        response = self.client.send(requests.FinishCreation(name))
+        if response.accepted:
+            messenger.send("chargen_done")
+        else:
+            self.name_label['text'] = response.error + " "

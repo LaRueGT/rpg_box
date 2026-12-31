@@ -1,12 +1,11 @@
-from types import SimpleNamespace
-
 from PIL import Image
 
 from tools.generate_textures import ensure_exit_doorway, ensure_textures
 from tools import generate_textures
-from master_fsm import MasterFSM
+from client_support import FsmStub, party_of
+from model.game_session import GameSession
+from model.party import Party
 import adventure_fsm
-from rules import adventure
 
 
 def test_default_textures_and_doorway_create_category_directories(tmp_path, monkeypatch):
@@ -94,12 +93,7 @@ def test_exit_doorway_uses_matching_wall_and_reaches_floor(tmp_path):
 def test_adventuring_generates_textures_before_transition(monkeypatch):
     calls = []
     monkeypatch.setattr(adventure_fsm, "ensure_textures", lambda: calls.append("textures"))
-    fsm = object.__new__(MasterFSM)
-    fsm.adventure_party = type("PartyStub", (), {"members": [object()]})()
-    fsm.game_session = SimpleNamespace(area_id=adventure.DUNGEON_ENTRANCE_ID,
-                                       active_encounter_id=None, pending_treasure=None,
-                                       pending_shop=None)
-    fsm.request = lambda state: calls.append(state)
+    fsm = FsmStub(GameSession(party_of()), calls)
 
     fsm.main_begin_adventuring()
 
@@ -109,9 +103,7 @@ def test_adventuring_generates_textures_before_transition(monkeypatch):
 def test_adventuring_without_party_does_not_generate_textures(monkeypatch):
     calls = []
     monkeypatch.setattr(adventure_fsm, "ensure_textures", lambda: calls.append("textures"))
-    fsm = object.__new__(MasterFSM)
-    fsm.adventure_party = type("PartyStub", (), {"members": []})()
-    fsm.request = lambda state: calls.append(state)
+    fsm = FsmStub(GameSession(Party()), calls)
 
     fsm.main_begin_adventuring()
 

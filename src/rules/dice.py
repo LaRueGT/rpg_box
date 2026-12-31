@@ -1,6 +1,6 @@
 """The single source of dice rolls and other randomness in the game.
 
-Rules and UI call these functions instead of using `random` themselves.
+Rules call these functions instead of using `random` themselves.
 Gameplay rolls accept an optional `roll_die(low, high)` callable, and chance
 checks an optional `roll_chance()` callable returning a float in [0, 1), so
 callers and tests can supply deterministic results.
@@ -12,6 +12,8 @@ import operator
 import random
 from typing import Protocol
 
+from protocol.dice_faces import COIN_SIDES, coin_side, percentile_faces  # noqa: F401
+
 
 type RollDie = Callable[[int, int], int]
 type RollChance = Callable[[], float]
@@ -19,9 +21,6 @@ type RollChance = Callable[[], float]
 # Looked up on every roll, so replacing these affects all default rolls.
 default_roll_die: RollDie = random.randint
 default_roll_chance: RollChance = random.random
-
-# Art and sound variation never consumes gameplay rolls.
-_variant_source = random.Random()
 
 DIE_SIDES = {
     "coinflip": 2,
@@ -33,8 +32,6 @@ DIE_SIDES = {
     "d20": 20,
     "percentile": 100,
 }
-
-COIN_SIDES = {1: "heads", 2: "tails"}
 
 _COMPARISONS = {
     "above": operator.gt,
@@ -172,37 +169,9 @@ def flip_coin(roll_die: RollDie | None = None) -> int:
     return roll_one(DIE_SIDES["coinflip"], roll_die)
 
 
-def coin_side(value: int) -> str:
-    """Return "heads" or "tails" for a coin result."""
-    if value not in COIN_SIDES:
-        raise ValueError("Coin results must be 1 (heads) or 2 (tails)")
-    return COIN_SIDES[value]
-
-
-def percentile_faces(value: int) -> tuple[int, int]:
-    """Return the tens and ones faces that show a 1-100 result."""
-    if not 1 <= value <= 100:
-        raise ValueError("Percentile results must be between 1 and 100")
-    tens = 0 if value == 100 else value // 10 * 10
-    ones_face = value % 10 or 10
-    return tens, ones_face
-
-
 def roll_percentile(roll_die: RollDie | None = None) -> PercentileRoll:
     """Roll a tens d10 and a ones d10; 00 and 0 together make 100."""
     tens = (roll_one(10, roll_die) - 1) * 10
     ones_face = roll_one(10, roll_die)
     value = tens + ones_face % 10 or 100
     return PercentileRoll(tens, ones_face, value)
-
-
-def variant_number(count: int) -> int:
-    """Pick a one-based art or sound variant."""
-    return _checked(_variant_source.randint, count)
-
-
-def pick_variant[T](options: Sequence[T]) -> T:
-    """Pick one art or sound variant."""
-    if not options:
-        raise ValueError("Cannot choose from an empty sequence")
-    return options[variant_number(len(options)) - 1]

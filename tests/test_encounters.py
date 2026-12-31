@@ -18,6 +18,7 @@ from model.encounter import (
     SetFlag,
     Teleport,
 )
+from client_support import make_test_character
 from model.game_session import GameSession
 from model.party import Party
 from rules import adventure, dice, encounter_data, encounter_rules
@@ -149,13 +150,13 @@ def test_encounter_exploration_ui_round_trip():
     fsm = None
     try:
         fsm = MasterFSM(base)
-        fsm.adventure_party.members.append(fsm._make_test_character())
-        adventure.apply_choice(fsm.game_session, adventure.ENTER_ROOM_CHOICE)
+        fsm._game.session.party.members.append(make_test_character())
+        adventure.apply_choice(fsm._game.session, adventure.ENTER_ROOM_CHOICE)
         fsm.request("Exploration")
         messenger.send("w")
         messenger.send("w")
         assert fsm.state == "Encounter"
-        assert fsm.game_session.position == (2, 3)
+        assert fsm._game.session.position == (2, 3)
         messenger.send("escape")
         assert fsm.state == "Main"
         fsm.main_begin_adventuring()
@@ -169,8 +170,8 @@ def test_encounter_exploration_ui_round_trip():
         assert button["text"] == "resolve"
         button["command"](*button["extraArgs"])
         assert fsm.state == "Exploration"
-        assert fsm.game_session.position == (2, 3)
-        assert fsm.game_session.facing == "north"
+        assert fsm._game.session.position == (2, 3)
+        assert fsm._game.session.facing == "north"
         assert "opens into a room" in fsm.exploration_page.story_label["text"]
         messenger.send("s")
         messenger.send("w")
@@ -205,15 +206,15 @@ def test_drama_roll_dialog_locks_exploration_and_resumes_without_rerolling(
     fsm = None
     try:
         fsm = MasterFSM(base)
-        fsm.adventure_party.members.append(fsm._make_test_character())
-        adventure.apply_choice(fsm.game_session, adventure.ENTER_ROOM_CHOICE)
-        fsm.game_session.position = (2, 15)
-        fsm.game_session.facing = "north"
+        fsm._game.session.party.members.append(make_test_character())
+        adventure.apply_choice(fsm._game.session, adventure.ENTER_ROOM_CHOICE)
+        fsm._game.session.position = (2, 15)
+        fsm._game.session.facing = "north"
         fsm.request("Exploration")
 
         messenger.send("w")
         assert fsm.state == "Exploration"
-        assert fsm.game_session.position == (2, 16)
+        assert fsm._game.session.position == (2, 16)
         exploration = fsm.exploration_page
         cell_size = adventure.FIRST_ROOM_MAP.cell_size_feet
         assert tuple(exploration._camera.getPos()) == pytest.approx(
@@ -221,7 +222,7 @@ def test_drama_roll_dialog_locks_exploration_and_resumes_without_rerolling(
         )
         assert exploration._camera.getH() == pytest.approx(0)
         assert "POS   2,16" in exploration.status_label["text"]
-        assert fsm.game_session.active_encounter_id == "test_coinflip"
+        assert fsm._game.session.active_encounter_id == "test_coinflip"
         dialog = fsm.drama_roll_dialog
         assert dialog is not None
         ensure_assets.assert_called_with(missing_only=True)
@@ -253,11 +254,11 @@ def test_drama_roll_dialog_locks_exploration_and_resumes_without_rerolling(
         messenger.send("a")
         messenger.send("escape")
         assert fsm.state == "Exploration"
-        assert fsm.game_session.position == (2, 16)
-        assert fsm.game_session.facing == "north"
+        assert fsm._game.session.position == (2, 16)
+        assert fsm._game.session.facing == "north"
 
         dialog.roll_button["command"](*dialog.roll_button["extraArgs"])
-        result = fsm.game_session.drama_roll_result
+        result = fsm._game.session.drama_roll_result
         assert result is not None
         play_coin_ting.assert_called_once()
         play_dice_roll.assert_not_called()
@@ -285,39 +286,39 @@ def test_drama_roll_dialog_locks_exploration_and_resumes_without_rerolling(
             > 0.05
         )
         dialog.roll_button["command"](*dialog.roll_button["extraArgs"])
-        assert fsm.game_session.drama_roll_result is result
+        assert fsm._game.session.drama_roll_result is result
         play_coin_ting.assert_called_once()
         play_dice_roll.assert_not_called()
 
         fsm.request("Main")
         assert fsm.drama_roll_dialog is None
-        assert fsm.game_session.drama_roll_result is result
+        assert fsm._game.session.drama_roll_result is result
         fsm.main_begin_adventuring()
         assert fsm.state == "Exploration"
         dialog = fsm.drama_roll_dialog
-        assert dialog.result is result
+        assert (dialog.result.value, dialog.result.success) == (result.value, result.success)
         assert dialog.roll_button.isHidden()
         dialog.roll_button["command"](*dialog.roll_button["extraArgs"])
-        assert fsm.game_session.drama_roll_result is result
+        assert fsm._game.session.drama_roll_result is result
 
         dialog.continue_button["command"](*dialog.continue_button["extraArgs"])
         assert fsm.drama_roll_dialog is None
-        assert fsm.game_session.active_encounter_id is None
-        assert fsm.game_session.drama_roll_result is None
+        assert fsm._game.session.active_encounter_id is None
+        assert fsm._game.session.drama_roll_result is None
         story = fsm.exploration_page.story_label["text"]
         assert ("Success" if result.success else "Failure") in story
         assert "Heads" in story or "Tails" in story
 
         messenger.send("a")
         messenger.send("w")
-        assert fsm.game_session.position == (1, 16)
+        assert fsm._game.session.position == (1, 16)
         exploration = fsm.exploration_page
         assert tuple(exploration._camera.getPos()) == pytest.approx(
             (-cell_size / 2, 14.5 * cell_size, 1.65)
         )
         assert exploration._camera.getH() == pytest.approx(90)
         assert "POS   1,16" in exploration.status_label["text"]
-        assert fsm.game_session.active_encounter_id == "test_d4"
+        assert fsm._game.session.active_encounter_id == "test_d4"
         assert fsm.drama_roll_dialog is not None
     finally:
         if fsm is not None:
@@ -333,8 +334,8 @@ def test_drama_roll_dialog_can_overlay_a_matte_encounter():
     fsm = None
     try:
         fsm = MasterFSM(base)
-        fsm.adventure_party.members.append(fsm._make_test_character())
-        encounter_rules.enter_encounter(fsm.game_session, "test_d4")
+        fsm._game.session.party.members.append(make_test_character())
+        encounter_rules.enter_encounter(fsm._game.session, "test_d4")
         fsm.main_begin_adventuring()
 
         assert fsm.state == "Encounter"
@@ -342,7 +343,7 @@ def test_drama_roll_dialog_can_overlay_a_matte_encounter():
         dialog = fsm.drama_roll_dialog
         assert dialog is not None
         dialog.roll_button["command"](*dialog.roll_button["extraArgs"])
-        result = fsm.game_session.drama_roll_result
+        result = fsm._game.session.drama_roll_result
         assert result is not None
         u0, u1, v0, v1 = face_uv_range("d4", result.value)
         stage = TextureStage.getDefault()
@@ -368,7 +369,7 @@ def test_drama_roll_dialog_can_overlay_a_matte_encounter():
         dialog.continue_button["command"](*dialog.continue_button["extraArgs"])
 
         assert fsm.state == "MatteMenu"
-        assert fsm.game_session.active_encounter_id is None
+        assert fsm._game.session.active_encounter_id is None
         assert (
             "Success" if result.success else "Failure"
         ) in fsm.matte_menu_page.story_label["text"]
@@ -389,10 +390,10 @@ def test_rocks_damage_visible_during_and_after_encounter(monkeypatch):
     fsm = None
     try:
         fsm = MasterFSM(base)
-        member = fsm._make_test_character()
-        fsm.adventure_party.members.append(member)
-        adventure.apply_choice(fsm.game_session, adventure.ENTER_ROOM_CHOICE)
-        fsm.game_session.position = (2, 8)
+        member = make_test_character()
+        fsm._game.session.party.members.append(member)
+        adventure.apply_choice(fsm._game.session, adventure.ENTER_ROOM_CHOICE)
+        fsm._game.session.position = (2, 8)
         fsm.request("Exploration")
         assert fsm.exploration_page.party_hp_labels[0]["text"] == "8"
         messenger.send("w")
@@ -401,10 +402,10 @@ def test_rocks_damage_visible_during_and_after_encounter(monkeypatch):
         assert fsm.matte_menu_page.party_hp_labels[0]["text"] == "4"
         assert "paralysis/petrify save 1" in fsm.matte_menu_page.story_label["text"]
         assert "takes 4 damage" in fsm.matte_menu_page.story_label["text"]
-        assert encounter_rules.resolve_encounter(fsm.game_session, "resolve")
+        assert encounter_rules.resolve_encounter(fsm._game.session, "resolve")
         fsm.request("Exploration")
         assert fsm.exploration_page.party_hp_labels[0]["text"] == "4"
-        assert fsm.game_session.party.members[0] is member
+        assert fsm._game.session.party.members[0] is member
     finally:
         if fsm is not None:
             fsm.request("Off")

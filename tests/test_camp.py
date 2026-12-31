@@ -5,6 +5,7 @@ from direct.showbase.MessengerGlobal import messenger
 from direct.showbase.ShowBase import ShowBase
 from panda3d.core import loadPrcFileData
 
+from client_support import make_test_character
 from master_fsm import MasterFSM
 from model.character import Character
 from model.game_session import GameSession
@@ -86,11 +87,11 @@ def test_camp_flow(monkeypatch):
     fsm = None
     try:
         fsm = MasterFSM(base)
-        members = [fsm._make_test_character() for _ in range(2)]
+        members = [make_test_character() for _ in range(2)]
         members[1].name = "Second"
         members[1].damage_taken = 6
-        fsm.adventure_party.members.extend(members)
-        session = fsm.game_session
+        fsm._game.session.party.members.extend(members)
+        session = fsm._game.session
         adventure.apply_choice(session, adventure.ENTER_ROOM_CHOICE)
         session.position, session.facing = BED_CELL, "west"
         fsm.request("Exploration")
@@ -114,7 +115,7 @@ def test_camp_flow(monkeypatch):
 
         for close in ("escape", "button"):
             _click(page, "View")
-            assert page._character_sheet.selected_character is members[1]
+            assert page._character_sheet.selected_id == fsm.client.state.party[1].id
             assert page.buttons.isHidden()
             if close == "escape":
                 messenger.send("escape")

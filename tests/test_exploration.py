@@ -12,9 +12,10 @@ from panda3d.core import (
     loadPrcFileData,
 )
 
+from client_support import connect, room_session
 from model.game_session import GameSession
 from model.party import Party
-from rules import adventure, encounter_rules
+from rules import adventure, encounter_rules, signposts
 from tools.generate_textures import ensure_textures
 from ui import gui
 from ui.pages import exploration_page
@@ -43,7 +44,7 @@ def test_exploration_page_renders_room_and_releases_viewport(tmp_path):
         page = ExplorationPage(
             base,
             ui,
-            session,
+            connect(session),
             scene=adventure.scene_for_session(session),
             texture_paths=textures,
         )
@@ -293,7 +294,7 @@ def test_exploration_page_renders_room_and_releases_viewport(tmp_path):
         page = ExplorationPage(
             base,
             ui,
-            session,
+            connect(session),
             scene=adventure.scene_for_session(session),
             texture_paths=textures,
         )
@@ -334,7 +335,7 @@ def test_search_choices_update_time_and_start_chest_encounter(tmp_path):
     try:
         ui = gui.GuiRoot(base)
         session = GameSession(Party(), area_id=adventure.FIRST_ROOM_ID, position=(3, 6))
-        page = ExplorationPage(base, ui, session, texture_paths=textures)
+        page = ExplorationPage(base, ui, connect(session), texture_paths=textures)
         page.display()
         received = []
         listener.accept("encounter_started", received.append)
@@ -379,7 +380,7 @@ def test_model_placement_follows_map_cell(tmp_path, monkeypatch):
     page = None
     try:
         ui = gui.GuiRoot(base)
-        page = ExplorationPage(base, ui, GameSession(Party()), texture_paths=textures)
+        page = ExplorationPage(base, ui, connect(room_session()), texture_paths=textures)
         lower, upper = page._room.find("**/treasure-chest").getTightBounds(page._room)
         assert (lower.x + upper.x) / 2 == pytest.approx(TILE_SIZE / 2)
         assert (lower.y + upper.y) / 2 == pytest.approx(-TILE_SIZE / 2)
@@ -396,7 +397,7 @@ def test_custom_signpost_uses_model_and_fits_long_label(tmp_path, monkeypatch):
     model_path = exploration_page.SIGNPOST_MODEL.with_name("treasure_chest.egg")
     monkeypatch.setattr(exploration_page, "SIGNPOST_MODEL", model_path)
     monkeypatch.setattr(
-        exploration_page,
+        signposts,
         "ENCOUNTER_SIGNPOSTS",
         (
             ("rocks_fall", "A very long warning about falling rocks", (-2, 1), 90),
@@ -409,7 +410,7 @@ def test_custom_signpost_uses_model_and_fits_long_label(tmp_path, monkeypatch):
     page = None
     try:
         ui = gui.GuiRoot(base)
-        page = ExplorationPage(base, ui, GameSession(Party()), texture_paths=textures)
+        page = ExplorationPage(base, ui, connect(room_session()), texture_paths=textures)
         sign = page._room.find("**/signpost-rocks_fall")
         assert tuple(sign.getPos()) == pytest.approx((3, 76, 0))
         assert sign.getH() == pytest.approx(90)

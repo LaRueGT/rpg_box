@@ -1,23 +1,14 @@
 """UI navigation, page lifetime, and the optional test-page workflow."""
 
 import sys
-from copy import deepcopy
 
+from protocol import requests
 from ui.pages import chargen_page
 from ui.pages import cover_page
 from ui.pages import main_menu_page
 from ui.pages import narrative_page
 from ui.pages import slideshow
 from ui.pages import test_pages_page
-from model.alignment import Alignment
-from model.character import Character
-from model.game_session import GameSession
-from model.inventory import Inventory
-from model.item import EquipmentSlot, Item, ItemType
-from model.pcclass import PCClass
-from model.race import Race
-from rules import adventure
-from rules import combat_rules, equipment_rules, leveling_rules
 from tools.generate_drawings import ensure_drawings
 from tools.generate_paper import ensure_paper
 from tools.generate_textures import ensure_textures
@@ -41,7 +32,11 @@ class UiFsm:
             self.request("Cover")
 
     def cover_play(self):
-        self.request("Main")
+        """Connect and sign in to the server before showing the main menu."""
+        if self.sign_in():
+            self.request("Main")
+        else:
+            self.cover_page.show_error(self.client_session.error)
 
     def cover_demo(self):
         self.request("Demo")
@@ -52,9 +47,7 @@ class UiFsm:
     def handle_chargen_cancel(self):
         self.request("Main")
 
-    def handle_chargen_done(self, character_obj):
-        print(f"Adding {character_obj.name} to recruitable list")
-        self.character_list.append(character_obj)
+    def handle_chargen_done(self):
         self.request("Main")
 
     def main_chargen(self):
@@ -76,6 +69,7 @@ class UiFsm:
         self.request("Main")
 
     def handle_main_done(self):
+        self.sign_out()
         sys.exit(0)
 
     def main_open_test_pages(self):
@@ -95,34 +89,14 @@ class UiFsm:
             return
 
         self._start_test_page_session()
+        if not self.client.send(requests.PrepareTestPage(state)).accepted:
+            return
         self._combat_return_state = None
         self.accept("f10", self.return_to_test_pages)
-        if state == "ChargenP2":
-            self._test_chargen_character = self._make_test_character()
-        elif state in ("MatteMenu", "Exploration", "Combat"):
-            self.game_session = GameSession(self.adventure_party)
-            if state in ("Exploration", "Combat"):
-                while len(self.adventure_party.members) < 4:
-                    character = self._make_test_character()
-                    character.name = (
-                        f"Test Adventurer {len(self.adventure_party.members) + 1}"
-                    )
-                    self._complete_test_character(character)
-                    armor_name = ("Leather", "Chainmail", "Plate mail")[
-                        len(self.adventure_party.members) - 1
-                    ]
-                    armor = character.inventory.add(
-                        Item(armor_name, 0, item_type=ItemType.ARMOR)
-                    )
-                    equipment_rules.equip_item(
-                        character, armor, EquipmentSlot.BODY_ARMOR
-                    )
-                    self.character_list.append(character)
-                    self.adventure_party.members.append(character)
-                ensure_textures()
-                adventure.apply_choice(self.game_session, adventure.ENTER_ROOM_CHOICE)
-            if state == "Combat":
-                self._combat_return_state = "TestPages"
+        if state in ("Exploration", "Combat"):
+            ensure_textures()
+        if state == "Combat":
+            self._combat_return_state = "TestPages"
         self.request(state)
 
     def handle_test_pages_back(self):
@@ -141,130 +115,15 @@ class UiFsm:
         self.request("TestPages")
 
     def _start_test_page_session(self):
-        if self._test_page_original_state is None:
-            self._test_page_original_state = (
-                self.character_list,
-                self.adventure_party,
-                self.game_session,
-            )
-            (
-                self.character_list,
-                self.adventure_party,
-                self.game_session,
-            ) = deepcopy(self._test_page_original_state)
+        if self.client is not None:
+            self.client.send(requests.PrepareTestPage("Main"))
         self._test_page_active = True
-        self._ensure_test_page_data()
 
     def _restore_test_page_session(self):
-        if self._test_page_original_state is not None:
-            (
-                self.character_list,
-                self.adventure_party,
-                self.game_session,
-            ) = self._test_page_original_state
-            self._test_page_original_state = None
+        if self._test_page_active and self.client is not None:
+            self.client.send(requests.RestoreTestSandbox())
         self._test_page_active = False
         self._combat_return_state = None
-        self._test_chargen_character = None
-
-    def _ensure_test_page_data(self):
-        for member in self.adventure_party.members:
-            if member not in self.character_list:
-                self.character_list.append(member)
-        if not self.character_list:
-            self.character_list.append(self._make_test_character())
-        if not self.adventure_party.members:
-            self.adventure_party.members.append(self.character_list[0])
-        if not any(
-            character not in self.adventure_party.members
-            for character in self.character_list
-        ):
-            reserve_character = self._make_test_character()
-            reserve_character.name = "Test Reserve"
-            self.character_list.append(reserve_character)
-        for character in self.character_list:
-            self._complete_test_character(character)
-        self.game_session.party = self.adventure_party
-
-    @staticmethod
-    def _make_test_character():
-        character = Character()
-        character.name = "Test Adventurer"
-        character.gold = 20
-        character.strength = 14
-        character.intelligence = 12
-        character.wisdom = 12
-        character.dexterity = 13
-        character.constitution = 14
-        character.charisma = 12
-        character.char_race = Race.Human
-        character.gender = "Female"
-        character.char_classes = [PCClass.Fighter]
-        character.char_alignment = Alignment.Lawful
-        character.level = [1]
-        character.exp_factor = [1]
-        character.exp_amount = [0]
-        character.thaco = 19
-        character.attack_values = combat_rules.get_attack_values(character.thaco)
-        character.max_hp = 8
-        character.hp_fraction = 0
-        leveling_rules.update_saving_throws(character)
-        character.inventory.add(Item("Dagger", 10, 3, ItemType.WEAPON))
-        return character
-
-    @classmethod
-    def _complete_test_character(cls, character):
-        for attribute, fallback in (
-            ("strength", 14),
-            ("intelligence", 12),
-            ("wisdom", 12),
-            ("dexterity", 13),
-            ("constitution", 14),
-            ("charisma", 12),
-        ):
-            value = getattr(character, attribute, None)
-            if not isinstance(value, (int, float)) or value <= 0:
-                setattr(character, attribute, fallback)
-        if not getattr(character, "name", None):
-            character.name = "Test Adventurer"
-        if getattr(character, "char_race", None) is None:
-            character.char_race = Race.Human
-        if getattr(character, "char_alignment", None) is None:
-            character.char_alignment = Alignment.Lawful
-        if getattr(character, "gender", None) is None:
-            character.gender = "Female"
-        if not getattr(character, "char_classes", None):
-            character.char_classes = [PCClass.Fighter]
-        if not getattr(character, "level", None):
-            character.level = [1] * len(character.char_classes)
-        while len(character.level) < len(character.char_classes):
-            character.level.append(1)
-        if not getattr(character, "exp_factor", None):
-            character.exp_factor = [1] * len(character.char_classes)
-        if not getattr(character, "exp_amount", None):
-            character.exp_amount = [0] * len(character.char_classes)
-        if not isinstance(getattr(character, "thaco", None), int):
-            character.thaco = 19
-        try:
-            character.attack_values = combat_rules.get_attack_values(character.thaco)
-        except KeyError:
-            character.thaco = 19
-            character.attack_values = combat_rules.get_attack_values(character.thaco)
-        if (
-            not isinstance(getattr(character, "max_hp", None), (int, float))
-            or character.max_hp <= 0
-        ):
-            character.max_hp = 8
-        if not hasattr(character, "hp_fraction"):
-            character.hp_fraction = 0
-        inventory = getattr(character, "inventory", None)
-        if inventory is None or not hasattr(inventory, "add"):
-            inventory = Inventory(owner=character)
-            character.inventory = inventory
-        inventory.owner = character
-        if not inventory.items:
-            inventory.add(Item("Dagger", 10, 3, ItemType.WEAPON))
-        leveling_rules.update_saving_throws(character)
 
     def enterIntro(self):
         self._sheet_assets_ready = False
@@ -338,13 +197,13 @@ class UiFsm:
         self.accept("begin_adventuring_button_pressed", self.main_begin_adventuring)
         if ENABLE_TEST_PAGES:
             self.accept("test_pages_requested", self.main_open_test_pages)
+        self.client.refresh()
         self.main_menu = main_menu_page.MainMenu(
             self.base_window,
             self.ui,
-            self.character_list,
+            self.client,
             enable_test_pages=ENABLE_TEST_PAGES,
         )
-        self.main_menu.party = self.adventure_party
         self.main_menu.display_main_menu()
 
     def exitMain(self):
@@ -382,7 +241,9 @@ class UiFsm:
     def enterChargen(self):
         self.accept("chargen_continue", self.handle_chargen_continue)
         self.accept("chargen_cancel", self.handle_chargen_cancel)
-        self.chargen_screen = chargen_page.Chargen(self.base_window, self.ui)
+        self.chargen_screen = chargen_page.Chargen(
+            self.base_window, self.ui, self.client
+        )
         self.chargen_screen.display_first_page()
 
     def exitChargen(self):
@@ -392,13 +253,10 @@ class UiFsm:
         self.ui.clear_gui()
 
     def enterChargenP2(self):
-        character_data = self._test_chargen_character
-        if character_data is None:
-            character_data = self.chargen_screen.new_char
         self.accept("chargen_done", self.handle_chargen_done)
         self.accept("chargen_cancel", self.handle_chargen_cancel)
         self.chargen_screen = chargen_page.Chargen(
-            self.base_window, self.ui, character_data
+            self.base_window, self.ui, self.client, second_page=True
         )
         self.chargen_screen.display_second_page()
 

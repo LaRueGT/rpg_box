@@ -87,12 +87,26 @@ def validate_encumbrance(character):
 def transfer_item(source, target, item, container=None):
     if item not in source.inventory.items:
         raise EquipmentError("item is not in the source inventory")
-    source.inventory.remove(item)
+    inventory = source.inventory
+    saved = (
+        list(inventory.items),
+        dict(inventory.equipped),
+        {holder: list(contents) for holder, contents in inventory.container_contents.items()},
+        set(inventory.item_hands),
+    )
+    in_hands = container is None and getattr(item, "is_large_container", False)
+    inventory.remove(item)
     try:
-        target.inventory.add(item, container=container)
-        validate_encumbrance(target)
+        target.inventory.add(item, container=container, in_hands=in_hands)
+        try:
+            validate_encumbrance(target)
+        except Exception:
+            target.inventory.remove(item)
+            raise
     except Exception:
-        source.inventory.add(item)
+        # Put the item back exactly where it was.
+        (inventory.items, inventory.equipped,
+         inventory.container_contents, inventory.item_hands) = saved
         raise
 
 

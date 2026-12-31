@@ -10,12 +10,6 @@ from direct.showbase.MessengerGlobal import messenger
 from direct.task import Task
 from panda3d.core import Filename, Point2, Point3, TransparencyAttrib
 
-from rules import adventure
-from rules.combat_spawning import (
-    enemy_spawn_positions,
-    party_spawn_positions,
-    tactical_square_cell,
-)
 from ui.layout import LayoutLoader, ui_layout_values
 from ui.pages.exploration_page import RoomViewportMixin, TILE_SIZE
 
@@ -34,6 +28,18 @@ CUTAWAY_ALPHA = .4
 PLAYER_MODELS = frozenset(("fighter", "thief", "wizard", "cleric"))
 MODEL_DIR = Path(__file__).resolve().parents[3] / "assets" / "models"
 LAYOUT_TASK_IDS = count()
+SQUARES_PER_CELL = 2
+
+
+def tactical_square_cell(square):
+    """Return the one-based map cell containing a zero-based tactical square."""
+    x, y = square
+    return x // SQUARES_PER_CELL + 1, y // SQUARES_PER_CELL + 1
+
+
+def _cell_position(cell):
+    position = getattr(cell, "position", None)
+    return position if position is not None else (cell.x, cell.y)
 
 
 class CombatPage(DirectObject, RoomViewportMixin):
@@ -47,9 +53,12 @@ class CombatPage(DirectObject, RoomViewportMixin):
     PANEL_GAP = .035
     SCREEN_MARGIN = .06
 
-    def __init__(self, base, ui, session, scene=None, texture_paths=None):
+    def __init__(self, base, ui, client, scene=None, texture_paths=None):
         DirectObject.__init__(self)
-        self.base_window, self.ui, self.session = base, ui, session
+        self.base_window, self.ui, self.client = base, ui, client
+        combat = client.combat_view()
+        if combat is None or combat.map is None:
+            raise RuntimeError("The server did not provide a combat view.")
         self.selected_member_index = 0
         self._destroyed = False
         self._combat_log = ""
@@ -57,8 +66,12 @@ class CombatPage(DirectObject, RoomViewportMixin):
         self._button_instances = []
         self._layout_aspect = None
         self._framing_aspect = None
-        self._combat_map = adventure.FIRST_ROOM_MAP
-        self._prepare_spawn_positions()
+        self._combat = combat
+        self._combat_map = combat.map
+        self._position = combat.position
+        self._party = combat.party
+        self._party_spawn_squares = combat.party_squares
+        self._opponent_square = combat.opponent_square
         self._layout_task_name = f"combat-layout-{next(LAYOUT_TASK_IDS)}"
         values = ui_layout_values(ui)
         values.update({"base_window": base, **self._layout_values(base.getAspectRatio())})
@@ -72,8 +85,8 @@ class CombatPage(DirectObject, RoomViewportMixin):
         self.buttons = self.widgets["buttons"]
         self.story_label = None
         self._init_room_viewport(base, ui, texture_paths, self.viewport_frame,
-                                 self.VIEWPORT_LAYOUT)
-        self._background_floor = self._build_background_floor(session.position)
+                                 self.VIEWPORT_LAYOUT, combat.map)
+        self._background_floor = self._build_background_floor(self._position)
         self._party_tokens = []
         self._opponent_token = None
         self._cutaway_walls = []
@@ -214,7 +227,7 @@ class CombatPage(DirectObject, RoomViewportMixin):
         return clipped
 
     def _projected_cell_area(self, cell):
-        center_x, center_y = self._cell_center(cell.position)
+        center_x, center_y = self._cell_center(_cell_position(cell))
         half_tile = TILE_SIZE / 2
         polygon = [
             Point3(center_x + x_offset, center_y + y_offset, 0)
@@ -255,7 +268,7 @@ class CombatPage(DirectObject, RoomViewportMixin):
 
     def _camera_target_is_framed(self, target):
         self._set_camera_target(target)
-        center_x, center_y = self._cell_center(self.session.position)
+        center_x, center_y = self._cell_center(self._position)
         half_tile = TILE_SIZE / 2
         active_cell = [
             Point3(center_x + x_offset, center_y + y_offset, 0)
@@ -289,7 +302,7 @@ class CombatPage(DirectObject, RoomViewportMixin):
         return True
 
     def _choose_camera_target(self):
-        origin = self._cell_center(self.session.position)
+        origin = self._cell_center(self._position)
         candidates = {origin}
         steps = int(CAMERA_PAN_RANGE / CAMERA_PAN_STEP)
         for x_step in range(-steps, steps + 1):
@@ -297,7 +310,7 @@ class CombatPage(DirectObject, RoomViewportMixin):
                 candidates.add((origin[0] + x_step * CAMERA_PAN_STEP,
                                 origin[1] + y_step * CAMERA_PAN_STEP))
         for cell in self._combat_map.cells:
-            center = self._cell_center(cell.position)
+            center = self._cell_center(_cell_position(cell))
             if math.dist(center, origin) <= CAMERA_PAN_RANGE:
                 candidates.add(center)
 
@@ -331,7 +344,7 @@ class CombatPage(DirectObject, RoomViewportMixin):
         )
 
     def _configure_camera(self):
-        self._set_camera_target(self._cell_center(self.session.position))
+        self._set_camera_target(self._cell_center(self._position))
         self._sync_camera_fov()
 
     def _make_cutaway_walls(self):
@@ -358,16 +371,6 @@ class CombatPage(DirectObject, RoomViewportMixin):
             center_y + (square[1] % 2 - .5) * GRID_SIZE,
         )
 
-    def _prepare_spawn_positions(self):
-        members = self.session.party.members or [None]
-        self._party_spawn_squares = party_spawn_positions(
-            self._combat_map, self.session.position, self.session.facing, len(members)
-        )
-        self._enemy_spawn_squares = enemy_spawn_positions(
-            self._combat_map, self._party_spawn_squares, enemy_count=1
-        )
-        self._opponent_square = self._enemy_spawn_squares[0]
-
     @staticmethod
     def _heading_toward(source, target):
         dx = target[0] - source[0]
@@ -376,9 +379,7 @@ class CombatPage(DirectObject, RoomViewportMixin):
 
     def _build_tokens(self):
         # These sample figures illustrate the test view; they are not rules-owned combatants.
-        members = self.session.party.members or [None]
-        if len(self._party_spawn_squares) != len(members):
-            self._prepare_spawn_positions()
+        members = self._party or (None,)
         for index, member in enumerate(members):
             name = getattr(member, "name", None) or "Party"
             model_name = getattr(member, "model", "fighter")
@@ -458,7 +459,7 @@ class CombatPage(DirectObject, RoomViewportMixin):
         self.story_frame.verticalScroll["value"] = 0
 
     def _refresh_member_details(self):
-        members = self.session.party.members
+        members = self._party
         if not members:
             self.selected_member_index = 0
             self.member_label["text"] = "No party member selected\nAC —   HP —/—"
@@ -466,14 +467,16 @@ class CombatPage(DirectObject, RoomViewportMixin):
         self.selected_member_index = min(self.selected_member_index, len(members) - 1)
         member = members[self.selected_member_index]
         name = getattr(member, "name", None) or "Unnamed"
-        armor_class = getattr(member, "armor_class", "—")
+        armor_class = getattr(member, "armor_class", None)
+        if armor_class is None:
+            armor_class = "—"
         current_hp = getattr(member, "current_hp", None)
         max_hp = getattr(member, "max_hp", None)
         hp = f"{current_hp}/{max_hp}" if current_hp is not None and max_hp is not None else "—/—"
         self.member_label["text"] = f"{name}\nAC {armor_class}   HP {hp}"
 
     def _select_member(self, offset):
-        members = self.session.party.members
+        members = self._party
         if not members:
             self._refresh_member_details()
             return

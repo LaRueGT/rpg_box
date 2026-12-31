@@ -1,4 +1,4 @@
-"""Shared dice mechanics and the rule that only `rules.dice` owns randomness."""
+"""Shared dice mechanics and the rule that only `rules.dice` owns gameplay randomness."""
 
 import ast
 from pathlib import Path
@@ -9,6 +9,7 @@ from model.character import Character
 from model.encounter import RollOutcome
 from model.pcclass import PCClass
 from rules import character_creation, combat_rules, dice, leveling_rules
+from ui import variants
 
 
 SRC = Path(__file__).resolve().parents[1] / "src"
@@ -36,7 +37,7 @@ def test_only_dice_rules_import_a_random_source():
     offenders = []
     for path in SRC.rglob("*.py"):
         relative = path.relative_to(SRC).as_posix()
-        if relative.startswith("tools/") or relative == "rules/dice.py":
+        if relative.startswith("tools/") or relative in ("rules/dice.py", "ui/variants.py"):
             continue
         for module in _imported_modules(path):
             if module.split(".")[0] in ("random", "secrets") or module.startswith(
@@ -138,8 +139,8 @@ def test_coin_flip():
 
 def test_variants_do_not_consume_gameplay_rolls(monkeypatch):
     monkeypatch.setattr(dice, "default_roll_die", no_roll)
-    assert 1 <= dice.variant_number(5) <= 5
-    assert dice.pick_variant(["a", "b"]) in ("a", "b")
+    assert 1 <= variants.variant_number(5) <= 5
+    assert variants.pick_variant(["a", "b"]) in ("a", "b")
 
 
 def test_character_rules_accept_injected_rolls():

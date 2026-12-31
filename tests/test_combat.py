@@ -8,6 +8,8 @@ import pytest
 from panda3d.core import (GeomVertexReader, OrthographicLens, PerspectiveLens,
                           PNMImage, Point2, Point3, loadPrcFileData)
 
+from client_support import connect
+from model.character import Character
 from model.game_session import GameSession
 from model.party import Party
 from rules import adventure
@@ -17,14 +19,19 @@ from ui import gui
 from ui.pages.combat_page import CombatPage, GRID_SPAN
 
 
-def make_session(position):
+def make_client(position, empty=False):
     party = Party()
-    party.members.extend(
-        SimpleNamespace(name=f"Test Adventurer {index}", armor_class=12,
-                        current_hp=8, max_hp=8, model=model)
-        for index, model in enumerate(("fighter", "thief", "wizard", "cleric"), 1)
-    )
-    return GameSession(party, area_id=adventure.FIRST_ROOM_ID, position=position)
+    characters = []
+    if not empty:
+        for index, model in enumerate(("fighter", "thief", "wizard", "cleric"), 1):
+            character = Character()
+            character.name = f"Test Adventurer {index}"
+            character.model = model
+            character.max_hp = 8
+            party.members.append(character)
+            characters.append(character)
+    session = GameSession(party, area_id=adventure.FIRST_ROOM_ID, position=position)
+    return connect(session, characters)
 
 
 def test_combat_page_uses_placeholder_for_an_empty_party(tmp_path):
@@ -33,14 +40,15 @@ def test_combat_page_uses_placeholder_for_an_empty_party(tmp_path):
     base = ShowBase()
     page = None
     try:
-        session = make_session((2, 1))
-        session.party.members.clear()
-        page = CombatPage(base, gui.GuiRoot(base), session, texture_paths=textures)
+        page = CombatPage(
+            base, gui.GuiRoot(base), make_client((2, 1), empty=True),
+            texture_paths=textures,
+        )
         page.display()
 
         assert len(page._party_tokens) == 1
         assert page._party_tokens[0].getTag("combatant") == "Party"
-        assert len(page._enemy_spawn_squares) == 1
+        assert page._opponent_square is not None
         assert page._opponent_token.getTag("model") == "goblin_guard"
         assert "No party member selected" in page.member_label["text"]
     finally:
@@ -58,10 +66,8 @@ def test_combat_page_builds_tactical_view_and_releases_resources(tmp_path, posit
     listener = DirectObject()
     try:
         ui = gui.GuiRoot(base)
-        session = make_session(position)
         page = CombatPage(
-            base, ui, session, scene=adventure.scene_for_session(session),
-            texture_paths=textures,
+            base, ui, make_client(position), texture_paths=textures,
         )
         page.display()
         lens = page._camera.node().getLens()
@@ -276,8 +282,10 @@ def test_combat_page_builds_tactical_view_and_releases_resources(tmp_path, posit
         assert_party_models_are_framed()
         assert page._framing_aspect == pytest.approx(portrait_lens.getAspectRatio())
 
-        del session.party.members[0].model
-        session.party.members[1].model = "invalid"
+        party = list(page._party)
+        party[0] = SimpleNamespace(name=party[0].name)
+        party[1] = SimpleNamespace(name=party[1].name, model="invalid")
+        page._party = tuple(party)
         page._build_tokens()
         assert [token.getTag("model") for token in page._party_tokens[-4:]] == [
             "fighter", "fighter", "wizard", "cleric",
@@ -302,7 +310,7 @@ def test_combat_camera_pan_prefers_walkable_floor_near_party(tmp_path, position)
     base = ShowBase()
     page = None
     try:
-        page = CombatPage(base, gui.GuiRoot(base), make_session(position),
+        page = CombatPage(base, gui.GuiRoot(base), make_client(position),
                           texture_paths=textures)
         selected_target = page._camera_target
         party_target = page._cell_center(position)
@@ -330,7 +338,7 @@ def test_combat_camera_scores_only_actual_walkable_cells(tmp_path):
     base = ShowBase()
     page = None
     try:
-        page = CombatPage(base, gui.GuiRoot(base), make_session((2, 1)),
+        page = CombatPage(base, gui.GuiRoot(base), make_client((2, 1)),
                           texture_paths=textures)
         page._set_camera_target(page._cell_center((2, 4)))
         left = SimpleNamespace(position=(1, 4))
@@ -350,9 +358,9 @@ def test_combat_camera_falls_back_to_party_center_when_view_is_too_narrow(tmp_pa
     base = ShowBase()
     page = None
     try:
-        page = CombatPage(base, gui.GuiRoot(base), make_session((2, 1)),
+        page = CombatPage(base, gui.GuiRoot(base), make_client((2, 1)),
                           texture_paths=textures)
-        party_target = page._cell_center(page.session.position)
+        party_target = page._cell_center(page._position)
         page._camera.node().getLens().setFov(5, 5)
         assert page._choose_camera_target() == party_target
     finally:
@@ -367,7 +375,7 @@ def test_combat_background_floor_covers_outside_map_without_grid(tmp_path):
     base = ShowBase()
     page = None
     try:
-        page = CombatPage(base, gui.GuiRoot(base), make_session((2, 1)),
+        page = CombatPage(base, gui.GuiRoot(base), make_client((2, 1)),
                           texture_paths=textures)
         background = page._background_floor
         grid_input = background.getShaderInput("floor_grid")
@@ -414,8 +422,8 @@ def test_combat_floor_material_grid_tracks_tile_edges_and_midpoints(tmp_path):
     base = ShowBase()
     page = None
     try:
-        session = make_session((2, 1))
-        page = CombatPage(base, gui.GuiRoot(base), session, texture_paths=textures)
+        page = CombatPage(base, gui.GuiRoot(base), make_client((2, 1)),
+                          texture_paths=textures)
         floor = next(node for node in page._room.getChildren()
                      if node.getName().startswith("floor-"))
         center = floor.getPos(base.render)
@@ -497,23 +505,24 @@ def test_combat_selection_and_empty_party_are_safe(tmp_path):
     base = ShowBase()
     page = None
     try:
-        session = make_session((2, 1))
-        session.party.members.clear()
-        page = CombatPage(base, gui.GuiRoot(base), session, texture_paths=textures)
+        page = CombatPage(
+            base, gui.GuiRoot(base), make_client((2, 1), empty=True),
+            texture_paths=textures,
+        )
         page.display()
         assert "No party" in page.member_label["text"]
-        session.party.members.extend(
+        page._party = tuple(
             SimpleNamespace(name=f"Test Adventurer {index}") for index in (1, 2)
         )
         page._refresh_member_details()
         assert "Test Adventurer 1" in page.member_label["text"]
         messenger.send("arrow_down")
         assert "Test Adventurer 2" in page.member_label["text"]
-        session.party.members[:] = [SimpleNamespace(name="Nameless")]
+        page._party = (SimpleNamespace(name="Nameless"),)
         page._refresh_member_details()
         assert "Nameless" in page.member_label["text"]
         assert "AC" in page.member_label["text"]
-        session.party.members.clear()
+        page._party = ()
         page._refresh_member_details()
         messenger.send("arrow_up")
         messenger.send("arrow_down")

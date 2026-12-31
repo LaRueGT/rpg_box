@@ -1,13 +1,11 @@
-import sys
 from direct.showbase.MessengerGlobal import messenger
 from direct.showbase.DirectObject import DirectObject
-from model import party
 
 from ui.layout import LayoutLoader, ui_layout_values
 
 
 class MainMenu(DirectObject):
-    def __init__(self, base, ui, character_list=None, enable_test_pages=False):
+    def __init__(self, base, ui, client, enable_test_pages=False):
         super().__init__()
         # setup
         self.base_window = base
@@ -32,8 +30,7 @@ class MainMenu(DirectObject):
         self.text_frame = self.widgets["text_frame"]
         self.cover_label = self.widgets["cover_label"]
         self.button_frame = self.widgets["button_frame"]
-        self.party: party.Party = party.Party()
-        self.recruitable_characters = character_list if character_list is not None else []
+        self.client = client
         self.test_pages_button = None
         self.accept('q', self.handle_quit_button)
         self.accept('escape', self.handle_quit_button)
@@ -43,7 +40,7 @@ class MainMenu(DirectObject):
     # button handlers
     def handle_quit_button(self):
         self.ignore('q')
-        sys.exit(0)
+        messenger.send("main_finished")
 
     def handle_create_button(self):
         print("create button pressed")
@@ -62,7 +59,7 @@ class MainMenu(DirectObject):
 
     def handle_play_button(self):
         print("play button pressed")
-        if self.party.members:
+        if self.client.state.party:
             messenger.send("begin_adventuring_button_pressed")
         else:
             self.cover_label["text"] = "Party Members\n\nAssign at least one character before beginning an adventure."
@@ -98,17 +95,10 @@ class MainMenu(DirectObject):
         members = "\n".join(
             "{:<24}{:>4}{:>8}".format(
                 member.name,
-                self._armor_class(member),
+                "-" if member.armor_class is None else member.armor_class,
                 member.current_hp,
             )
-            for member in self.party.members
+            for member in self.client.state.party
         )
         party_text = "Party Members\n\n" + heading
         self.cover_label['text'] = party_text + ("\n" + members if members else "\n(None selected)")
-
-    @staticmethod
-    def _armor_class(character):
-        try:
-            return character.armor_class
-        except (AttributeError, TypeError, ValueError):
-            return "-"

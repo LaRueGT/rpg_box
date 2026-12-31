@@ -1,61 +1,34 @@
-"""Rules for choosing the characters that make up the active party."""
+"""Rules for choosing the active party and removing characters from the roster."""
+
 from model.character import Character
 from model.party import Party
 
 
-class PartyRules:
-    """Keep party selection state separate from the party-assignment UI."""
-    MAX_PARTY_SIZE = 6
+MAX_PARTY_SIZE = 6
 
-    def __init__(
-        self,
-        available_characters: list[Character],
-        party: Party,
-        max_party_size: int = MAX_PARTY_SIZE,
-    ):
-        self.available_characters = list(available_characters)
-        self.party = party
-        self.max_party_size = max_party_size
-        self._selected = {
-            character: character in party.members
-            for character in self.available_characters
-        }
 
-        # A party loaded from elsewhere should not make the assignment screen
-        # exceed its limit.
-        selected = [
-            character for character in self.available_characters
-            if self._selected[character]
-        ]
-        for character in selected[self.max_party_size:]:
-            self._selected[character] = False
+def _check(roster: list[Character], chosen: list[Character]) -> None:
+    if len({id(character) for character in chosen}) != len(chosen):
+        raise ValueError("a character was chosen more than once")
+    if any(character not in roster for character in chosen):
+        raise ValueError("that character is not in the roster")
 
-    @property
-    def selected_characters(self) -> list[Character]:
-        return [
-            character for character in self.available_characters
-            if self._selected[character]
-        ]
 
-    @property
-    def selected_count(self) -> int:
-        return len(self.selected_characters)
+def assign_party(
+    roster: list[Character], party: Party, chosen: list[Character]
+) -> None:
+    """Replace the party's members, keeping roster order."""
+    _check(roster, chosen)
+    if len(chosen) > MAX_PARTY_SIZE:
+        raise ValueError(f"a party holds at most {MAX_PARTY_SIZE} characters")
+    party.members = [character for character in roster if character in chosen]
 
-    def is_selected(self, character: Character) -> bool:
-        return self._selected.get(character, False)
 
-    def set_selected(self, character: Character, selected: bool) -> bool:
-        """Set a character's selection, returning whether the change was kept."""
-        if character not in self._selected:
-            return False
-
-        if selected and not self._selected[character]:
-            if self.selected_count >= self.max_party_size:
-                return False
-
-        self._selected[character] = bool(selected)
-        return True
-
-    def apply_to_party(self) -> None:
-        """Commit the current selection to the model when leaving the page."""
-        self.party.members = self.selected_characters
+def delete_characters(
+    roster: list[Character], party: Party, chosen: list[Character]
+) -> None:
+    """Remove characters that are outside the active party."""
+    _check(roster, chosen)
+    if any(character in party.members for character in chosen):
+        raise ValueError("remove a character from the party before deleting it")
+    roster[:] = [character for character in roster if character not in chosen]

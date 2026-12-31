@@ -6,7 +6,6 @@ that is separate from menus and adventure routing.
 """
 
 from ui.pages import combat_page
-from rules import adventure
 
 
 class CombatFsm:
@@ -22,8 +21,7 @@ class CombatFsm:
         self.combat_page = combat_page.CombatPage(
             self.base_window,
             self.ui,
-            self.game_session,
-            scene=adventure.scene_for_session(self.game_session),
+            self.client,
         )
         self.combat_page.display()
 

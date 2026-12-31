@@ -59,3 +59,6 @@ class CoverMenu(DirectObject):
     def display_cover_menu(self):
         commit_date = latest_commit_date()
         self.cover_label.setText(f"RPG Box v0 {commit_date}" if commit_date else "RPG Box v0")
+
+    def show_error(self, message):
+        self.cover_label.setText(message)

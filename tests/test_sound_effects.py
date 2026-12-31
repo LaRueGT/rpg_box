@@ -8,7 +8,7 @@ from direct.gui.DirectGui import DirectButton
 from direct.showbase.ShowBase import ShowBase
 from panda3d.core import loadPrcFileData
 
-from rules.adventure import MovementResult
+from protocol.views import Outcome
 from tools.sounds.generate_sounds import generate_sounds
 from ui.gui import GuiRoot
 from ui.pages.exploration_page import ExplorationPage
@@ -122,7 +122,7 @@ def test_default_click_sound_is_used_by_direct_buttons():
 def test_footstep_selects_a_variation(monkeypatch):
     sounds = [Mock(), Mock()]
     ui = SimpleNamespace(footstep_sounds=sounds)
-    monkeypatch.setattr("rules.dice.variant_number", lambda count: 2)
+    monkeypatch.setattr("ui.variants.variant_number", lambda count: 2)
     GuiRoot.play_footstep(ui)
     sounds[0].play.assert_not_called()
     sounds[1].play.assert_called_once()
@@ -132,7 +132,7 @@ def test_footstep_selects_a_variation(monkeypatch):
 def test_dice_roll_selects_a_variation(monkeypatch):
     sounds = [Mock(), Mock()]
     ui = SimpleNamespace(dice_roll_sounds=sounds)
-    monkeypatch.setattr("rules.dice.variant_number", lambda count: 2)
+    monkeypatch.setattr("ui.variants.variant_number", lambda count: 2)
     GuiRoot.play_dice_roll(ui)
     sounds[0].play.assert_not_called()
     sounds[1].play.assert_called_once()
@@ -142,56 +142,53 @@ def test_dice_roll_selects_a_variation(monkeypatch):
 def test_coin_ting_selects_a_variation(monkeypatch):
     sounds = [Mock(), Mock()]
     ui = SimpleNamespace(coin_ting_sounds=sounds)
-    monkeypatch.setattr("rules.dice.variant_number", lambda count: 2)
+    monkeypatch.setattr("ui.variants.variant_number", lambda count: 2)
     GuiRoot.play_coin_ting(ui)
     sounds[0].play.assert_not_called()
     sounds[1].play.assert_called_once()
     GuiRoot.play_coin_ting(SimpleNamespace(coin_ting_sounds=[]))
 
 
+def _client(accepted=True, **outcome):
+    response = SimpleNamespace(
+        accepted=accepted, outcome=Outcome(**outcome), state=SimpleNamespace(scene={})
+    )
+    return SimpleNamespace(send=lambda request: response)
+
+
 @pytest.mark.parametrize(
-    "movement",
+    "client",
     [
-        MovementResult(),
-        MovementResult(exit_area_id="outside"),
-        MovementResult(encounter_id="door"),
+        _client(accepted=False),
+        _client(exit_available=True),
+        _client(encounter_started="door"),
     ],
 )
-def test_no_footstep_without_cell_change(monkeypatch, movement):
+def test_no_footstep_without_cell_change(client):
     ui = SimpleNamespace(play_footstep=Mock())
     page = SimpleNamespace(
-        session=object(),
+        client=client,
         ui=ui,
         _set_story=Mock(),
         prompt={},
         buttons=SimpleNamespace(clear_items=Mock()),
         _add_button=Mock(),
-        handle_choice=Mock(),
+        _leave_area=Mock(),
         _view_member=Mock(),
-    )
-    monkeypatch.setattr(
-        "ui.pages.exploration_page.adventure.move_forward", lambda session: movement
     )
     ExplorationPage._move_forward(page)
     ui.play_footstep.assert_not_called()
 
 
 @pytest.mark.parametrize("encounter", [None, "guard"])
-def test_footstep_on_cell_change_even_when_encounter_starts(monkeypatch, encounter):
+def test_footstep_on_cell_change_even_when_encounter_starts(encounter):
     ui = SimpleNamespace(play_footstep=Mock())
     page = SimpleNamespace(
-        session=object(),
+        client=_client(moved=True, encounter_started=encounter),
         ui=ui,
         _dismiss_exit_prompt=Mock(),
         _sync_view=Mock(),
         show_scene=Mock(),
-    )
-    monkeypatch.setattr(
-        "ui.pages.exploration_page.adventure.move_forward",
-        lambda session: MovementResult(moved=True, encounter_id=encounter),
-    )
-    monkeypatch.setattr(
-        "ui.pages.exploration_page.adventure.scene_for_session", lambda session: {}
     )
     ExplorationPage._move_forward(page)
     ui.play_footstep.assert_called_once()

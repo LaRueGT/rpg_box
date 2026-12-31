@@ -82,7 +82,8 @@ choice, which teleports the party to `(2, 1)` facing north and sets the
 
 `adventure.apply_choice()` keeps an older entry and exit path. Test Pages uses
 its entry, which follows the map's `start`. Its exit is offered only for an
-exterior doorway without an `encounter_id`.
+exterior doorway without an `encounter_id`, and the server accepts it only
+while the party faces that doorway.
 
 ## Choices and effects
 
@@ -120,7 +121,7 @@ the encounter. It returns `False` for an unknown choice. `teleport` and
 `set_flag` apply in authored order before the other effects. Invalid rolls leave
 session state unchanged. `Damage`, `ItemReward`, `Recruit`, and `Combat` load
 successfully but raise `NotImplementedError` when chosen, before any effects or
-treasure rolls are applied. `adventure_fsm.py` does not handle that error, so keep
+treasure rolls are applied. The server logs that error and rejects the choice, so keep
 these effects out of playable content. A choice branch's own dice must be rolled
 to select the branch before unsupported effects can be detected.
 
@@ -134,9 +135,9 @@ Each entry rolls independently; matching entries produce fresh `Item` instances.
 `choice_effects` returns `OpenTreasure` unchanged and does not roll the table.
 
 A treasure effect sets `session.pending_treasure` to the resulting list,
-including an empty list. `None` means no pending distribution. The caller should
-route to distribution whenever the field is not `None`, retain the list during
-resume, and set it to `None` only after distribution. Opening another treasure
+including an empty list. `None` means no pending distribution. `adventure_flow.py`
+reports the distribution phase whenever the field is not `None`, retains the list
+during resume, and sets it to `None` only after distribution. Opening another treasure
 while it is non-`None` raises `ValueError` without changing the session.
 
 For a `once` encounter, the same list is also kept in
@@ -149,7 +150,7 @@ items and gold, and sharing pooled gold within carrying limits. Pooled items
 join the treasure list. `Leave remaining` or `Esc` ends distribution. Items left
 behind stay in a `once` encounter's contents and are lost for a repeatable one.
 The screen has no route to the main menu; if a pending distribution does exist
-when adventuring resumes, `adventure_fsm.py` reopens it.
+when adventuring resumes, the server reopens it.
 
 ## Shops
 
@@ -164,7 +165,11 @@ in a shop moves it to the selected member, and `Share gold` divides it again.
 
 Magic items can be authored with `magical: true` and `identified: false`.
 Appraisal sets `identified`, but the item screen does not yet use either field
-to hide names or values.
+to hide names. The server sends prices only for shop stock and reveals an
+owned item's value through appraisal.
+
+`src/rules/inventory_rules.py` holds the take, equip, drop, give, trade, pool,
+and share actions behind the item screen.
 
 ## Drama rolls
 
@@ -209,8 +214,12 @@ All encounter rolls and chance checks go through `src/rules/dice.py`; see
 - `src/rules/encounters/shared.py` holds the default entry and resolution
   behavior, `choice_effects`, and the `teleport` and `set_flag` effects.
 - `src/rules/adventure.py` triggers encounters from movement and search.
-- `src/adventure_fsm.py` chooses the screen to show and hosts the drama-roll
-  dialog.
+- `src/rules/adventure_flow.py` derives the adventure phase and resumes play
+  after an encounter.
+- `src/server/` validates requests and sends clients a view of the encounter
+  (see `docs/client_server.md`).
+- `src/adventure_fsm.py` shows the screen for that phase and hosts the
+  drama-roll dialog.
 
 Each remaining effect belongs to one subtype module and runs there whichever
 subtype authored it:

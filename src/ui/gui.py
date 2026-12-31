@@ -17,8 +17,8 @@ from panda3d.core import (
     TransparencyAttrib,
 )
 
-from rules import dice
 from tools.sounds.generate_sounds import generate_sounds
+from ui import variants
 
 
 _ACTION_BAR_TASK_IDS = count()
@@ -33,7 +33,7 @@ def asset_path(name):
 
 
 def drawing_options(kind):
-    index = dice.variant_number(5)
+    index = variants.variant_number(5)
     return dict(
         boxImage=(
             asset_path(f"ui/hand_{kind}_empty_{index}.png"),
@@ -318,15 +318,15 @@ class GuiRoot:
 
     def play_footstep(self):
         if self.footstep_sounds:
-            dice.pick_variant(self.footstep_sounds).play()
+            variants.pick_variant(self.footstep_sounds).play()
 
     def play_dice_roll(self):
         if self.dice_roll_sounds:
-            dice.pick_variant(self.dice_roll_sounds).play()
+            variants.pick_variant(self.dice_roll_sounds).play()
 
     def play_coin_ting(self):
         if self.coin_ting_sounds:
-            dice.pick_variant(self.coin_ting_sounds).play()
+            variants.pick_variant(self.coin_ting_sounds).play()
 
     def make_label(
         self,

@@ -16,8 +16,9 @@ Run the tests from the project root with `uv run pytest`.
 
 ## Project layout
 
-- `src/master_fsm.py` owns the application state and combines three groups of screens: menus, character creation, and test pages in `src/ui_fsm.py`; party, inventory, exploration, and encounters in `src/adventure_fsm.py`; and the combat test view in `src/combat_fsm.py`.
-- `src/model/` and `src/rules/` hold game state and rules without depending on Panda3D. Encounter rules live in `src/rules/encounters/`.
+- The game is split into a client and an in-process server that exchange requests and responses through `src/protocol/`, `src/server/`, and `src/client/` (see `docs/client_server.md`).
+- `src/master_fsm.py` holds the client connection and combines three groups of screens: menus, character creation, and test pages in `src/ui_fsm.py`; party, inventory, exploration, and encounters in `src/adventure_fsm.py`; and the combat test view in `src/combat_fsm.py`.
+- `src/model/` and `src/rules/` hold server-side game state and rules without depending on Panda3D. Encounter rules live in `src/rules/encounters/`.
 - `src/ui/` holds pages, widgets, and XML layouts (see `docs/data_driven_ui.md`).
 - `src/tools/` generates textures, sounds, and other art.
 - `data/` holds the map, encounters, and reference tables.
@@ -35,7 +36,7 @@ Git and repository history must be available when running the game; otherwise th
 
 ## Page testing
 
-`ENABLE_TEST_PAGES` in `src/ui_fsm.py` is currently `True`. This enables the `[X] test pages` button on the main menu and start directly at the main menu. The test picker opens each existing game page with generic character, party, inventory, and adventure data where needed. Press `F10` from a test page to return to the picker; page-test changes are isolated from the normal game session. Set the flag back to `False` to hide and disable the test-page controls and restore the intro and cover startup flow.
+`ENABLE_TEST_PAGES` in `src/ui_fsm.py` is currently `True`. This enables the `[X] test pages` button on the main menu and start directly at the main menu. The test picker asks the server to fill a disposable sandbox with generic character, party, inventory, and adventure data where needed. Press `F10` from a test page to return to the picker; page-test changes are isolated from the normal game session. Set the flag back to `False` to hide and disable the test-page controls and restore the intro and cover startup flow.
 
 ## 3D exploration controls
 

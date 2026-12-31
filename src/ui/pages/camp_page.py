@@ -2,16 +2,18 @@
 
 from direct.showbase.MessengerGlobal import messenger
 
-from rules import camp_rules, time_rules
+from protocol.requests import Rest
 from ui.pages.matte_menu_page import MatteMenu
 
 
 CAMP_ART = "assets/scenes/stone_doorway.png"
+MINUTE = 60
+HOUR = 60 * MINUTE
 
 
 def _duration_text(seconds):
-    hours, remainder = divmod(seconds, time_rules.HOUR)
-    minutes = remainder // time_rules.MINUTE
+    hours, remainder = divmod(seconds, HOUR)
+    minutes = remainder // MINUTE
     parts = []
     if hours:
         parts.append(f"{hours} hour{'' if hours == 1 else 's'}")
@@ -23,12 +25,13 @@ def _duration_text(seconds):
 class CampPage(MatteMenu):
     """Offer the camp actions and show the outcome of resting."""
 
-    def __init__(self, base, ui, session, selected_member_index=0):
+    def __init__(self, base, ui, client, selected_member_index=0):
         text = "The party makes camp."
-        if camp_rules.is_safe_rest_area(session):
+        camp = client.state.camp
+        if camp is not None and camp.safe:
             text += " This is a safe place to rest."
         super().__init__(
-            base, ui, session, scene={"pages": [{"art": CAMP_ART, "text": text}]}
+            base, ui, client, scene={"pages": [{"art": CAMP_ART, "text": text}]}
         )
         self.selected_member_index = selected_member_index
 
@@ -49,11 +52,12 @@ class CampPage(MatteMenu):
         self._set_story("Saving the adventure is not available yet.")
 
     def _rest(self):
-        result = camp_rules.rest(self.session)
-        if result.encounter_id is not None:
-            messenger.send("encounter_started", [result.encounter_id])
+        response = self.client.send(Rest())
+        if not response.accepted:
             return
-        if not result.rested:
+        result = response.outcome
+        if result.encounter_started is not None:
+            messenger.send("encounter_started", [result.encounter_started])
             return
         self._refresh_party_panel()
         self.status_label["text"] = self._status_text()
@@ -63,7 +67,7 @@ class CampPage(MatteMenu):
             else "Everyone is in full health."
         )
         self._set_story(
-            f"The party rests for {_duration_text(result.seconds)}. {outcome}"
+            f"The party rests for {_duration_text(result.rest_seconds)}. {outcome}"
         )
 
     def handle_back(self):

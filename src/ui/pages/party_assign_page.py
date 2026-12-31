@@ -1,21 +1,30 @@
 from direct.showbase.DirectObject import DirectObject
 from direct.showbase.MessengerGlobal import messenger
-from rules.party_rules import PartyRules
+
+from protocol.requests import AssignParty
 
 from ui.layout import LayoutLoader, ui_layout_values
 
 
 class PartyAssign(DirectObject):
-    def __init__(
-        self, base, ui, character_list, party_obj
-    ):
+    def __init__(self, base, ui, client):
         super().__init__()
         self.base_window = base
         self.ui = ui
-        self.party_rules = PartyRules(character_list, party_obj)
+        self.client = client
+        state = client.state
+        self.characters = state.roster
+        self.max_party_size = state.max_party_size
+        in_party = {member.id for member in state.party}
+        # The selection stays local until leaving the page submits it.
+        self.selected_ids = {
+            char.id for char in self.characters if char.id in in_party
+        }
+        for char_id in self._ordered_selection()[self.max_party_size:]:
+            self.selected_ids.discard(char_id)
         self.check_buttons = {}
         values = ui_layout_values(ui)
-        values["character_rows"] = max(1, (len(character_list) + 2) // 3)
+        values["character_rows"] = max(1, (len(self.characters) + 2) // 3)
         self.layout = LayoutLoader(
             self, ui, values=values,
             handlers={
@@ -31,8 +40,8 @@ class PartyAssign(DirectObject):
 
     def display_party_assign(self):
         # Clear previous frame if necessary
-        for i, char in enumerate(self.party_rules.available_characters):
-            is_in_party = self.party_rules.is_selected(char)
+        for i, char in enumerate(self.characters):
+            is_in_party = self.is_selected(char.id)
             instance_name = f"character_{i}"
             self.widgets.update(
                 self.layout.instantiate_template(
@@ -40,20 +49,32 @@ class PartyAssign(DirectObject):
                     values={
                         "character_name": char.name,
                         "is_selected": is_in_party,
-                        "callback_args": [char],
+                        "callback_args": [char.id],
                         "row": i // 3,
                         "column": i % 3,
                     },
                 )
             )
             cb = self.widgets[f"{instance_name}.check_button"]
-            self.check_buttons[char] = cb
+            self.check_buttons[char.id] = cb
 
-    def handle_check(self, status, char):
-        accepted = self.party_rules.set_selected(char, status)
-        if not accepted:
-            self.check_buttons[char]['indicatorValue'] = False
+    def _ordered_selection(self):
+        return tuple(char.id for char in self.characters if char.id in self.selected_ids)
+
+    def is_selected(self, char_id):
+        return char_id in self.selected_ids
+
+    def handle_check(self, status, char_id):
+        if not status:
+            self.selected_ids.discard(char_id)
+        elif self.is_selected(char_id) or len(self.selected_ids) < self.max_party_size:
+            self.selected_ids.add(char_id)
+        else:
+            self.check_buttons[char_id]['indicatorValue'] = False
 
     def handle_back(self):
-        self.party_rules.apply_to_party()
-        messenger.send("main_menu_requested")
+        response = self.client.send(AssignParty(self._ordered_selection()))
+        if response.accepted:
+            messenger.send("main_menu_requested")
+        else:
+            self.label["text"] = response.error

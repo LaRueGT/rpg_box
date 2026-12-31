@@ -8,9 +8,12 @@ from panda3d.core import loadPrcFileData
 
 import master_fsm
 import ui_fsm
+from client_support import complete_first_page
+from local_game import LocalGame
 from master_fsm import MasterFSM
 from model.game_session import GameSession
 from model.party import Party
+from protocol import requests
 
 
 class FakeTaskManager:
@@ -94,14 +97,11 @@ def make_fsm():
     fsm = object.__new__(MasterFSM)
     fsm.base_window = SimpleNamespace(taskMgr=FakeTaskManager())
     fsm.ui = object()
-    fsm.character_list = []
-    fsm.adventure_party = Party()
-    fsm.game_session = GameSession(fsm.adventure_party)
+    fsm.attach(LocalGame(GameSession(Party()), []))
+    fsm.sign_in()
     fsm.chargen_screen = None
-    fsm._test_page_original_state = None
     fsm._test_page_active = False
     fsm._combat_return_state = None
-    fsm._test_chargen_character = None
     fsm.requests = []
     fsm.request = fsm.requests.append
     fsm.accepted = []
@@ -153,7 +153,7 @@ def test_main_menu_exposes_test_button_and_x_shortcut_only_when_enabled(
         lambda event: sent_events.append(event),
     )
     try:
-        menu = main_menu_page.MainMenu(base, GuiRoot(base), enable_test_pages=enabled)
+        menu = main_menu_page.MainMenu(base, GuiRoot(base), LocalGame().client_session.sign_in(), enable_test_pages=enabled)
         menu.display_main_menu()
 
         assert bool(menu.test_pages_button) is enabled
@@ -218,16 +218,16 @@ def test_selecting_a_page_starts_a_test_session_and_requests_its_state(
     assert fsm.requests == [expected_state]
     assert fsm._test_page_active is True
     assert ("f10", fsm.return_to_test_pages) in fsm.accepted
-    assert fsm.character_list
-    assert fsm.adventure_party.members
-    assert fsm.game_session.party is fsm.adventure_party
+    assert fsm._game.characters
+    assert fsm._game.session.party.members
     if target == "ChargenP2":
-        assert fsm._test_chargen_character.char_classes
+        creation = fsm.client.send(requests.GetCreation()).creation
+        assert creation is not None and creation.stage.value == "adjust"
     if target == "MatteMenu":
-        assert fsm.game_session.area_id == adventure.DUNGEON_ENTRANCE_ID
+        assert fsm._game.session.area_id == adventure.DUNGEON_ENTRANCE_ID
     if target in ("Exploration", "Combat"):
-        assert fsm.game_session.area_id == adventure.FIRST_ROOM_ID
-        assert fsm.game_session.position == adventure.FIRST_ROOM_START
+        assert fsm._game.session.area_id == adventure.FIRST_ROOM_ID
+        assert fsm._game.session.position == adventure.FIRST_ROOM_START
     if target == "Combat":
         assert fsm._combat_return_state == "TestPages"
 
@@ -251,12 +251,12 @@ def test_test_session_uses_valid_sample_character_and_does_not_change_live_objec
 
     monkeypatch.setattr(ui_fsm, "ENABLE_TEST_PAGES", True)
     fsm = make_fsm()
-    original_characters = fsm.character_list
-    original_party = fsm.adventure_party
-    original_session = fsm.game_session
+    original_characters = fsm._game.characters
+    original_party = fsm._game.session.party
+    original_session = fsm._game.session
 
     fsm._start_test_page_session()
-    sample = fsm.character_list[0]
+    sample = fsm._game.characters[0]
 
     assert isinstance(sample, Character)
     assert sample.char_race is Race.Human
@@ -266,30 +266,34 @@ def test_test_session_uses_valid_sample_character_and_does_not_change_live_objec
     assert sample.inventory.owner is sample
     assert any(isinstance(item, Item) for item in sample.inventory)
     assert sample.saving_throws["death_poison"] is not None
-    assert fsm.adventure_party.members == [sample]
+    assert fsm._game.session.party.members == [sample]
     assert any(
-        character not in fsm.adventure_party.members for character in fsm.character_list
+        character not in fsm._game.session.party.members
+        for character in fsm._game.characters
     )
-    assert fsm.game_session.party is fsm.adventure_party
-    assert fsm.character_list is not original_characters
-    assert fsm.adventure_party is not original_party
-    assert fsm.game_session is not original_session
+    assert fsm._game.characters is not original_characters
+    assert fsm._game.session.party is not original_party
+    assert fsm._game.session is not original_session
 
     sample.name = "Changed in test"
     fsm._restore_test_page_session()
 
-    assert fsm.character_list is original_characters
-    assert fsm.adventure_party is original_party
-    assert fsm.game_session is original_session
-    assert fsm.character_list == []
-    assert fsm.adventure_party.members == []
+    assert fsm._game.characters is original_characters
+    assert fsm._game.session.party is original_party
+    assert fsm._game.session is original_session
+    assert fsm._game.characters == []
+    assert fsm._game.session.party.members == []
     assert fsm._test_page_active is False
 
 
 def test_f10_returns_to_picker_and_restores_original_state(monkeypatch):
     monkeypatch.setattr(ui_fsm, "ENABLE_TEST_PAGES", True)
     fsm = make_fsm()
-    original_state = (fsm.character_list, fsm.adventure_party, fsm.game_session)
+    original_state = (
+        fsm._game.characters,
+        fsm._game.session.party,
+        fsm._game.session,
+    )
     fsm._start_test_page_session()
     fsm.requests.clear()
 
@@ -297,13 +301,21 @@ def test_f10_returns_to_picker_and_restores_original_state(monkeypatch):
 
     assert fsm.requests == ["TestPages"]
     assert fsm.ignored == ["f10"]
-    assert (fsm.character_list, fsm.adventure_party, fsm.game_session) == original_state
+    assert (
+        fsm._game.characters,
+        fsm._game.session.party,
+        fsm._game.session,
+    ) == original_state
 
 
 def test_test_main_menu_button_restores_sandbox_before_opening_picker(monkeypatch):
     monkeypatch.setattr(ui_fsm, "ENABLE_TEST_PAGES", True)
     fsm = make_fsm()
-    original_state = (fsm.character_list, fsm.adventure_party, fsm.game_session)
+    original_state = (
+        fsm._game.characters,
+        fsm._game.session.party,
+        fsm._game.session,
+    )
     fsm._start_test_page_session()
     fsm.requests.clear()
 
@@ -311,7 +323,11 @@ def test_test_main_menu_button_restores_sandbox_before_opening_picker(monkeypatc
 
     assert fsm.requests == ["TestPages"]
     assert fsm.ignored == ["f10"]
-    assert (fsm.character_list, fsm.adventure_party, fsm.game_session) == original_state
+    assert (
+        fsm._game.characters,
+        fsm._game.session.party,
+        fsm._game.session,
+    ) == original_state
 
 
 def test_disabled_test_page_navigation_is_rejected(monkeypatch):
@@ -322,7 +338,7 @@ def test_disabled_test_page_navigation_is_rejected(monkeypatch):
     MasterFSM.main_open_test_pages(fsm)
 
     assert fsm.requests == []
-    assert fsm._test_page_original_state is None
+    assert fsm._test_page_active is False
     assert fsm.accepted == []
 
 
@@ -331,19 +347,16 @@ def test_exploration_test_page_builds_a_party_in_the_sandbox(monkeypatch, state)
     monkeypatch.setattr(ui_fsm, "ENABLE_TEST_PAGES", True)
     monkeypatch.setattr(ui_fsm, "ensure_textures", lambda: None)
     fsm = make_fsm()
-    original_party = fsm.adventure_party
+    original_party = fsm._game.session.party
     fsm.handle_test_page_selected(state)
-    assert len(fsm.adventure_party.members) == 4
-    assert len({id(member) for member in fsm.adventure_party.members}) == 4
-    assert all(member.gold == 20 for member in fsm.adventure_party.members)
-    assert len({member.armor_class for member in fsm.adventure_party.members}) == 4
-    assert all(
-        member.saving_throws["breath"] is not None
-        for member in fsm.adventure_party.members
-    )
-    assert fsm.game_session.party is fsm.adventure_party
+    party = fsm._game.session.party
+    assert len(party.members) == 4
+    assert len({id(member) for member in party.members}) == 4
+    assert all(member.gold == 20 for member in party.members)
+    assert len({member.armor_class for member in party.members}) == 4
+    assert all(member.saving_throws["breath"] is not None for member in party.members)
     fsm._restore_test_page_session()
-    assert fsm.adventure_party is original_party and not original_party.members
+    assert fsm._game.session.party is original_party and not original_party.members
 
 
 def test_all_page_destinations_render_and_return_in_offscreen_fsm(
@@ -405,7 +418,7 @@ def test_all_page_destinations_render_and_return_in_offscreen_fsm(
             if state == "Main":
                 messenger.send("x")
             elif state == "Exploration":
-                session = fsm.game_session
+                session = fsm._game.session
                 session_state = (
                     session.position,
                     session.facing,
@@ -426,7 +439,7 @@ def test_all_page_destinations_render_and_return_in_offscreen_fsm(
                 )
                 done["command"](*done["extraArgs"])
                 assert requested_states[-1] == "Exploration"
-                assert fsm.game_session is session
+                assert fsm._game.session is session
                 assert (
                     session.position,
                     session.facing,
@@ -446,8 +459,10 @@ def test_all_page_destinations_render_and_return_in_offscreen_fsm(
             assert requested_states[-1] == "TestPages"
 
         fsm.handle_test_page_selected("Chargen")
-        fsm.chargen_screen.new_char = MasterFSM._make_test_character()
-        fsm.handle_chargen_continue()
+        fsm.chargen_screen.handle_first_page_next()
+        assert requested_states[-1] == "Chargen"
+        complete_first_page(fsm.chargen_screen)
+        fsm.chargen_screen.handle_first_page_next()
         assert requested_states[-1] == "ChargenP2"
         fsm.return_to_test_pages()
 

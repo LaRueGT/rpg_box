@@ -2,6 +2,7 @@
 
 from types import SimpleNamespace
 
+from client_support import FsmStub, connect, party_of
 from model.character import Character
 from model.game_session import GameSession
 from model.item import Item
@@ -105,7 +106,7 @@ def test_matte_status_includes_session_time():
     from ui.pages.matte_menu_page import MatteMenu
 
     session = GameSession(Party(), elapsed_seconds=61)
-    page = SimpleNamespace(session=session)
+    page = SimpleNamespace(client=connect(session))
     assert "TIME  12:01 PM" in MatteMenu._status_text(page)
 
 
@@ -129,8 +130,9 @@ def test_party_panel_refreshes_damage_and_equipped_ac():
     base = ShowBase()
     page = None
     try:
-        page = MatteMenu(base, GuiRoot(base), GameSession(party), scene={"text": ""})
+        page = MatteMenu(base, GuiRoot(base), connect(GameSession(party)), scene={"text": ""})
         character.damage_taken = 4
+        page.client.refresh()
         page._refresh_party_panel()
         assert "Hero" in page.party_labels[0]["text"]
         assert page.party_labels[0]["text"].split()[-1] == "3"
@@ -215,21 +217,28 @@ def test_exit_and_reenter_room_preserves_visit_flag():
     assert session.facing == "north"
 
 
-def test_master_fsm_exit_choice_returns_to_matte():
-    from master_fsm import MasterFSM
+def test_master_fsm_exit_choice_returns_to_matte(monkeypatch):
+    from dataclasses import replace
+
+    world_map = adventure.FIRST_ROOM_MAP
+    cell = world_map.cell_at(adventure.FIRST_ROOM_START)
+    doorway = replace(cell.boundaries["south"], encounter_id=None)
+    opened = replace(cell, boundaries={**cell.boundaries, "south": doorway})
+    cells = tuple(opened if other is cell else other for other in world_map.cells)
+    monkeypatch.setattr(adventure, "FIRST_ROOM_MAP", replace(world_map, cells=cells))
 
     session = GameSession(Party())
     adventure.apply_choice(session, adventure.ENTER_ROOM_CHOICE)
-    requested = []
-    fsm = SimpleNamespace(game_session=session, request=requested.append)
-    MasterFSM.handle_exploration_choice(fsm, adventure.EXIT_ROOM_CHOICE)
-    assert requested == ["MatteMenu"]
+    fsm = FsmStub(session)
+    fsm.handle_exploration_exit()
+    assert fsm.requests == []
+    session.facing = "south"
+    fsm.handle_exploration_exit()
+    assert fsm.requests == ["MatteMenu"]
     assert session.area_id == adventure.DUNGEON_ENTRANCE_ID
 
 
 def test_master_fsm_choice_handler_transitions_after_room_entry():
-    from master_fsm import MasterFSM
-
     session = GameSession(Party())
 
     class PageStub:
@@ -239,60 +248,48 @@ def test_master_fsm_choice_handler_transitions_after_room_entry():
             self.scene = scene
 
     page = PageStub()
-    requested_states = []
-    fsm = SimpleNamespace(game_session=session, matte_menu_page=page,
-                          request=requested_states.append)
+    fsm = FsmStub(session, matte_menu_page=page)
 
-    MasterFSM.handle_matte_menu_choice(fsm, adventure.ENTER_ROOM_CHOICE)
+    fsm.handle_matte_menu_choice(adventure.ENTER_ROOM_CHOICE)
 
     assert session.area_id == adventure.FIRST_ROOM_ID
-    assert requested_states == ["Exploration"]
+    assert fsm.requests == ["Exploration"]
     assert page.scene is None
 
 
 def test_master_fsm_does_not_transition_after_rejected_choice():
-    from master_fsm import MasterFSM
-
     session = GameSession(Party())
-    requested_states = []
     page = SimpleNamespace(scene=None, show_scene=lambda scene: setattr(page, "scene", scene))
-    fsm = SimpleNamespace(game_session=session, matte_menu_page=page,
-                          request=requested_states.append)
+    fsm = FsmStub(session, matte_menu_page=page)
 
-    MasterFSM.handle_matte_menu_choice(fsm, "unsupported")
+    fsm.handle_matte_menu_choice("unsupported")
 
     assert session.area_id == adventure.DUNGEON_ENTRANCE_ID
-    assert requested_states == []
+    assert fsm.requests == []
     assert page.scene is None
 
 
 def test_master_fsm_resumes_exploration_when_adventuring_again(monkeypatch):
     import adventure_fsm
-    from master_fsm import MasterFSM
 
-    session = GameSession(Party())
+    session = GameSession(party_of())
     adventure.apply_choice(session, adventure.ENTER_ROOM_CHOICE)
     calls = []
     monkeypatch.setattr(adventure_fsm, "ensure_textures", lambda: calls.append("textures"))
-    fsm = SimpleNamespace(
-        adventure_party=SimpleNamespace(members=[object()]),
-        game_session=session,
-        request=calls.append,
-    )
+    fsm = FsmStub(session, calls)
 
-    MasterFSM.main_begin_adventuring(fsm)
+    fsm.main_begin_adventuring()
 
     assert calls == ["textures", "Exploration"]
 
 
 def test_matte_menu_generates_doorway_asset_before_display(monkeypatch):
     import adventure_fsm
-    from master_fsm import MasterFSM
 
     calls = []
 
     class PageStub:
-        def __init__(self, base, ui, session, scene):
+        def __init__(self, base, ui, client, scene):
             calls.append(("page", scene))
 
         def display(self):
@@ -301,18 +298,10 @@ def test_matte_menu_generates_doorway_asset_before_display(monkeypatch):
     monkeypatch.setattr(adventure_fsm, "ensure_stone_doorway",
                         lambda: calls.append("doorway"))
     monkeypatch.setattr(adventure_fsm.matte_menu_page, "MatteMenu", PageStub)
-    fsm = SimpleNamespace(
-        accept=lambda event, handler: None,
-        handle_party_done=lambda: None,
-        handle_matte_menu_choice=lambda choice: None,
-        base_window=object(),
-        ui=object(),
-        game_session=GameSession(Party()),
-    )
+    fsm = FsmStub(GameSession(Party()))
 
-    MasterFSM.enterMatteMenu(fsm)
+    fsm.enterMatteMenu()
 
     assert [item if isinstance(item, str) else item[0] for item in calls] == [
         "doorway", "page", "display",
     ]
-    assert calls[1][1]["pages"][0]["art"] == "assets/scenes/stone_doorway.png"

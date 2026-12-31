@@ -21,15 +21,15 @@ from panda3d.core import (
     TextureStage,
 )
 
-from model.world_map import DIRECTION_OFFSETS
-from rules import adventure
+from protocol.requests import MoveForward, Search, Turn
+from protocol.views import DIRECTION_OFFSETS
 from tools.generate_textures import ensure_exit_doorway, make_normal_map
 from ui.gui import asset_path
 from ui.layout import LayoutLoader
 from ui.pages.matte_menu_page import MatteMenu
 
 
-TILE_SIZE = adventure.FIRST_ROOM_MAP.cell_size_feet
+TILE_SIZE = 10
 WALL_HEIGHT = 7
 VIEW_HEIGHT = 480
 EYE_HEIGHT = 1.65
@@ -42,20 +42,6 @@ CAMERA_HEADINGS = {
     "west": 90,
 }
 
-# Encounter ID, displayed label, offset from cell center, and heading.
-ENCOUNTER_SIGNPOSTS = (
-    ("test_guard", "Test Character", (3, 0), 0),
-    ("first_room_treasure", "Treasure", (3, 0), 0),
-    ("rocks_fall", "Rocks Fall", (3, 0), 0),
-    ("test_coinflip", "Coin Flip", (3, 0), 0),
-    ("test_d4", "D4 Roll", (3, 0), 0),
-    ("test_d6", "D6 Roll", (3, 0), 0),
-    ("test_d8", "D8 Roll", (3, 0), 0),
-    ("test_d10", "D10 Roll", (3, 0), 0),
-    ("test_d12", "D12 Roll", (3, 0), 0),
-    ("test_d20", "D20 Roll", (3, 0), 0),
-    ("test_percentile", "Percentile", (3, 0), 0),
-)
 SIGNPOST_MODEL = (
     Path(__file__).resolve().parents[3] / "assets/models/encounter_signpost.egg"
 )
@@ -114,9 +100,10 @@ class RoomViewportMixin:
     FLOOR_GRID_ENABLED = False
 
     def _init_room_viewport(
-        self, base, ui, texture_paths, viewport_parent, layout_name
+        self, base, ui, texture_paths, viewport_parent, layout_name, world_map
     ):
         self.base_window = base
+        self._world_map = world_map
         self.ui = ui
         self._room = self.base_window.render.attachNewNode(
             PandaNode("exploration-room")
@@ -227,7 +214,8 @@ class RoomViewportMixin:
 
     def _build_room(self):
         half_tile = TILE_SIZE / 2
-        world_map = adventure.FIRST_ROOM_MAP
+        world_map = self._world_map
+        occupied = {(cell.x, cell.y) for cell in world_map.cells}
         for cell in world_map.cells:
             x = (cell.x - 1) * TILE_SIZE - half_tile
             y = (cell.y - 1) * TILE_SIZE - half_tile
@@ -248,12 +236,11 @@ class RoomViewportMixin:
             center_x = (cell.x - 1) * TILE_SIZE - half_tile
             center_y = (cell.y - 1) * TILE_SIZE - half_tile
             for direction, (dx, dy) in FACING_OFFSETS.items():
-                boundary = cell.boundaries[direction]
-                neighbor = world_map.cell_at((cell.x + dx, cell.y + dy))
-                if neighbor is not None:
-                    if boundary.kind != "wall" or direction not in ("north", "east"):
+                kind = cell.boundaries[direction]
+                if (cell.x + dx, cell.y + dy) in occupied:
+                    if kind != "wall" or direction not in ("north", "east"):
                         continue
-                elif boundary.kind == "open":
+                elif kind == "open":
                     continue
 
                 if direction == "north":
@@ -265,7 +252,7 @@ class RoomViewportMixin:
                 else:
                     position, heading = (center_x - half_tile, center_y, 0), 90
 
-                is_doorway = boundary.kind == "doorway"
+                is_doorway = kind == "doorway"
                 texture = (
                     self._exit_texture
                     if is_doorway
@@ -302,27 +289,18 @@ class RoomViewportMixin:
                     -lower.z,
                 )
 
-        self._build_encounter_signposts(world_map)
+        for signpost in world_map.signposts:
+            self._place_encounter_signpost(signpost)
 
-    def _build_encounter_signposts(self, world_map):
-        for encounter_id, label, offset, heading in ENCOUNTER_SIGNPOSTS:
-            for cell in world_map.cells:
-                discoveries = (
-                    obj.search.encounter_id for obj in cell.objects if obj.search
-                )
-                if cell.encounter_id == encounter_id or encounter_id in discoveries:
-                    self._place_encounter_signpost(
-                        cell, encounter_id, label, offset, heading
-                    )
-
-    def _place_encounter_signpost(self, cell, encounter_id, label, offset, heading):
-        sign = self._room.attachNewNode(f"signpost-{encounter_id}")
+    def _place_encounter_signpost(self, signpost):
+        x, y = signpost.position
+        sign = self._room.attachNewNode(f"signpost-{signpost.id}")
         sign.setPos(
-            (cell.x - 1.5) * TILE_SIZE + offset[0],
-            (cell.y - 1.5) * TILE_SIZE + offset[1],
+            (x - 1.5) * TILE_SIZE + signpost.offset[0],
+            (y - 1.5) * TILE_SIZE + signpost.offset[1],
             0,
         )
-        sign.setH(heading)
+        sign.setH(signpost.heading)
         if SIGNPOST_MODEL.is_file():
             model = self.base_window.loader.loadModel(
                 str(Filename.fromOsSpecific(str(SIGNPOST_MODEL)))
@@ -344,7 +322,7 @@ class RoomViewportMixin:
 
         text = TextNode("signpost-label")
         text.setFont(self.ui.selection_font)
-        text.setText(label)
+        text.setText(signpost.label)
         text.setAlign(TextNode.ACenter)
         text.setTextColor(0.12, 0.07, 0.03, 1)
         text.setWordwrap(8)
@@ -408,12 +386,15 @@ class ExplorationPage(MatteMenu, RoomViewportMixin):
 
     VIEWPORT_LAYOUT = "exploration.xml"
 
-    def __init__(self, base, ui, session, scene=None, texture_paths=None):
-        super().__init__(base, ui, session, scene=scene)
+    def __init__(self, base, ui, client, scene=None, texture_paths=None):
+        world_map = client.world_map()
+        if world_map is None:
+            raise ValueError("Exploration needs an area with a map")
+        super().__init__(base, ui, client, scene=scene or client.state.scene)
         self._exit_pending = False
         self._search_pending = False
         self._init_room_viewport(
-            base, ui, texture_paths, self.art_frame, self.VIEWPORT_LAYOUT
+            base, ui, texture_paths, self.art_frame, self.VIEWPORT_LAYOUT, world_map
         )
         self._sync_view()
 
@@ -425,13 +406,14 @@ class ExplorationPage(MatteMenu, RoomViewportMixin):
         self.accept("d", self._turn_right)
 
     def _sync_view(self):
-        x, y = self.session.position
+        state = self.client.state
+        x, y = state.position
         self._camera.setPos(
             (x - 1) * TILE_SIZE - TILE_SIZE / 2,
             (y - 1) * TILE_SIZE - TILE_SIZE / 2,
             EYE_HEIGHT,
         )
-        self._camera.setH(CAMERA_HEADINGS[self.session.facing])
+        self._camera.setH(CAMERA_HEADINGS[state.facing])
         self._shadow_light.setPos(
             self._camera.getX() - 15, self._camera.getY() - 20, 35
         )
@@ -439,42 +421,47 @@ class ExplorationPage(MatteMenu, RoomViewportMixin):
         self._refresh_party_panel()
         self.status_label["text"] = self._status_text()
 
+    def refresh_state(self):
+        """Redraw from the client's latest state."""
+        self._exit_pending = False
+        self._sync_view()
+        self.show_scene(self.client.state.scene)
+
     def _move_forward(self):
-        movement = adventure.move_forward(self.session)
-        if movement.moved:
+        response = self.client.send(MoveForward())
+        if not response.accepted:
+            return
+        outcome = response.outcome
+        if outcome.moved:
             self.ui.play_footstep()
             self._dismiss_exit_prompt()
             self._sync_view()
-        if movement.encounter_id is not None:
-            messenger.send("encounter_started", [movement.encounter_id])
+        if outcome.encounter_started is not None:
+            messenger.send("encounter_started", [outcome.encounter_started])
             return
-        if movement.exit_area_id is not None:
+        if outcome.exit_available:
             self._exit_pending = True
             self._set_story(
                 "The doorway leads back outside. Would you like to exit the room?"
             )
             self.prompt["text"] = ""
             self.buttons.clear_items()
-            self._add_button(
-                "Exit room", self.handle_choice, adventure.EXIT_ROOM_CHOICE
-            )
+            self._add_button("Exit room", self._leave_area)
             self._add_button("View", self._view_member)
             return
-        if not movement.moved:
-            return
-        self.show_scene(adventure.scene_for_session(self.session))
+        self.show_scene(response.state.scene)
 
     def _turn_left(self):
-        self._turn(-1)
+        self._turn("left")
 
     def _turn_right(self):
-        self._turn(1)
+        self._turn("right")
 
     def _turn_around(self):
-        self._turn(2)
+        self._turn("around")
 
-    def _turn(self, offset):
-        if not adventure.turn(self.session, offset):
+    def _turn(self, direction):
+        if not self.client.send(Turn(direction)).accepted:
             return
         self._dismiss_exit_prompt()
         if self._search_pending:
@@ -512,7 +499,7 @@ class ExplorationPage(MatteMenu, RoomViewportMixin):
         messenger.send("combat_test_requested")
 
     def _show_search_choices(self):
-        if self.session.active_encounter_id is not None:
+        if self.client.state.encounter is not None:
             return
         self._exit_pending = False
         self._search_pending = True
@@ -521,24 +508,24 @@ class ExplorationPage(MatteMenu, RoomViewportMixin):
             self.buttons, "Search Where?", scale=self.ui.BUTTON, color=self.ui.PAPER,
         )
         self.buttons.addItem(prompt)
-        for label, choice in adventure.search_options(self.session):
-            self._add_button(label, self._search, choice)
+        for target in self.client.state.search_targets:
+            self._add_button(target.label, self._search, target.value)
         self._add_button("View", self._view_member)
 
-    def _search(self, choice):
+    def _search(self, target):
         if not self._search_pending:
             return
-        result = adventure.search(self.session, choice)
+        response = self.client.send(Search(target))
         self._show_actions()
         self.status_label["text"] = self._status_text()
-        if result.encounter_id is not None:
-            messenger.send("encounter_started", [result.encounter_id])
-        elif result.accepted:
+        if response.outcome.encounter_started is not None:
+            messenger.send("encounter_started", [response.outcome.encounter_started])
+        elif response.accepted:
             self._set_story("You find nothing.")
 
-    def handle_choice(self, choice):
-        if self._exit_pending and choice == adventure.EXIT_ROOM_CHOICE:
-            messenger.send("exploration_choice", [choice])
+    def _leave_area(self):
+        if self._exit_pending:
+            messenger.send("exploration_exit_requested")
 
     def _set_art(self, art):
         """Keep the live 3D viewport in place instead of showing page art."""

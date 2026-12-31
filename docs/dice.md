@@ -1,7 +1,7 @@
 # Dice
 
-`src/rules/dice.py` owns every roll in the game. Rules, models, UI, and FSM
-code call it instead of importing `random`; `tests/test_dice.py` enforces this.
+`src/rules/dice.py` owns every gameplay roll, on the server side. Rules and
+models call it instead of importing `random`; `tests/test_dice.py` enforces this.
 Asset generators in `src/tools/` keep their own seeded generators.
 
 | Need | Function |
@@ -15,7 +15,6 @@ Asset generators in `src/tools/` keep their own seeded generators.
 | Saving throw on 1d20 | `roll_save(target)` |
 | Table ranges | `in_range(value, minimum, maximum)`, `find_outcome(value, outcomes)` |
 | Coin and percentile dice | `flip_coin()`, `coin_side(value)`, `roll_percentile()`, `percentile_faces(value)` |
-| Art and sound variation | `variant_number(count)`, `pick_variant(options)` |
 
 `DIE_SIDES` lists the named dice: `coinflip`, `d4`, `d6`, `d8`, `d10`, `d12`,
 `d20`, and `percentile`. Comparisons are `above`, `below`, `at_least` (the
@@ -37,5 +36,7 @@ Gameplay rolls take an optional `roll_die(low, high)` callable, and
 result onto the range or options. To control rolls made deep in a call chain,
 replace `dice.default_roll_die` or `dice.default_roll_chance` in a test.
 
-Art and sound variants use a separate generator, so drawing the UI never
-consumes gameplay rolls.
+`coin_side` and `percentile_faces` are defined in `src/protocol/dice_faces.py`
+so the client can share them. Art and sound variants use their own client-side
+generator in `src/ui/variants.py` (`variant_number(count)`,
+`pick_variant(options)`), so drawing the UI never consumes gameplay rolls.

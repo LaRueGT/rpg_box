@@ -7,25 +7,29 @@ from rules.dice import RollDie
 
 
 def update_saving_throws(character: Character) -> dict[str, int | None]:
-    """Recalculate saving throws after class or class-level changes.
+    """Recalculate saving throws after class or class-level changes."""
+    character.saving_throws = saving_throws_for(character)
+    return character.saving_throws
+
+
+def saving_throws_for(character: Character) -> dict[str, int | None]:
+    """Return the saving throws for a character's classes and levels.
 
     Multiclass characters use the lowest (best) target independently for
     each saving-throw category.
     """
     if not character.char_classes:
-        character.saving_throws = {save.value: None for save in SAVING_THROW_TYPES}
-        return character.saving_throws
+        return {save.value: None for save in SAVING_THROW_TYPES}
 
     class_rows = []
     for class_index, charclass in enumerate(character.char_classes):
         class_level = character.level[class_index] if class_index < len(character.level) else 1
         class_rows.append(get_saving_throw_values(charclass, class_level))
 
-    character.saving_throws = {
+    return {
         save.value: min(row[save] for row in class_rows)
         for save in SAVING_THROW_TYPES
     }
-    return character.saving_throws
 
 
 def set_class_level(character: Character, class_index: int, level: int) -> None:
