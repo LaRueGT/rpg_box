@@ -13,7 +13,7 @@ from model.game_session import GameSession
 from model.party import Party
 from model.world_map import DIRECTION_OFFSETS, SearchDiscovery
 from protocol import requests, views
-from protocol.codec import ProtocolError
+from protocol.codec import MAX_MESSAGE_LENGTH, MAX_STRING_LENGTH, ProtocolError
 from protocol.views import Phase
 from rules import adventure, encounter_data, encounter_rules
 from server import GameServer
@@ -61,23 +61,7 @@ def test_move_returns_authoritative_position_and_scene():
     assert blocked.state.revision == client.state.revision == 2
 
 
-@pytest.mark.parametrize(
-    "text",
-    [
-        "not json",
-        "[]",
-        "[" * 100_000,
-        json.dumps({"type": "teleport", "body": {}}),
-        json.dumps({"type": ["move_forward"], "body": {}}),
-        json.dumps({"type": "move_forward", "body": {"position": [2, 9]}}),
-        json.dumps({"type": "move_forward", "body": {}, "player_id": "player-2"}),
-        json.dumps({"type": "turn", "body": {"direction": "up"}}),
-        json.dumps({"type": "turn", "body": {}}),
-        json.dumps({"type": "search", "body": {"target": 5}}),
-        json.dumps({"type": "search", "body": {"target": "x" * 20_000}}),
-    ],
-)
-def test_malformed_requests_are_rejected(text):
+def _reject_malformed(text):
     session = room_session()
     _, connection = _server(session)
     response = views.decode_response(connection.send(text))
@@ -88,6 +72,56 @@ def test_malformed_requests_are_rejected(text):
         "north",
         0,
     )
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        pytest.param("not json", id="not-json"),
+        pytest.param("[]", id="json-array"),
+        pytest.param(json.dumps({"type": "teleport", "body": {}}), id="unknown-type"),
+        pytest.param(
+            json.dumps({"type": ["move_forward"], "body": {}}), id="non-string-type"
+        ),
+        pytest.param(
+            json.dumps({"type": "move_forward", "body": {"position": [2, 9]}}),
+            id="unexpected-body-field",
+        ),
+        pytest.param(
+            json.dumps({"type": "move_forward", "body": {}, "player_id": "player-2"}),
+            id="unexpected-request-field",
+        ),
+        pytest.param(
+            json.dumps({"type": "turn", "body": {"direction": "up"}}),
+            id="invalid-direction",
+        ),
+        pytest.param(json.dumps({"type": "turn", "body": {}}), id="missing-body-field"),
+        pytest.param(
+            json.dumps({"type": "search", "body": {"target": 5}}), id="wrong-field-type"
+        ),
+    ],
+)
+def test_malformed_requests_are_rejected(text):
+    _reject_malformed(text)
+
+
+@pytest.mark.parametrize(
+    "kind",
+    [
+        "deeply-nested-json",
+        "oversized-string",
+        "oversized-message",
+    ],
+)
+def test_oversized_or_deeply_nested_requests_are_rejected(kind):
+    payloads = {
+        "deeply-nested-json": "[" * 20_000,
+        "oversized-string": json.dumps(
+            {"type": "search", "body": {"target": "x" * (MAX_STRING_LENGTH + 1)}}
+        ),
+        "oversized-message": "x" * (MAX_MESSAGE_LENGTH + 1),
+    }
+    _reject_malformed(payloads[kind])
 
 
 def test_responses_reject_live_objects():

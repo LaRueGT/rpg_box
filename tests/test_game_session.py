@@ -2,12 +2,12 @@
 
 from types import SimpleNamespace
 
-from client_support import FsmStub, connect, party_of
+from client_support import FsmStub, connect, enter_first_room, party_of, room_session
 from model.character import Character
 from model.game_session import GameSession
 from model.item import Item
 from model.party import Party
-from rules import adventure
+from rules import adventure, encounter_rules
 
 
 def test_game_session_keeps_party_location_direction_and_independent_flags():
@@ -44,7 +44,7 @@ def test_turning_is_free_cardinal_and_blocked_during_encounters():
     assert session.elapsed_seconds == 17
 
 
-def test_legacy_room_entry_uses_map_start_facing(monkeypatch):
+def test_test_page_room_entry_uses_map_start_facing(monkeypatch):
     from dataclasses import replace
 
     monkeypatch.setattr(adventure, "FIRST_ROOM_MAP", replace(adventure.FIRST_ROOM_MAP, start_facing="south"))
@@ -61,7 +61,7 @@ def test_movement_clock_uses_slowest_member_and_only_advances_on_movement():
     session = GameSession(party)
     assert session.elapsed_seconds == 0
     assert session.time_display == "12:00 PM"
-    adventure.apply_choice(session, adventure.ENTER_ROOM_CHOICE)
+    enter_first_room(session)
     session.completed_encounters.update({"test_guard", "first_room_treasure"})
     assert adventure.move_forward(session).moved
     assert session.elapsed_seconds == 67
@@ -84,16 +84,14 @@ def test_clock_wraps_at_midnight_and_over_multiple_days():
 def test_immobile_party_cannot_enter_a_cell():
     party = Party()
     party.members.append(SimpleNamespace(movement_rate=0))
-    session = GameSession(party)
-    adventure.apply_choice(session, adventure.ENTER_ROOM_CHOICE)
+    session = enter_first_room(GameSession(party))
     assert not adventure.move_forward(session).moved
     assert session.position == adventure.FIRST_ROOM_START
     assert session.elapsed_seconds == 0
 
 
 def test_encounter_cell_advances_time_before_encounter():
-    session = GameSession(Party())
-    adventure.apply_choice(session, adventure.ENTER_ROOM_CHOICE)
+    session = enter_first_room(GameSession(Party()))
     assert adventure.move_forward(session).moved
     result = adventure.move_forward(session)
     assert result.moved and result.encounter_id == "test_guard"
@@ -143,48 +141,49 @@ def test_party_panel_refreshes_damage_and_equipped_ac():
         base.destroy()
 
 
-def test_enter_room_choice_updates_session_and_returns_room_scene():
+def test_entrance_door_updates_session_and_returns_room_scene():
     session = GameSession(Party())
+    encounter_rules.enter_encounter(session, adventure.ENTRANCE_DOOR_ENCOUNTER_ID)
 
-    result = adventure.apply_choice(session, adventure.ENTER_ROOM_CHOICE)
-
-    assert result.accepted is True
+    assert encounter_rules.resolve_encounter(session, adventure.ENTER_ROOM_CHOICE)
     assert session.area_id == adventure.FIRST_ROOM_ID
     assert session.position == adventure.FIRST_ROOM_START
     assert session.facing == "north"
     assert session.event_flags["first_room_entered"] is True
-    assert result.scene == adventure.scene_for_session(session)
-    assert result.scene["choices"] == []
+    assert session.active_encounter_id is None
+    scene = adventure.scene_for_session(session)
+    assert scene["choices"] == []
+    assert "hallway" in scene["pages"][0]["text"]
 
 
-def test_unknown_or_repeated_choice_does_not_change_session():
+def test_unknown_or_repeated_door_choice_does_not_change_session():
     session = GameSession(Party())
+    encounter_rules.enter_encounter(session, adventure.ENTRANCE_DOOR_ENCOUNTER_ID)
     original_state = (
         session.area_id,
         session.position,
         session.facing,
         session.event_flags.copy(),
+        session.active_encounter_id,
     )
 
-    unknown_result = adventure.apply_choice(session, "unrecognized")
-    assert unknown_result.accepted is False
-    assert unknown_result.scene is None
+    assert not encounter_rules.resolve_encounter(session, "unrecognized")
     assert (
         session.area_id,
         session.position,
         session.facing,
         session.event_flags,
+        session.active_encounter_id,
     ) == original_state
 
-    adventure.apply_choice(session, adventure.ENTER_ROOM_CHOICE)
+    enter_first_room(session)
     room_state = (
         session.area_id,
         session.position,
         session.facing,
         session.event_flags.copy(),
     )
-    repeated_result = adventure.apply_choice(session, adventure.ENTER_ROOM_CHOICE)
-    assert repeated_result.accepted is False
+    assert not encounter_rules.resolve_encounter(session, adventure.ENTER_ROOM_CHOICE)
     assert (
         session.area_id,
         session.position,
@@ -194,8 +193,7 @@ def test_unknown_or_repeated_choice_does_not_change_session():
 
 
 def test_entering_adventure_again_shows_the_session_room():
-    session = GameSession(Party())
-    adventure.apply_choice(session, adventure.ENTER_ROOM_CHOICE)
+    session = enter_first_room(GameSession(Party()))
 
     scene = adventure.scene_for_session(session)
 
@@ -205,14 +203,17 @@ def test_entering_adventure_again_shows_the_session_room():
 
 def test_exit_and_reenter_room_preserves_visit_flag():
     session = GameSession(Party())
-    assert not adventure.apply_choice(session, adventure.EXIT_ROOM_CHOICE).accepted
-    adventure.apply_choice(session, adventure.ENTER_ROOM_CHOICE)
-    result = adventure.apply_choice(session, adventure.EXIT_ROOM_CHOICE)
-    assert result.accepted
+    encounter_rules.enter_encounter(session, adventure.ENTRANCE_DOOR_ENCOUNTER_ID)
+    assert not encounter_rules.resolve_encounter(session, adventure.EXIT_ROOM_CHOICE)
+    enter_first_room(session)
+    encounter_rules.enter_encounter(session, "room_exit")
+    assert encounter_rules.resolve_encounter(session, "stay")
+    assert session.area_id == adventure.FIRST_ROOM_ID
+    encounter_rules.enter_encounter(session, "room_exit")
+    assert encounter_rules.resolve_encounter(session, adventure.EXIT_ROOM_CHOICE)
     assert session.area_id == adventure.DUNGEON_ENTRANCE_ID
-    assert result.scene == adventure.scene_for_session(session)
     assert session.event_flags["first_room_entered"]
-    assert adventure.apply_choice(session, adventure.ENTER_ROOM_CHOICE).accepted
+    enter_first_room(session)
     assert session.position == adventure.FIRST_ROOM_START
     assert session.facing == "north"
 
@@ -227,8 +228,7 @@ def test_master_fsm_exit_choice_returns_to_matte(monkeypatch):
     cells = tuple(opened if other is cell else other for other in world_map.cells)
     monkeypatch.setattr(adventure, "FIRST_ROOM_MAP", replace(world_map, cells=cells))
 
-    session = GameSession(Party())
-    adventure.apply_choice(session, adventure.ENTER_ROOM_CHOICE)
+    session = room_session()
     fsm = FsmStub(session)
     fsm.handle_exploration_exit()
     assert fsm.requests == []
@@ -238,42 +238,42 @@ def test_master_fsm_exit_choice_returns_to_matte(monkeypatch):
     assert session.area_id == adventure.DUNGEON_ENTRANCE_ID
 
 
-def test_master_fsm_choice_handler_transitions_after_room_entry():
-    session = GameSession(Party())
+def test_master_fsm_choice_handler_transitions_after_room_entry(monkeypatch):
+    import adventure_fsm
 
-    class PageStub:
-        scene = None
+    monkeypatch.setattr(adventure_fsm, "ensure_textures", lambda: None)
+    session = GameSession(party_of())
+    fsm = FsmStub(session)
 
-        def show_scene(self, scene):
-            self.scene = scene
-
-    page = PageStub()
-    fsm = FsmStub(session, matte_menu_page=page)
-
-    fsm.handle_matte_menu_choice(adventure.ENTER_ROOM_CHOICE)
+    fsm.main_begin_adventuring()
+    fsm._shown_encounter_id = session.active_encounter_id
+    assert session.active_encounter_id == adventure.ENTRANCE_DOOR_ENCOUNTER_ID
+    fsm.handle_encounter_choice(adventure.ENTER_ROOM_CHOICE)
 
     assert session.area_id == adventure.FIRST_ROOM_ID
-    assert fsm.requests == ["Exploration"]
-    assert page.scene is None
+    assert fsm.requests == ["Encounter", "Exploration"]
 
 
-def test_master_fsm_does_not_transition_after_rejected_choice():
-    session = GameSession(Party())
-    page = SimpleNamespace(scene=None, show_scene=lambda scene: setattr(page, "scene", scene))
-    fsm = FsmStub(session, matte_menu_page=page)
+def test_master_fsm_does_not_transition_after_rejected_choice(monkeypatch):
+    import adventure_fsm
 
-    fsm.handle_matte_menu_choice("unsupported")
+    monkeypatch.setattr(adventure_fsm, "ensure_textures", lambda: None)
+    session = GameSession(party_of())
+    fsm = FsmStub(session)
+
+    fsm.main_begin_adventuring()
+    fsm._shown_encounter_id = session.active_encounter_id
+    fsm.handle_encounter_choice("unsupported")
 
     assert session.area_id == adventure.DUNGEON_ENTRANCE_ID
-    assert fsm.requests == []
-    assert page.scene is None
+    assert session.active_encounter_id == adventure.ENTRANCE_DOOR_ENCOUNTER_ID
+    assert fsm.requests == ["Encounter"]
 
 
 def test_master_fsm_resumes_exploration_when_adventuring_again(monkeypatch):
     import adventure_fsm
 
-    session = GameSession(party_of())
-    adventure.apply_choice(session, adventure.ENTER_ROOM_CHOICE)
+    session = room_session(party_of())
     calls = []
     monkeypatch.setattr(adventure_fsm, "ensure_textures", lambda: calls.append("textures"))
     fsm = FsmStub(session, calls)

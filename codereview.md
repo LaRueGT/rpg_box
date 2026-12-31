@@ -6,7 +6,7 @@ Recent refactors split the two largest hubs, unified dice, and put the current s
 -   **`encounters.py`** is split into definitions, a loader, a dispatcher, and one module per subtype.
 -   **`rules/dice.py`** owns all in-game randomness.
 -   **`src/protocol/`, `src/server/`, and `src/client/`** carry every current player action. `tests/test_architecture.py` fails if client code imports model, rules, or server code.
--   **`docs/`** and `readme.md` have been reconciled with current behavior.
+-   **`docs/`**, `planning.md`, and this review were refreshed after the paper-page layout work. `readme.md` still describes the debug panel as matte/camp/exploration only.
 
 The remaining spaghetti risk is concentrated in a few places:
 
@@ -22,7 +22,7 @@ A few correctness issues showed up while reading the rules against `docs/`:
 
 # RPG Box code review
 
-Review date: 2026-12-30, refreshed after the client/server conversion.
+Review date: 2026-12-31, refreshed after the 1% remaining-page frames and the shared paper-page layout.
 
 This review covers the Python in `src/` and `tests/`. It judges the code against the goals in `planning.md` and the design notes in `docs/`: one polished short adventure, prove the play loop first, keep content definitions, runtime state, and presentation distinct, and keep rules/model free of Panda3D.
 
@@ -38,7 +38,7 @@ Assessment
 
 Elegance
 
-Mostly good. Newer modules (`world_map.py`, `layout.py`, `viewport.py`, `combat_spawning.py`, `commerce.py`, `dice.py`, `rules/encounters/`, `protocol/`, `server/`) are careful and small. Older menu code still carries leftover print statements.
+Mostly good. Newer modules (`world_map.py`, `layout.py`, `viewport.py`, `paper_page.py`, `combat_spawning.py`, `commerce.py`, `dice.py`, `rules/encounters/`, `protocol/`, `server/`) are careful and small. Main-menu and narrative traces now go to the shared debug buffer.
 
 Modularity
 
@@ -54,7 +54,7 @@ Encounter subtypes and effects now have clear extension points. The weakest area
 
 Separation of functions
 
-Largely successful. XML owns most widget trees. The server owns adventure, encounter, dice, equipment, commerce, creation, inventory, and test-page setup. Pages render views and send requests. A few page-lifetime and first-room shortcuts remain.
+Largely successful. XML owns most widget trees. The server owns adventure, encounter, dice, equipment, commerce, creation, inventory, and test-page setup. Pages render views and send requests. Paper-page scale, party rows, and 1% bounds stay in Python. A few page-lifetime and first-room shortcuts remain.
 
 Ruff currently reports 6 findings (three unused `Party` imports, an unused test import, an ambiguous loop name, and one test lambda). Those are small. The architectural issues below matter more.
 
@@ -94,9 +94,9 @@ These parts should be treated as the project's rails. New work should look like 
 
 **Map loading and validation.** `src/model/world_map.py` is a presentation-neutral, frozen data model with thorough JSON checks: cell IDs, one-based coordinates, shared edges, start position, exterior doors, object filenames, and search discoveries. Runtime code can trust a loaded `WorldMap`.
 
-**XML layout loading.** `src/ui/layout.py` and `docs/data_driven_ui.md` keep widget trees, typed options, named references, callbacks, radio groups, templates, and a shared action-bar theme in a restricted schema. Pages pass explicit values and handlers. The loader does not evaluate Python or bind methods by magic. That is the right authoring boundary.
+**XML layout loading.** `src/ui/layout.py` and `docs/data_driven_ui.md` keep widget trees, typed options, named references, callbacks, radio groups, templates, `append_layout()`, `CONTENT_BOUNDS`, and a shared action-bar theme in a restricted schema. Pages pass explicit values and handlers. The loader does not evaluate Python or bind methods by magic. That is the right authoring boundary.
 
-**Reusable UI widgets.** `Viewport3D`, `FittedContentFrame`, `ActionBar`, and the hand-drawn check/radio buttons are real components with teardown. Combat and exploration reuse the viewport rather than inventing a second rendering widget.
+**Reusable UI widgets.** `Viewport3D`, `FittedContentFrame`, `ActionBar`, `PaperPage`, and the hand-drawn check/radio buttons are real components with teardown. Combat and exploration reuse the viewport rather than inventing a second rendering widget. Chargen, the character sheet, and item management reuse `paper_page.xml` for the party and debug column.
 
 **Client/server boundary.** Pages and FSM modules send requests and render views. The server owns the roster, session, drafts, item IDs, and test-page sandbox. Combat placement is computed on the server and sent with `GetCombatView`.
 
@@ -106,9 +106,9 @@ These parts should be treated as the project's rails. New work should look like 
 
 **Dice.** `src/rules/dice.py` is the only source of in-game randomness. Gameplay rolls accept an injectable roller, and art and sound variation use a separate generator.
 
-**Tests.** All 460 tests passed on macOS at this refresh. Rules tests generally construct a session, call a function, and assert state. Client/server tests send requests and inspect views. Graphics tests use offscreen ShowBase and check teardown. Layout tests exercise the XML loader without playing the whole game. Coverage is stronger for maps, encounters, commerce, search, the request boundary, and viewport lifetime than for class-table correctness or page-destroy consistency.
+**Tests.** Forty modules collect 477 tests. On 2026-12-31 on Windows, 476 passed and the 100,000-bracket malformed-request fixture errored during pytest setup/teardown because its node id is enormous; the other malformed-request cases passed. The previous documented full-suite pass was 460 tests on macOS. Rules tests generally construct a session, call a function, and assert state. Client/server tests send requests and inspect views. Graphics tests use offscreen ShowBase and check teardown. Layout tests exercise the XML loader, the 1% content box, and paper-page placement. Coverage is stronger for maps, encounters, commerce, search, the request boundary, and viewport lifetime than for class-table correctness or nested sheet teardown.
 
-**Planning honesty.** `planning.md` already records the important unfinished work: inventory container-move correctness, first-room special cases, time-cost policy, unused encounter effects, and the absence of disk saves. This review agrees with that list and adds the code-level reasons those items keep recurring.
+**Planning honesty.** `planning.md` already records the important unfinished work: inventory container-move correctness, first-room special cases, time-cost policy, unused encounter effects, nested sheet teardown, sheet-to-items character context, and the absence of disk saves. This review agrees with that list and adds the code-level reasons those items keep recurring.
 
 ## Spaghetti assessment
 
@@ -122,7 +122,7 @@ Spaghetti here means hidden coupling, duplicated control flow, and hubs that acc
 -   Adventure movement, search, and resume routing live in `rules/adventure.py` and `rules/adventure_flow.py`.
 -   `rules/encounter_rules.py` dispatches to the subtype modules in `rules/encounters/`, which update `GameSession`.
 -   Equipment, inventory, party, and creation rules live on the server and reject invalid requests.
--   XML layouts describe most DirectGUI trees.
+-   XML layouts describe most DirectGUI trees, and paper pages append shared chrome through `append_layout()`.
 
 ### Tangled seams
 
@@ -142,7 +142,9 @@ Spaghetti here means hidden coupling, duplicated control flow, and hubs that acc
 
 **Presentation helpers live in the wrong files.** `RoomViewportMixin` and the stone shader sit in `exploration_page.py`, then `CombatPage` imports them. Signpost definitions now live in `rules/signposts.py` and are sent with the map view. The drama-roll dialog is an entirely code-built modal while neighboring pages are XML-backed.
 
-**Item management is three screens in one class.** `ItemManagement` handles the test shop, treasure distribution, and adventure shops. The page now renders the server's `InventoryView` and sends item requests. The three modes still share one class, which is acceptable at the current size.
+**Item management is three screens in one class.** `ItemManagement` handles the test shop, treasure distribution, and adventure shops. The page now renders the server's `InventoryView` and sends item requests. The three modes still share one class, which is acceptable at the current size. Character selection moved to the paper-page party list; Give still uses on-page recipient buttons.
+
+**Party panels are duplicated.** Matte/camp/exploration and the paper pages each build a selectable or summary party list, wounded-HP colors, and a test-mode debug panel. The behavior is close, and the implementations are separate. Share a component only if the two panels keep drifting.
 
 **Test-page setup lives on the server.** `ENABLE_TEST_PAGES` is currently `True`. The client asks the server to prepare a disposable sandbox and restore it afterward. That isolation is useful. The fixture factory in `src/server/test_fixtures.py` is still a second character-setup path that production chargen does not use.
 
@@ -202,11 +204,13 @@ Most subtype modules only forward to `shared.py`. That is cheap scaffolding; lea
 
 ### 7. Standardize page lifetime
 
-Newer pages (`ExplorationPage`, `CombatPage`, `MatteMenu`, `TestPagesPage`) implement `destroy()`. Older pages often rely on `ui.clear_gui()` and FSM `ignore()` calls. Party assignment, delete, character sheet, and item management pages are not stored on the FSM, and the stored chargen page is never destroyed, so their `DirectObject` bindings and any nested tasks are easier to leak.
+Newer pages (`ExplorationPage`, `CombatPage`, `MatteMenu`, `TestPagesPage`, chargen, character sheet, and item management) implement `destroy()`. Chargen, the sheet, and items are stored on the FSM and call `destroy()` on exit, which releases paper-page debug listeners and the fitted party panel. Party assignment and delete are still discarded after creation, so their `DirectObject` bindings remain easier to leak.
+
+The nested matte character sheet is the remaining lifetime hole. `_view_member()` hides the matte widgets and creates a `CharacterSheet`, which now also builds paper-page party and debug chrome on `base_frame`. `_close_character_sheet()` destroys only `page_frame` and `button_frame`. That leaves the nested party panel, debug panel, fitted-content task, arrow-key bindings, and debug listener behind. Matte `destroy()` also skips `CharacterSheet.destroy()` if a sheet is open.
 
 Give every page the same lifetime: create, display, destroy. Store the active page on the FSM. `ui.clear_gui()` can remain the last visual reset after the page has released its own widgets, tasks, and input.
 
-`GuiRoot.clear_gui()` only removes children of `base_frame`. Viewport buffers, fit tasks, and messenger bindings are page-owned and must be destroyed explicitly. Combat and exploration do this. Other pages should follow the same pattern before more modal screens are added.
+`GuiRoot.clear_gui()` only removes children of `base_frame`. Viewport buffers, fit tasks, and messenger bindings are page-owned and must be destroyed explicitly. Combat and exploration do this. Party assignment, delete, and the nested sheet should follow the same pattern before more modal screens are added.
 
 ### 8. Centralize time
 
@@ -256,11 +260,13 @@ The dialog is implemented and uses the 2D images.
 
 `docs/data_driven_ui.md`
 
-`<defaults>`, the combat page layout, and code-built UI.
+`<defaults>`, the combat page layout, code-built UI, `CONTENT_BOUNDS`, `append_layout()`, and the shared paper-page chrome.
 
 `planning.md`
 
-Current test results, authored drama-roll and shop content, the Give picker, and completed roadmap work.
+Current test results, paper-page layout, 1% remaining-page frames, sheet-to-items selection, and completed roadmap work.
+
+`readme.md` still lists the test-mode debug panel only for matte, camp, and exploration. Update it when that file is in scope.
 
 `docs/client_server.md`
 
@@ -287,10 +293,10 @@ The request boundary. Protocol dataclasses round-trip through a strict JSON code
 Combines the three mixins, holds the client connection, and signs in. It no longer exposes live `character_list`, `adventure_party`, or `game_session`.
 
 **`src/ui_fsm.py`**  
-Menus, chargen handoff, sign-in, and the test-page workflow. Panda FSM naming (`enterMain`, `exitCover`) is required and well understood. Test-page selection sends `PrepareTestPage`; restore sends `RestoreTestSandbox`. `handle_main_done` listens for a `main_finished` event that no page sends.
+Menus, chargen handoff, sign-in, and the test-page workflow. Panda FSM naming (`enterMain`, `exitCover`) is required and well understood. Test-page selection sends `PrepareTestPage`; restore sends `RestoreTestSandbox`. Chargen is stored and destroyed on exit. `handle_main_done` listens for a `main_finished` event that no page sends.
 
 **`src/adventure_fsm.py`**  
-Adventure, party, and inventory screens. Handlers send requests and follow `adventure_state()`. Direct mutation of `page._modal_active` and the hard-coded `stone_doorway.png` check remain. Several pages are discarded after creation, so exit handlers cannot call `destroy()`.
+Adventure, party, and inventory screens. Handlers send requests and follow `adventure_state()`. Direct mutation of `page._modal_active` and the hard-coded `stone_doorway.png` check remain. Character sheet and item pages are stored and destroyed on exit. Party assignment and delete are still discarded after creation.
 
 **`src/combat_fsm.py`**  
 A small, clean home for the combat screen's lifetime and return path. The page receives the client and fetches `GetCombatView`. Keep combat rules out of it.
@@ -368,10 +374,10 @@ Complete and well tested. New mechanics belong here.
 ### UI infrastructure
 
 **`src/ui/gui.py`**  
-The shared theme, action bar, fitted content frame, and sound reload belong together. `FittedContentFrame` runs a per-frame task, which is justified for responsive text. `Gui = GuiRoot` is an alias. Sound generation at UI construction couples presentation startup to asset tools; that is acceptable if generators stay idempotent. `make_button()` and `make_button_row()` repeat styling that now lives in `action_bar_theme.xml`.
+The shared theme, action bar, fitted content frame, 1% content box, debug buffer, and sound reload belong together. `screen_margin()`, `content_bounds()`, and `action_bar_pos()` are the geometry other pages should reuse. `FittedContentFrame` runs a per-frame task, which is justified for responsive text. `Gui = GuiRoot` is an alias. Sound generation at UI construction couples presentation startup to asset tools; that is acceptable if generators stay idempotent. `make_button()` and `make_button_row()` repeat styling that now lives in `action_bar_theme.xml`.
 
 **`src/ui/layout.py`**  
-Well-scoped. Error messages are specific. Templates, radio groups, `<defaults>`, and `<add>` cover current pages. Keep resisting expressions and loops in XML.
+Well-scoped. Error messages are specific. Templates, radio groups, `<defaults>`, `<add>`, and `append_layout()` cover current pages, including shared paper chrome. Keep resisting expressions and loops in XML.
 
 **`src/ui/viewport.py`**  
 Owns buffer, camera, texture card, resize, and destroy. Exploration and combat still read private fields (`_buffer`, `_camera`, `_art_card`) through `RoomViewportMixin`. Public accessors would keep the widget boundary intact.
@@ -382,28 +388,31 @@ Self-contained modal. It generates missing dice assets on open, shows atlas face
 ### Pages
 
 **`cover_page.py`, `main_menu_page.py`, `party_assign_page.py`, `delete_character_page.py`**  
-Small XML pages. Main menu still prints button traces and has stub Modify/Load/Save handlers. Cover quit still calls `sys.exit(0)` from the page. Play on the cover signs in through the FSM. Party assignment keeps its selection locally and submits `AssignParty`. Delete keeps selection in the page, which is fine for a one-shot screen.
+Small XML pages. Cover uses the 1% `CONTENT_BOUNDS` frame. Main menu writes button traces to the shared debug buffer and still has stub Modify/Load/Save handlers. Cover quit still calls `sys.exit(0)` from the page. Play on the cover signs in through the FSM. Party assignment and delete keep `SAFE` frames and have no `destroy()` method. Party assignment keeps its selection locally and submits `AssignParty`. Delete keeps selection in the page, which is fine for a one-shot screen.
+
+**`paper_page.py`**  
+Shared paper-page mixin. It scales the SAFE sheet onto the 1% content box, appends `paper_page.xml`, and fills the party and debug panels. Chargen uses the summary list; sheet and items use the selectable list. Fake layout loaders without `append_layout()` skip the chrome, which is why the item-page unit tests never see it.
 
 **`chargen_page.py`**  
-A view over the server's creation draft. It sends choice, roll, and finish requests and renders `CreationView`, including which options are enabled and whether Next can continue. XP-factor colors stay on the page. Page 2 continues the same draft.
+A view over the server's creation draft. It sends choice, roll, and finish requests and renders `CreationView`, including which options are enabled and whether Next can continue. XP-factor colors stay on the page. Page 2 continues the same draft. Both pages use paper-page chrome with a read-only party summary. `destroy()` releases the refresh task and debug listener.
 
 **`character_sheet_page.py`**  
-XML layout, fitted text, and wound colors are in good shape. The page fetches `GetCharacterSheets` and displays the server's derived values, including saves. Rendering no longer mutates the character.
+XML layout, fitted text, and wound colors are in good shape. The page fetches `GetCharacterSheets` and displays the server's derived values, including saves. Rendering no longer mutates the character. The paper-page party list selects the character. Manage Items still sends `item_management_requested` with no selected id.
 
 **`item_management_page.py`**  
-Renders the server's `InventoryView` for manage, test-shop, treasure, and shop modes, and sends item requests by ID. Give has a target picker. The three modes still share one class.
+Renders the server's `InventoryView` for manage, test-shop, treasure, and shop modes, and sends item requests by ID. The paper-page party list selects the current character. Give still has on-page recipient buttons. The three modes still share one class.
 
 **`matte_menu_page.py`**  
-The shared adventure chrome: party list, status, story, art, choices. It is large because it owns party selection, nested character-sheet display, and template refresh. Nested sheet teardown destroys frames by attribute rather than a sheet `destroy()` method. `_modal_active` is a private flag poked by `adventure_fsm.py`.
+The shared adventure chrome: party list, status, story, art, choices, debug. It is large because it owns party selection, nested character-sheet display, and template refresh. Nested sheet teardown still destroys frames by attribute rather than `CharacterSheet.destroy()`, which now also needs to release paper chrome. `_modal_active` is a private flag poked by `adventure_fsm.py`.
 
 **`exploration_page.py`**  
 Inherits `MatteMenu` and mixes in room rendering. Inheritance reuses party/status/story, and it also couples exploration to matte internals. The mixin builds the scene from the map view the server sends, including shader, lighting, objects, and signposts. Movement sends `MoveForward` and plays footsteps. Authored door encounters take priority, and a local exit prompt remains for doorways without one. Rebuilding the action bar for search leaves old template names in the loader. Keep one exit path.
 
 **`combat_page.py`**  
-A presentation prototype, as the plan says. Camera framing, cutaways, layout math, and token placement make it the largest page. It renders the map and squares from `GetCombatView`. Combat rules must not grow inside this file. When combat becomes real, spawn positions and later movement should come from session-owned combat state.
+A presentation prototype, as the plan says. Camera framing, cutaways, layout math, and token placement keep it among the larger pages. It renders the map and squares from `GetCombatView`. Combat rules must not grow inside this file. When combat becomes real, spawn positions and later movement should come from session-owned combat state.
 
 **`slideshow.py`, `narrative_page.py`**  
-Old task-loop pages. Narrative still contains commented debug loads and print traces. They are isolated from the adventure loop. Leave them unless intro/demo becomes a priority.
+Task-loop pages. Intro fills the 1% content frame. Narrative stretches art and scrollable text into that box with a 1% gap and writes load traces to the debug buffer. Commented debug loads remain. They are isolated from the adventure loop. Leave them unless intro/demo becomes a priority.
 
 **`test_pages_page.py`**  
 Useful developer surface. Asset regeneration belongs here. It currently knows output directories and filename patterns for sounds, textures, and UI art; those details should stay in the generators.
@@ -424,7 +433,7 @@ Still at the tools root and still the implementation, unlike the relocated gener
 
 ### Tests
 
-The suite is a project asset. Thirty-seven modules cover rules, data validation, layouts, viewports, generated assets, the request boundary, and page flows. Patterns to keep:
+The suite is a project asset. Forty modules cover rules, data validation, layouts, paper-page geometry, viewports, generated assets, the request boundary, and page flows. Patterns to keep:
 
 -   Deterministic dice via injected rollers or a replaced `dice.default_roll_die`
 -   Structural tests that keep randomness in `dice.py` and give every encounter subtype and effect an owner
@@ -435,7 +444,7 @@ The suite is a project asset. Thirty-seven modules cover rules, data validation,
 
 Patterns to tighten:
 
--   `tests/test_item_management_page.py` uses a fake layout loader and widget stubs. That keeps the test fast, and it also means the real XML page can drift from the fake.
+-   `tests/test_item_management_page.py` uses a fake layout loader and widget stubs. That keeps the test fast, and it also means the real XML page can drift from the fake. The fake has no `append_layout()`, so those tests skip paper-page chrome. Real placement is covered in `tests/test_chargen_layout.py`.
 -   Several graphics tests inspect private page fields and node names such as `boundary-*`. That is acceptable for a renderer, and it makes scene-graph renames expensive.
 -   There is no `tests/conftest.py`; each graphics test repeats ShowBase setup.
 -   Pre-commit is configured with an empty `repos` list, and Ruff is a dependency without a `[tool.ruff]` policy. Lint is available and unused as a gate.
@@ -446,21 +455,25 @@ Character-creation draft steps are now tested through the server. Prime-requisit
 
 These are smaller than the structural items, and they are cheap if done during related work:
 
--   Main-menu and narrative debug traces now append to the shared UI debug buffer instead of `print()`.
+-   Main-menu and narrative debug traces already append to the shared UI debug buffer.
 -   Use `Party.add_member()` / `remove_member()` everywhere, or delete the methods and document list ownership.
 -   Stop pages from reading `viewport._buffer` and similar private attributes.
 -   Consider a typed scene object shared by `Encounter.scene()`, `adventure.scene_for_session()`, and the pages.
--   Give chargen, sheet, and item pages the same `destroy()` contract as exploration and combat.
+-   Give party assignment and delete the same `destroy()` contract as chargen, sheet, items, exploration, and combat.
+-   Close the nested matte sheet through `CharacterSheet.destroy()`.
+-   Pass the selected character from the sheet into item management.
+-   Hide the empty debug panels when `test_mode` is off.
 -   Align path helpers. Pages compute project root with `parents[3]`; `gui.asset_path()` already exists.
 -   Keep `ENABLE_TEST_PAGES` off for ordinary play once the intro path is the default again. The flag is currently on.
+-   Give the huge malformed-request fixture a short pytest id so Windows can collect and run it.
 
 ## Recommended order of work
 
 This follows `planning.md`: validate the current loop, then harden demonstrated failures, then add the next slice. The review adds only the structural work needed to keep later slices from thickening the hubs.
 
-Done since the first review: docs reconciled with current behavior, the FSM split by concern, encounter loading split from runtime, dice unified, adventure routing moved to rules, session map lookup introduced, and the current screens converted to the client/server boundary.
+Done since the first review: docs reconciled with current behavior, the FSM split by concern, encounter loading split from runtime, dice unified, adventure routing moved to rules, session map lookup introduced, the current screens converted to the client/server boundary, and chargen/sheet/items moved onto the shared paper-page layout with stored `destroy()` on the FSM.
 
-1.  **Play and test the current room**, as the plan asks. Record inventory, shop, trap, treasure, door, and resume failures before refactoring UI.
+1.  **Play and test the current room**, as the plan asks. Record inventory, shop, trap, treasure, door, resume, paper-page, and nested-sheet failures before a broader UI rewrite. Close the nested matte sheet through `CharacterSheet.destroy()` if that leak shows up in the visual pass.
 2.  **Fix demonstrated correctness bugs** that the plan and this review both name: container moves, class tables, and any playtest blockers.
 3.  **Keep new endings and combat handoffs on `adventure_flow.resume()`**, and keep `adventure_fsm.py` as the page switcher.
 4.  **Finish routing map use through `map_for_session()`** and collapse inventory onto one type before a second room or combat state is added.
@@ -499,11 +512,11 @@ Keep as a tool; already cohesive.
 
 Room view + scene mixin
 
-Move mixin/shader to a scene module; render the map view the server sends.
+Move mixin/shader to a scene module; render the map view the server sends. Paper pages are a separate chrome path.
 
 `src/ui/pages/combat_page.py`
 
-538
+539
 
 Combat test presentation
 
@@ -511,35 +524,35 @@ Keep presentation-only until combat state exists.
 
 `src/ui/pages/chargen_page.py`
 
-391
+401
 
 Character creation UI
 
-Keep as a view over the server draft.
+Keep as a view over the server draft; paper-page chrome is shared.
 
 `src/ui/pages/matte_menu_page.py`
 
-450
+588
 
 Adventure chrome
 
-Shared and useful; formalize sheet overlay teardown.
+Shared and useful; formalize sheet overlay teardown through `CharacterSheet.destroy()`.
 
 `src/ui/gui.py`
 
-417
+486
 
-Theme and shared widgets
+Theme, 1% geometry, shared widgets, debug buffer
 
 Keep; drop styling duplicated from the XML theme.
 
 `src/ui_fsm.py`
 
-267
+275
 
 Menus, chargen flow, test pages
 
-Keep fixtures on the server.
+Keep fixtures on the server. Chargen is stored and destroyed.
 
 `src/rules/encounter_data.py`
 
@@ -551,31 +564,31 @@ Keep; load explicitly later.
 
 `src/ui/pages/item_management_page.py`
 
-286
+351
 
 Items, treasure, shops
 
-Keep as a view over `InventoryView`.
+Keep as a view over `InventoryView`; party selection is on the paper page.
 
 `src/ui/layout.py`
 
-368
+417
 
 XML DirectGUI loader
 
-Keep as the UI authoring boundary.
+Keep as the UI authoring boundary, including `append_layout()`.
 
 `src/adventure_fsm.py`
 
-341
+347
 
 Adventure and party screens
 
-Follow the phase the server reports.
+Follow the phase the server reports. Sheet and items are stored and destroyed.
 
 `src/model/world_map.py`
 
-299
+300
 
 Map model and loader
 
@@ -583,7 +596,7 @@ Keep; generalize path lookup later.
 
 `src/model/pcclass.py`
 
-252
+253
 
 Class tables and requirements
 
@@ -591,7 +604,7 @@ Data-heavy; fix XP/alignment/prime-req checks.
 
 `src/rules/combat_spawning.py`
 
-247
+248
 
 Tactical placement
 
@@ -599,11 +612,19 @@ Keep independent of combat rules.
 
 `src/ui/pages/character_sheet_page.py`
 
-220
+241
 
 Character sheet
 
-Keep rendering the fetched sheet view.
+Keep rendering the fetched sheet view; selection is on the paper-page party list.
+
+`src/ui/pages/paper_page.py`
+
+326
+
+Shared paper, party, and debug chrome
+
+Keep as the paper-page mixin. Share a party-panel helper with matte only if the two lists drift.
 
 `src/rules/adventure.py`
 
@@ -639,7 +660,7 @@ Fine as a modal; keep roll rules outside.
 
 `src/ui/viewport.py`
 
-190
+191
 
 3D UI viewport
 
@@ -671,7 +692,7 @@ Reuse for combat; align missing-save policy.
 
 `src/rules/commerce.py`
 
-133
+134
 
 Gold and shops
 

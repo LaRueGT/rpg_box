@@ -5,7 +5,7 @@ from direct.showbase.MessengerGlobal import messenger
 from direct.showbase.ShowBase import ShowBase
 from panda3d.core import loadPrcFileData
 
-from client_support import make_test_character
+from client_support import enter_first_room, make_test_character
 from master_fsm import MasterFSM
 from model.character import Character
 from model.game_session import GameSession
@@ -92,7 +92,7 @@ def test_camp_flow(monkeypatch):
         members[1].damage_taken = 6
         fsm._game.session.party.members.extend(members)
         session = fsm._game.session
-        adventure.apply_choice(session, adventure.ENTER_ROOM_CHOICE)
+        enter_first_room(session)
         session.position, session.facing = BED_CELL, "west"
         fsm.request("Exploration")
 

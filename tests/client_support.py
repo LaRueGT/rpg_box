@@ -8,7 +8,7 @@ from model.character import Character
 from model.game_session import GameSession
 from model.party import Party
 from protocol import requests
-from rules import adventure, character_creation
+from rules import adventure, character_creation, encounter_rules
 from server.test_fixtures import make_test_character
 
 
@@ -30,6 +30,14 @@ def room_session(party=None, **fields):
         area_id=adventure.FIRST_ROOM_ID,
         **fields,
     )
+
+
+def enter_first_room(session):
+    """Walk through the authored entrance door into the first room."""
+    encounter_rules.enter_encounter(session, adventure.ENTRANCE_DOOR_ENCOUNTER_ID)
+    if not encounter_rules.resolve_encounter(session, adventure.ENTER_ROOM_CHOICE):
+        raise AssertionError("the entrance door did not admit the party")
+    return session
 
 
 class FsmStub(AdventureFsm):

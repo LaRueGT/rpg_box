@@ -18,7 +18,7 @@ from model.encounter import (
     SetFlag,
     Teleport,
 )
-from client_support import make_test_character
+from client_support import enter_first_room, make_test_character
 from model.game_session import GameSession
 from model.party import Party
 from rules import adventure, dice, encounter_data, encounter_rules
@@ -28,8 +28,7 @@ from ui.drama_roll_dialog import DramaRollDialog, face_uv_range
 
 
 def test_test_encounter_triggers_once_per_session():
-    session = GameSession(Party())
-    adventure.apply_choice(session, adventure.ENTER_ROOM_CHOICE)
+    session = enter_first_room(GameSession(Party()))
     assert adventure.move_forward(session).moved
     result = adventure.move_forward(session)
     assert result.encounter_id == "test_guard"
@@ -151,7 +150,7 @@ def test_encounter_exploration_ui_round_trip():
     try:
         fsm = MasterFSM(base)
         fsm._game.session.party.members.append(make_test_character())
-        adventure.apply_choice(fsm._game.session, adventure.ENTER_ROOM_CHOICE)
+        enter_first_room(fsm._game.session)
         fsm.request("Exploration")
         messenger.send("w")
         messenger.send("w")
@@ -207,7 +206,7 @@ def test_drama_roll_dialog_locks_exploration_and_resumes_without_rerolling(
     try:
         fsm = MasterFSM(base)
         fsm._game.session.party.members.append(make_test_character())
-        adventure.apply_choice(fsm._game.session, adventure.ENTER_ROOM_CHOICE)
+        enter_first_room(fsm._game.session)
         fsm._game.session.position = (2, 15)
         fsm._game.session.facing = "north"
         fsm.request("Exploration")
@@ -392,7 +391,7 @@ def test_rocks_damage_visible_during_and_after_encounter(monkeypatch):
         fsm = MasterFSM(base)
         member = make_test_character()
         fsm._game.session.party.members.append(member)
-        adventure.apply_choice(fsm._game.session, adventure.ENTER_ROOM_CHOICE)
+        enter_first_room(fsm._game.session)
         fsm._game.session.position = (2, 8)
         fsm.request("Exploration")
         assert fsm.exploration_page.party_hp_labels[0]["text"] == "8"

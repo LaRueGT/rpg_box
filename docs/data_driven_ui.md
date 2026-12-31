@@ -3,15 +3,18 @@
 The DirectGUI screens `cover`, `main_menu`, `party_assign`, `delete_character`,
 both character-creation stages, `character_sheet`, `item_management`,
 `matte_menu`, `combat_page`, `narrative`, and `test_pages`, plus exploration and
-combat viewports, use `src/ui/layouts/*.xml` to describe their widget trees and
-placement. Page classes still own dynamic data, event handlers, and page-level
+combat viewports and the shared `paper_page` chrome, use
+`src/ui/layouts/*.xml` to describe their widget trees and placement. Page classes still own dynamic data, event handlers, and page-level
 decisions; they pass those values into `LayoutLoader` explicitly. The XML files
 are resolved relative to `src/ui/layout.py`, not the current working directory.
 Pages create a `LayoutLoader` with explicit values and handler bindings, then
 call `load("layout.xml")`; `load_file(path)` and `load_xml(text)` are available
 for controlled file loading and tests. The named `load()` form accepts a file
-directly inside `src/ui/layouts/` (not a nested path). The loader does not
-discover page attributes or bind methods by name on its own.
+directly inside `src/ui/layouts/` (not a nested path). `append_layout()` adds
+another layout into the same loader map without resetting widgets already
+built; character creation, the character sheet, and item management use it to
+attach `paper_page.xml`. The loader does not discover page attributes or bind
+methods by name on its own.
 
 ## Layout structure
 
@@ -75,8 +78,10 @@ the XML:
 ```
 
 `ui_layout_values(ui)` registers the shared theme names such as `SAFE`,
-`BUTTON`, `GOLD`, `label_font`, and `selection_font`. Each page can add local
-runtime names, such as `character_rows` or a template's `character_name`.
+`CONTENT_BOUNDS`, `BUTTON`, `GOLD`, `label_font`, and `selection_font`.
+`CONTENT_BOUNDS` is the 1% content box computed from the current aspect ratio
+(see below). Each page can add local runtime names, such as `character_rows`,
+paper-page bounds, or a template's `character_name`.
 Callers must pass the returned theme values (and any page-specific values) to
 `LayoutLoader`; it does not add them implicitly. References resolve against
 values supplied by the page, declared radio groups (`group.name`), and named
@@ -169,10 +174,13 @@ references for constructor-time or non-configurable options. The method returns
 the template's top-level controls, keyed by their prefixed names, while nested
 controls are also available by their prefixed names in `loader.widgets`. The
 current main-menu, party, deletion, character-sheet, item-management,
-character-creation, test-pages, matte-scene, and combat screens use templates for data-driven controls. Pages render the choices the server currently allows and keep only local presentation state. Template instance names must be unique while registered. When
-a refresh disposes an instance, the owning page must first destroy/remove its
-widgets, then call `forget_instance(instance_name)`. That method only drops the
-loader's name references; it does not destroy controls or their resources.
+character-creation, test-pages, matte-scene, combat, and paper-page screens use
+templates for data-driven controls. Pages render the choices the server
+currently allows and keep only local presentation state. Template instance
+names must be unique while registered. When a refresh disposes an instance, the
+owning page must first destroy/remove its widgets, then call
+`forget_instance(instance_name)`. That method only drops the loader's name
+references; it does not destroy controls or their resources.
 
 ### Shared bottom action bars
 
@@ -181,6 +189,8 @@ Every layout automatically receives the widget defaults and the
 sets the common bar frame, aspect-aware bottom-left anchor with the shared
 1% screen margin, button cells, font, text colors, fill, and relief. A page declares an `ActionBar` and its fixed
 actions in its own XML; only runtime-generated actions use the shared template.
+`BUTTON_ROW_POS` places that bar so the first button keeps the same 1% corner
+margins.
 The page must pass `ui_layout_values(ui)` to the loader, because the defaults
 reference those values:
 
@@ -272,8 +282,48 @@ measured bounds. It rechecks while active, so changed text, rebuilt party rows,
 and resized panels are handled. Call `destroy()` with the page to stop its
 geometry task. The shared matte layout uses fitted containers for the party
 list and area/status indicator, so matte, camp, and exploration share that
-behavior. Those pages also share a bottom-right scrolled debug panel; Python
-computes the 1% margins, golden panel splits, and test-mode debug text.
+behavior. The paper-page party panel uses the same fitted container when the
+list is selectable. Matte, camp, exploration, and the paper pages each have a
+bottom-right or side-column scrolled debug panel; Python computes the 1%
+margins, golden panel splits, and test-mode debug text.
+
+### Shared 1% content box and paper pages
+
+`src/ui/gui.py` owns the shared screen geometry. `screen_margin(aspect)` is 1%
+of screen width. `content_bounds(aspect)` returns the page panel that sits
+inside that margin and above the reserved action-bar band, with another 1% gap
+under the panel and above the buttons. Cover uses `CONTENT_BOUNDS` from XML.
+The intro slideshow frame and the narrative art and text panels fill the same
+box; narrative keeps a 1% gap between art and the scrollable text row. Matte,
+camp, exploration, and combat keep their own 1% panel splits inside those outer
+margins.
+
+Character creation, the character sheet, and item management keep a
+`SAFE`-sized sheet in XML. `PaperPage` in `src/ui/pages/paper_page.py` then
+scales that sheet uniformly so it sits on the upper-left of the content box
+and leaves a right-hand column at least `0.70` units wide. A 1% gap separates
+the sheet from that column. The column is split by the golden ratio into a
+party panel above a scrolled debug panel.
+
+The shared chrome is `src/ui/layouts/paper_page.xml`. After the page layout
+loads, `setup_paper_chrome()` appends that file, places the paper, and fills
+the panels:
+
+- Chargen shows a read-only party summary (`Name`, `AC`, `HP`).
+- The character sheet and item page show a matte-style selectable party list.
+  Clicking a row or pressing the up and down arrows changes the selected
+  character. When no party is assigned, those pages list the roster.
+- Wounded HP uses the same bold yellow and red highlights as the matte party
+  list.
+- The debug panel is always created. Its text is filled from the shared UI
+  debug buffer only while `test_mode` is on, which currently follows
+  `ENABLE_TEST_PAGES`.
+
+Python owns the paper scale, party rows, and debug canvas. XML owns the fixed
+panel widgets and the `party_text` and `debug_text` templates.
+
+Main menu, party assignment, delete character, and Test Pages still use their
+own `SAFE` or fixed frames rather than `CONTENT_BOUNDS`.
 
 ### Scope and limitations
 
@@ -307,8 +357,12 @@ structure, and unbound callbacks raise `LayoutError` during layout construction.
    rendered visual review.
 
 All current DirectGUI page trees and the exploration/combat viewport widgets
-are described by XML. Runtime calculations, dynamic data, event handlers,
+are described by XML. Shared paper-page chrome is appended from
+`paper_page.xml`. Runtime calculations, dynamic data, event handlers,
 generated decorative underlines, the combat story label, the search prompt
-label, and the exploration/combat 3D world scenes remain in Python. The modal
+label, 1% content and paper-page bounds, party rows, test-mode debug text, and
+the exploration/combat 3D world scenes remain in Python. The modal
 `DramaRollDialog` in `src/ui/drama_roll_dialog.py` is also built in code. The slideshow's timed `CardMaker` artwork also remains
-code-owned because it is a timed 3D scene rather than a GUI page tree.
+code-owned because it is a timed 3D scene rather than a GUI page tree. The
+intro frame that holds those slides uses `make_full_page_frame()`, which is
+the same 1% content box.

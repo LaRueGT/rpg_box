@@ -7,6 +7,7 @@ from model.character import Character
 from model.item import Item, ItemType
 from model.party import Party
 from model.world_map import DIRECTION_OFFSETS, FIRST_ROOM_MAP_PATH, load_world_map
+from client_support import enter_first_room
 from rules import adventure, encounter_rules
 from rules.commerce import buy, sell
 
@@ -195,8 +196,7 @@ def test_invalid_map_definitions_are_rejected(tmp_path, change, message):
 
 
 def test_adventure_movement_uses_map_edges_and_searches_chest():
-    session = GameSession(Party())
-    adventure.apply_choice(session, adventure.ENTER_ROOM_CHOICE)
+    session = enter_first_room(GameSession(Party()))
 
     movement = adventure.move_forward(session)
     assert movement.moved
