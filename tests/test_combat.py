@@ -1,4 +1,3 @@
-import math
 from types import SimpleNamespace
 
 from direct.showbase.ShowBase import ShowBase
@@ -23,8 +22,11 @@ from ui.pages.combat_page import (
     CAMERA_NEAR,
     CAMERA_PAN_STEP,
     CAMERA_ZOOM_STEP,
+    COMBAT_WALL_HEIGHT,
+    COMBAT_WALL_THICKNESS,
     CombatPage,
     GRID_SPAN,
+    SHEAR_FACTOR,
 )
 from ui.pages.matte_menu_page import MatteMenu
 
@@ -109,30 +111,18 @@ def test_combat_page_builds_tactical_view_and_releases_resources(tmp_path, posit
         else:
             assert film_height == pytest.approx(GRID_SPAN)
             assert film_width < film_height
-        assert page._camera.getP(base.render) == pytest.approx(-50)
+        assert page._camera.getP(base.render) == pytest.approx(-90)
         assert page._camera.getH(base.render) == pytest.approx(0)
         assert page._camera.getR(base.render) == pytest.approx(0)
         forward = page._camera.getQuat(base.render).getForward()
-        assert forward.y > 0
         assert forward.x == pytest.approx(0, abs=1e-5)
+        assert forward.y == pytest.approx(0, abs=1e-5)
         assert forward.z < 0
         camera_position = page._camera.getPos(base.render)
-        ground_distance = -camera_position.z / forward.z
         target_x, target_y = page._camera_target
         assert camera_position.x == pytest.approx(target_x, abs=1e-4)
-        assert camera_position.x + forward.x * ground_distance == pytest.approx(
-            target_x, abs=1e-4
-        )
-        assert camera_position.y + forward.y * ground_distance == pytest.approx(
-            target_y, abs=1e-4
-        )
-        assert camera_position.y < target_y
-        assert camera_position.z > 0
-        assert math.hypot(camera_position.x - target_x,
-                          camera_position.y - target_y) == pytest.approx(
-                              ground_distance * math.cos(math.radians(50))
-                          )
-        assert ground_distance == pytest.approx(CAMERA_DISTANCE)
+        assert camera_position.y == pytest.approx(target_y, abs=1e-4)
+        assert camera_position.z == pytest.approx(CAMERA_DISTANCE)
         assert tuple(page._camera.getPos(base.render)) == pytest.approx(
             page._camera_position_for_target(page._camera_target)
         )
@@ -175,9 +165,32 @@ def test_combat_page_builds_tactical_view_and_releases_resources(tmp_path, posit
             top = project_to_film(Point3(point.x, point.y, point.z + height))
             return top.y - bottom.y
 
-        near_point = camera_position + forward * (ground_distance - 4)
-        far_point = camera_position + forward * (ground_distance + 4)
-        near_point.z = far_point.z = 0
+        floor_origin = Point3(target_x, target_y, 0)
+        raised = Point3(target_x, target_y, 2)
+        floor_proj = project_to_film(floor_origin)
+        raised_proj = project_to_film(raised)
+        sheared_floor = project_to_film(
+            Point3(target_x + SHEAR_FACTOR * 2, target_y - SHEAR_FACTOR * 2, 0)
+        )
+        assert raised_proj.x == pytest.approx(sheared_floor.x, abs=1e-4)
+        assert raised_proj.y == pytest.approx(sheared_floor.y, abs=1e-4)
+        assert raised_proj.x > floor_proj.x
+        assert raised_proj.y < floor_proj.y
+
+        tile_center = page._cell_center(position)
+        half_tile = 5
+        tile_corners = [
+            project_to_film(Point3(tile_center[0] + x, tile_center[1] + y, 0))
+            for x, y in ((-half_tile, -half_tile), (half_tile, -half_tile),
+                         (half_tile, half_tile), (-half_tile, half_tile))
+        ]
+        assert tile_corners[0].y == pytest.approx(tile_corners[1].y, abs=1e-4)
+        assert tile_corners[2].y == pytest.approx(tile_corners[3].y, abs=1e-4)
+        assert tile_corners[0].x == pytest.approx(tile_corners[3].x, abs=1e-4)
+        assert tile_corners[1].x == pytest.approx(tile_corners[2].x, abs=1e-4)
+
+        near_point = Point3(target_x, target_y - 4, 0)
+        far_point = Point3(target_x, target_y + 4, 0)
         assert projected_height(near_point, 2) == pytest.approx(
             projected_height(far_point, 2), abs=1e-4
         )
@@ -188,15 +201,25 @@ def test_combat_page_builds_tactical_view_and_releases_resources(tmp_path, posit
         for token, model in zip(page._party_tokens, ("fighter", "thief", "wizard", "cleric")):
             assert token.getTag("model") == model
             assert not token.find("**/+GeomNode").isEmpty()
-            assert token.getTightBounds()[1].z > token.getTightBounds()[0].z
+            token_lower, token_upper = token.getTightBounds(base.render)
+            assert token_upper.z - token_lower.z < .2
+            assert max(
+                token_upper.x - token_lower.x,
+                token_upper.y - token_lower.y,
+            ) > token_upper.z - token_lower.z
         active_token = page._active_token()
         assert active_token is not None
         lower, upper = active_token.getTightBounds(base.render)
-        center = Point3((lower.x + upper.x) / 2, (lower.y + upper.y) / 2, 0)
-        bottom = project_to_film(Point3(center.x, center.y, lower.z))
-        top = project_to_film(Point3(center.x, center.y, upper.z))
-        assert top.y - bottom.y > .07
-        assert -1 < bottom.y < 1 and -1 < top.y < 1
+        sprite_corners = [
+            project_to_film(Point3(x, y, (lower.z + upper.z) / 2))
+            for x in (lower.x, upper.x)
+            for y in (lower.y, upper.y)
+        ]
+        film_xs = [corner.x for corner in sprite_corners]
+        film_ys = [corner.y for corner in sprite_corners]
+        assert max(film_xs) - min(film_xs) > .04
+        assert max(film_ys) - min(film_ys) > .04
+        assert all(-1 < corner.x < 1 and -1 < corner.y < 1 for corner in sprite_corners)
         assert len(set(page._party_spawn_squares)) == len(page._party_tokens)
         assert set(page._party_spawn_squares) <= tactical_squares(adventure.FIRST_ROOM_MAP)
         for token, square in zip(page._party_tokens, page._party_spawn_squares):
@@ -225,11 +248,15 @@ def test_combat_page_builds_tactical_view_and_releases_resources(tmp_path, posit
         )
         if page._turn_box is not None:
             page._turn_box.hide()
-        opponent_lower, opponent_upper = page._opponent_token.getTightBounds(base.render)
-        fighter_lower, fighter_upper = page._party_tokens[0].getTightBounds(base.render)
+        opponent_lower, opponent_upper = page._opponent_token.getTightBounds(
+            page._opponent_token
+        )
+        fighter_lower, fighter_upper = page._party_tokens[0].getTightBounds(
+            page._party_tokens[0]
+        )
         if page._turn_box is not None:
             page._turn_box.show()
-        assert opponent_lower.z == pytest.approx(.02, abs=.002)
+        assert page._opponent_token.getZ(base.render) == pytest.approx(.02, abs=.002)
         assert (
             (opponent_upper.z - opponent_lower.z) / (fighter_upper.z - fighter_lower.z)
             == pytest.approx(.6, abs=.01)
@@ -282,16 +309,21 @@ def test_combat_page_builds_tactical_view_and_releases_resources(tmp_path, posit
         assert CombatPage.FLOOR_GRID_ENABLED
         assert page._room.find("**/combat-grid").isEmpty()
 
-        assert page._cutaway_walls
-        assert {wall.getName().rsplit("-", 1)[-1] for wall in page._cutaway_walls} == {
-            "south",
-        }
-        assert all(wall.hasTransparency() for wall in page._cutaway_walls)
-        assert all(wall.getScale().z == pytest.approx(.5) for wall in page._cutaway_walls)
-        assert all(wall.getShaderInput("surface_alpha") for wall in page._cutaway_walls)
-        rear_walls = [wall for wall in page._room.getChildren()
-                      if wall.getName().startswith("boundary-") and "-north" in wall.getName()]
-        assert rear_walls and all(not wall.hasTransparency() for wall in rear_walls)
+        assert page._cutaway_walls == []
+        sample_wall = walls[0]
+        wall_lower, wall_upper = sample_wall.getTightBounds(base.render)
+        assert wall_lower.z == pytest.approx(0, abs=1e-4)
+        assert wall_upper.z == pytest.approx(COMBAT_WALL_HEIGHT, abs=1e-4)
+        wall_size = (
+            wall_upper.x - wall_lower.x,
+            wall_upper.y - wall_lower.y,
+        )
+        assert min(wall_size) == pytest.approx(COMBAT_WALL_THICKNESS, abs=1e-4)
+        top_face = sample_wall.find("**/*-top")
+        front_face = sample_wall.find("**/*-front")
+        side_face = sample_wall.find("**/*-left")
+        assert top_face.getColor()[0] > front_face.getColor()[0] > side_face.getColor()[0]
+        assert all(not wall.hasTransparency() for wall in walls)
 
         received = []
         listener.accept("combat_done", lambda: received.append(True))
@@ -373,7 +405,7 @@ def test_combat_camera_pan_moves_focus_and_zoom_changes_film_size(tmp_path):
         assert panned_pos.x == pytest.approx(start_pos[0] + CAMERA_PAN_STEP)
         assert panned_pos.y == pytest.approx(start_pos[1] - CAMERA_PAN_STEP)
         assert panned_pos.z == pytest.approx(start_z)
-        assert tuple(page._camera.getHpr(base.render)) == pytest.approx((0, -50, 0))
+        assert tuple(page._camera.getHpr(base.render)) == pytest.approx((0, -90, 0))
         assert tuple(page._camera.node().getLens().getFilmSize()) == pytest.approx(
             start_film
         )

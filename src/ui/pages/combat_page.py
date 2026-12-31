@@ -8,14 +8,17 @@ from direct.showbase.DirectObject import DirectObject
 from direct.showbase.MessengerGlobal import messenger
 from direct.task import Task
 from panda3d.core import (
+    CardMaker,
     Filename,
     LineSegs,
+    Mat4,
     OrthographicLens,
     Point2,
     Point3,
-    TransparencyAttrib,
+    TextureStage,
 )
 
+from protocol.views import DIRECTION_OFFSETS
 from ui.gui import ACTION_BUTTON_FRAME, action_bar_pos, action_button_top, screen_margin, snap_debug_panel
 from ui.layout import LayoutLoader, ui_layout_values
 from ui.pages.exploration_page import RoomViewportMixin, TILE_SIZE
@@ -23,7 +26,7 @@ from ui.pages.matte_menu_page import MatteMenu
 
 
 GRID_SIZE = 5
-CAMERA_PITCH = -50
+CAMERA_PITCH = -90
 GRID_SPAN = 10 * GRID_SIZE
 CAMERA_DISTANCE = GRID_SPAN
 CAMERA_HEADING = 0
@@ -37,7 +40,17 @@ CAMERA_FILM_SPAN_MIN = GRID_SPAN / 4
 CAMERA_FILM_SPAN_MAX = GRID_SPAN * 2
 CAMERA_COVERAGE_TOLERANCE = .02
 CAMERA_FRAME_MARGIN = .97
-CUTAWAY_ALPHA = .4
+SHEAR_FACTOR = 0.6
+COMBAT_WALL_HEIGHT = 6.0
+COMBAT_WALL_THICKNESS = 1.0
+WALL_FACE_TOP = (1.0, 1.0, 1.0, 1)
+WALL_FACE_FRONT = (0.78, 0.76, 0.72, 1)
+WALL_FACE_SIDE = (0.58, 0.56, 0.54, 1)
+WALL_FACE_BACK = (0.70, 0.68, 0.64, 1)
+WALL_FACE_RIGHT = (0.66, 0.64, 0.60, 1)
+WALL_FACE_BOTTOM = (0.40, 0.38, 0.36, 1)
+SPRITE_PITCH = -90
+SPRITE_THICKNESS = 0.08
 TURN_BOX_PAD = .18
 TURN_BOX_COLOR = (.95, .78, .22, 1)
 PLAYER_MODELS = frozenset(("fighter", "thief", "wizard", "cleric"))
@@ -116,7 +129,6 @@ class CombatPage(DirectObject, RoomViewportMixin):
         self._party_tokens = []
         self._opponent_token = None
         self._cutaway_walls = []
-        self._make_cutaway_walls()
         self._build_tokens()
         self._index_combatant_tokens()
         self._configure_camera()
@@ -223,6 +235,7 @@ class CombatPage(DirectObject, RoomViewportMixin):
             film_width = film_span * aspect
         lens.setFilmSize(film_width, film_height)
         lens.setNearFar(CAMERA_NEAR, CAMERA_FAR)
+        self._apply_oblique_projection()
         if self._framing_aspect is None or not math.isclose(
                 aspect, self._framing_aspect, rel_tol=1e-4, abs_tol=1e-4):
             self._sync_camera_framing(aspect)
@@ -238,19 +251,36 @@ class CombatPage(DirectObject, RoomViewportMixin):
         return ortho
 
     @staticmethod
+    def _cabinet_shear_mat():
+        return Mat4(
+            1, 0, 0, 0,
+            0, 1, 0, 0,
+            SHEAR_FACTOR, -SHEAR_FACTOR, 1, 0,
+            0, 0, 0, 1,
+        )
+
+    def _apply_oblique_projection(self):
+        if self._camera is None:
+            return
+        lens = self._camera.node().getLens()
+        inverse = Mat4(self._cabinet_shear_mat())
+        inverse.invertInPlace()
+        lens.setViewMat(
+            self._camera.getMat(self.base_window.render)
+            * inverse
+            * self.base_window.render.getMat(self._camera)
+        )
+
+    @staticmethod
     def _camera_position_for_target(target):
         x, y = target
-        pitch = math.radians(-CAMERA_PITCH)
-        return (
-            x,
-            y - CAMERA_DISTANCE * math.cos(pitch),
-            CAMERA_DISTANCE * math.sin(pitch),
-        )
+        return (x, y, CAMERA_DISTANCE)
 
     def _set_camera_target(self, target):
         self._camera_target = (float(target[0]), float(target[1]))
         self._camera.setPos(*self._camera_position_for_target(self._camera_target))
         self._camera.setHpr(CAMERA_HEADING, CAMERA_PITCH, CAMERA_ROLL)
+        self._apply_oblique_projection()
         self._shadow_light.setPos(self._camera.getX() - 15, self._camera.getY() - 20, 35)
         self._shadow_light.lookAt(self._camera.getX(), self._camera.getY(), 0)
 
@@ -416,15 +446,79 @@ class CombatPage(DirectObject, RoomViewportMixin):
             self._set_camera_target(self._cell_center(self._position))
         self._sync_camera_film()
 
-    def _make_cutaway_walls(self):
-        for wall in self._room.getChildren():
-            if not wall.getName().startswith("boundary-") or not wall.getName().endswith("-south"):
-                continue
-            wall.setScale(1, 1, .5)
-            wall.setShaderInput("surface_alpha", CUTAWAY_ALPHA)
-            wall.setTransparency(TransparencyAttrib.MAlpha)
-            wall.setDepthWrite(False)
-            self._cutaway_walls.append(wall)
+    def _build_room(self):
+        super()._build_room()
+        self._replace_boundary_cards_with_boxes()
+
+    def _replace_boundary_cards_with_boxes(self):
+        for wall in list(self._room.getChildren()):
+            if wall.getName().startswith("boundary-"):
+                wall.removeNode()
+        half_tile = TILE_SIZE / 2
+        occupied = {(cell.x, cell.y) for cell in self._world_map.cells}
+        for cell in self._world_map.cells:
+            center_x = (cell.x - 1) * TILE_SIZE - half_tile
+            center_y = (cell.y - 1) * TILE_SIZE - half_tile
+            for direction, (dx, dy) in DIRECTION_OFFSETS.items():
+                kind = cell.boundaries[direction]
+                if (cell.x + dx, cell.y + dy) in occupied:
+                    if kind != "wall" or direction not in ("north", "east"):
+                        continue
+                elif kind == "open":
+                    continue
+                if direction == "north":
+                    position = (center_x, center_y + half_tile, 0)
+                    size = (TILE_SIZE, COMBAT_WALL_THICKNESS, COMBAT_WALL_HEIGHT)
+                elif direction == "south":
+                    position = (center_x, center_y - half_tile, 0)
+                    size = (TILE_SIZE, COMBAT_WALL_THICKNESS, COMBAT_WALL_HEIGHT)
+                elif direction == "east":
+                    position = (center_x + half_tile, center_y, 0)
+                    size = (COMBAT_WALL_THICKNESS, TILE_SIZE, COMBAT_WALL_HEIGHT)
+                else:
+                    position = (center_x - half_tile, center_y, 0)
+                    size = (COMBAT_WALL_THICKNESS, TILE_SIZE, COMBAT_WALL_HEIGHT)
+                is_doorway = kind == "doorway"
+                texture = (
+                    self._exit_texture
+                    if is_doorway
+                    else self._wall_textures[cell.id % len(self._wall_textures)]
+                )
+                self._make_wall_box(
+                    f"boundary-{cell.id}-{direction}",
+                    position,
+                    size,
+                    texture,
+                    texture_scale=(0.5, 1) if is_doorway else (1, 1),
+                )
+
+    def _make_wall_box(self, name, position, size, texture, texture_scale=(1, 1)):
+        length_x, length_y, height = size
+        half_x, half_y = length_x / 2, length_y / 2
+        wall = self._room.attachNewNode(name)
+        wall.setPos(*position)
+        wall.setShaderInput("floor_grid", 0.0)
+        faces = (
+            ("top", (-half_x, half_x, -half_y, half_y), (0, 0, height), (0, -90, 0), WALL_FACE_TOP),
+            ("bottom", (-half_x, half_x, -half_y, half_y), (0, 0, 0), (0, 90, 0), WALL_FACE_BOTTOM),
+            ("front", (-half_x, half_x, 0, height), (0, -half_y, 0), (0, 0, 0), WALL_FACE_FRONT),
+            ("back", (-half_x, half_x, 0, height), (0, half_y, 0), (180, 0, 0), WALL_FACE_BACK),
+            ("left", (-half_y, half_y, 0, height), (-half_x, 0, 0), (-90, 0, 0), WALL_FACE_SIDE),
+            ("right", (-half_y, half_y, 0, height), (half_x, 0, 0), (90, 0, 0), WALL_FACE_RIGHT),
+        )
+        for face_name, frame, face_pos, hpr, color in faces:
+            card = CardMaker(f"{name}-{face_name}")
+            card.setFrame(*frame)
+            face = wall.attachNewNode(card.generate())
+            face.setPos(*face_pos)
+            face.setHpr(*hpr)
+            face.setTexture(texture, 1)
+            face.setTexScale(TextureStage.getDefault(), *texture_scale)
+            face.setColor(*color)
+            face.setLightOff(1)
+            face.setShaderOff(1)
+            face.setTwoSided(True)
+        return wall
 
     @staticmethod
     def _cell_center(position):
@@ -463,7 +557,7 @@ class CombatPage(DirectObject, RoomViewportMixin):
             square = self._party_spawn_squares[index]
             token.setPos(*self._tactical_square_center(square), .02)
             token.setH(self._heading_toward(square, self._opponent_square))
-            token.setScale(1.5)
+            self._flatten_combat_sprite(token)
             token.setLightOff(1)
             token.setShaderOff(1)
             token.setTag("model", model_name)
@@ -480,12 +574,17 @@ class CombatPage(DirectObject, RoomViewportMixin):
         self._opponent_token.reparentTo(self._room)
         self._opponent_token.setName("combat-opponent-test-guard")
         self._opponent_token.setPos(opponent_x, opponent_y, .02)
-        self._opponent_token.setScale(1.5)
+        self._flatten_combat_sprite(self._opponent_token)
         self._opponent_token.setLightOff(1)
         self._opponent_token.setShaderOff(1)
         self._opponent_token.setTwoSided(True)
         self._opponent_token.setTag("model", "goblin_guard")
         self._opponent_token.setTag("combatant", "Test Guard")
+
+    @staticmethod
+    def _flatten_combat_sprite(token):
+        token.setScale(1.5, 1.5 * SPRITE_THICKNESS, 1.5)
+        token.setP(SPRITE_PITCH)
 
     def _testing_enabled(self):
         return bool(getattr(self.ui, "test_mode", False))
