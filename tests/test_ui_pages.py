@@ -116,11 +116,29 @@ def test_shared_action_bar_theme_styles_static_and_runtime_xml_actions(base_and_
         assert button["relief"] == DGG.FLAT
         assert tuple(button["frameSize"]) == pytest.approx((-0.23, 0.23, -0.07, 0.07))
     assert runtime.getPos(bar).x - static_button.getPos(bar).x == pytest.approx(0.49)
-    assert bar.getPos(ui.base_frame).z == pytest.approx(-0.86)
+    margin = 2 * ui.screen_bounds[1] * 0.01
+    first_button_left = (
+        bar.getX(ui.base_frame)
+        + static_button.getX(bar)
+        + static_button["frameSize"][0]
+    )
+    button_bottom = bar.getZ(ui.base_frame) + static_button["frameSize"][2]
+    assert first_button_left == pytest.approx(-ui.screen_bounds[1] + margin)
+    assert button_bottom == pytest.approx(-1.0 + margin)
     bar.update_aspect(2)
-    assert bar.getX(ui.base_frame) == pytest.approx(-1.95)
+    first_button_left = (
+        bar.getX(ui.base_frame)
+        + static_button.getX(bar)
+        + static_button["frameSize"][0]
+    )
+    assert first_button_left == pytest.approx(-2 + 0.04)
     bar.update_aspect(0.8)
-    assert bar.getX(ui.base_frame) == pytest.approx(-0.75)
+    first_button_left = (
+        bar.getX(ui.base_frame)
+        + static_button.getX(bar)
+        + static_button["frameSize"][0]
+    )
+    assert first_button_left == pytest.approx(-0.8 + 0.016)
     static_button["command"](*static_button["extraArgs"])
     runtime["command"](*runtime["extraArgs"])
     assert calls == [("static",), ("dynamic",)]

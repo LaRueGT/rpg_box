@@ -36,13 +36,15 @@ Git and repository history must be available when running the game; otherwise th
 
 ## Page testing
 
-`ENABLE_TEST_PAGES` in `src/ui_fsm.py` is currently `True`. This enables the `[X] test pages` button on the main menu and start directly at the main menu. The test picker asks the server to fill a disposable sandbox with generic character, party, inventory, and adventure data where needed. Press `F10` from a test page to return to the picker; page-test changes are isolated from the normal game session. Set the flag back to `False` to hide and disable the test-page controls and restore the intro and cover startup flow.
+`ENABLE_TEST_PAGES` in `src/ui_fsm.py` is currently `True`. This enables the `[X] test pages` button on the main menu and start directly at the main menu. The test picker asks the server to fill a disposable sandbox with generic character, party, inventory, and adventure data where needed. Press `F10` from a test page to return to the picker; page-test changes are isolated from the normal game session. While this flag is on, matte, camp, and exploration screens also show a bottom-right debug panel fed by one shared message buffer. Set the flag back to `False` to hide and disable the test-page controls, keep the debug panel silent, and restore the intro and cover startup flow.
 
 ## 3D exploration controls
 
 In the first room's 3D exploration view, press `W` to move forward one 10-foot tile, `A` to turn left, `D` to turn right, and `S` to turn around. The party cannot move through the room walls; the status panel's `POS`, `FACE`, and `TIME` indicators show the current coordinates, compass direction, and time of day.
 
 The up and down arrows select a party member, and `View` opens that member's character sheet. `Search` checks the floor, the wall ahead, or an object in the current cell and takes ten minutes. `Encamp` opens the camp menu, where `Rest` passes eight hours and fully heals the party (see `docs/map_object_placement.md`). `Test Combat` opens the combat test view. `Esc` returns to the main menu, and beginning the adventure again resumes where you left off.
+
+Matte, camp, and exploration share a tight frame: equal on-screen gaps of about 1% of the screen width around the edges and between panels, with golden-ratio splits between the art viewport, the side column, and the lower text row. The continue prompt sits on the story panel in the lower-right corner, inset from the scrollbar. Shared action bars sit in the bottom-left corner with the same 1% margins. The 3D view fills that wider, taller art panel. The lower-right panel is reserved for debug text in test mode and can later become a command console.
 
 The exploration panel uses a GLSL shader for per-pixel lighting and generated brick and cobblestone normal maps. The maps are derived from the existing textures in memory; no texture files are overwritten. The stone shader does not yet receive cast shadows. Other objects use Panda3D's automatic shader and directional shadow light where supported; on macOS, the automatic shader may be unavailable even when GLSL works. Check the console for shader or framebuffer errors if the panel does not render correctly.
 

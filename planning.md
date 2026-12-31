@@ -11,6 +11,7 @@ The guiding rule is: prove one complete play loop before expanding the world. Ev
 -    Core screen and navigation flows for cover, intro/demo, main menu, party assignment, deletion, character sheet, creation, and inventory
 -    All current DirectGUI page trees are XML-backed, including cover, menu, party, creation, sheet, inventory, narrative/test pages, the shared matte scene layout, and the combat page; typed options, named controls, callbacks, radio groups, and reusable templates keep presentation definitions separate from page behavior. The modal drama-roll dialog is built in code
 -    Exploration and combat use responsive `Viewport3D` widgets; exploration retains its matte composition, while combat has a standalone viewport-and-text layout with a replaceable bottom action bar
+-    Matte, camp, and exploration share a tight frame with about 1% screen margins and gaps, golden-ratio splits among the art viewport, side column, and lower text row, and a bottom-right debug panel that shows the shared debug-message buffer only while `ENABLE_TEST_PAGES` is on
 -    Character creation flow: race, alignment, class, stats, adjustments, HP
 -    Shared UI styling and reusable bottom action bar, styled for every layout by `src/ui/layouts/action_bar_theme.xml`
 -    Initial equipment/inventory model and equipment rules

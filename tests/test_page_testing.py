@@ -124,7 +124,9 @@ def test_startup_path_respects_test_flag_and_generates_sheet_assets(
 ):
     calls = []
     monkeypatch.setattr(ui_fsm, "ENABLE_TEST_PAGES", enabled)
-    monkeypatch.setattr(master_fsm.gui, "GuiRoot", lambda base: object())
+    monkeypatch.setattr(
+        master_fsm.gui, "GuiRoot", lambda base, test_mode=False: object()
+    )
     monkeypatch.setattr(ui_fsm, "ensure_drawings", lambda: calls.append("drawings"))
     monkeypatch.setattr(ui_fsm, "ensure_paper", lambda: calls.append("paper"))
     monkeypatch.setattr(ui_fsm, "ensure_open_chest", lambda: calls.append("chest"))

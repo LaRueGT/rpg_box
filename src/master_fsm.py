@@ -18,7 +18,7 @@ class MasterFSM(UiFsm, AdventureFsm, CombatFsm, FSM, DirectObject):
     def __init__(self, base, game=None):
         FSM.__init__(self, "MasterFSM")
         self.base_window = base
-        self.ui = gui.GuiRoot(self.base_window)
+        self.ui = gui.GuiRoot(self.base_window, test_mode=ENABLE_TEST_PAGES)
         self.chargen_screen = None
         self.main_menu = None
         self.attach(game if game is not None else LocalGame())

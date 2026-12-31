@@ -10,6 +10,7 @@ from direct.showbase.MessengerGlobal import messenger
 from direct.task import Task
 from panda3d.core import Filename, Point2, Point3, TransparencyAttrib
 
+from ui.gui import action_button_top, screen_margin
 from ui.layout import LayoutLoader, ui_layout_values
 from ui.pages.exploration_page import RoomViewportMixin, TILE_SIZE
 
@@ -48,10 +49,6 @@ class CombatPage(DirectObject, RoomViewportMixin):
     VIEWPORT_LAYOUT = "combat.xml"
     FLOOR_GRID_ENABLED = True
     GOLDEN_SPLIT = (math.sqrt(5) - 1) / 2
-    PANEL_TOP = .86
-    PANEL_BOTTOM = -.72
-    PANEL_GAP = .035
-    SCREEN_MARGIN = .06
 
     def __init__(self, base, ui, client, scene=None, texture_paths=None):
         DirectObject.__init__(self)
@@ -99,24 +96,27 @@ class CombatPage(DirectObject, RoomViewportMixin):
 
     @classmethod
     def _layout_values(cls, aspect):
-        screen_left = -aspect + cls.SCREEN_MARGIN
-        screen_right = aspect - cls.SCREEN_MARGIN
-        available_width = max(.5, screen_right - screen_left - cls.PANEL_GAP)
+        margin = screen_margin(aspect)
+        panel_top = 1.0 - margin
+        panel_bottom = action_button_top(aspect) + margin
+        screen_left = -aspect + margin
+        screen_right = aspect - margin
+        available_width = max(.5, screen_right - screen_left - margin)
         viewport_width = available_width * cls.GOLDEN_SPLIT
         text_width = available_width - viewport_width
         content_left = .07
         content_right = max(content_left + .1, text_width - .07)
         story_width = max(10, int((content_right - content_left) * 19.5))
         return {
-            "viewport_bounds": (0, viewport_width, cls.PANEL_BOTTOM, cls.PANEL_TOP),
+            "viewport_bounds": (0, viewport_width, panel_bottom, panel_top),
             "viewport_pos": (screen_left, 0, 0),
-            "text_bounds": (0, text_width, cls.PANEL_BOTTOM, cls.PANEL_TOP),
-            "text_pos": (screen_left + viewport_width + cls.PANEL_GAP, 0, 0),
-            "title_pos": (.07, 0, .74),
-            "member_pos": (.07, 0, .55),
+            "text_bounds": (0, text_width, panel_bottom, panel_top),
+            "text_pos": (screen_left + viewport_width + margin, 0, 0),
+            "title_pos": (.07, 0, panel_top - 0.12),
+            "member_pos": (.07, 0, panel_top - 0.31),
             "member_wordwrap": story_width,
-            "story_bounds": (.04, text_width - .04, -.65, .40),
-            "story_canvas_size": (content_left, content_right, -.8, .36),
+            "story_bounds": (.04, text_width - .04, panel_bottom + 0.07, panel_top - 0.46),
+            "story_canvas_size": (content_left, content_right, panel_bottom - 0.08, panel_top - 0.50),
             "story_width": story_width,
         }
 

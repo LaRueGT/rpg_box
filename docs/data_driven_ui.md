@@ -178,8 +178,8 @@ loader's name references; it does not destroy controls or their resources.
 
 Every layout automatically receives the widget defaults and the
 `action_button` template from `src/ui/layouts/action_bar_theme.xml`. The theme
-sets the common bar frame, aspect-aware bottom-left anchor, button cells, font,
-text colors, fill, and relief. A page declares an `ActionBar` and its fixed
+sets the common bar frame, aspect-aware bottom-left anchor with the shared
+1% screen margin, button cells, font, text colors, fill, and relief. A page declares an `ActionBar` and its fixed
 actions in its own XML; only runtime-generated actions use the shared template.
 The page must pass `ui_layout_values(ui)` to the loader, because the defaults
 reference those values:
@@ -271,7 +271,9 @@ pixel-level clipping of text or content outside the registered widgets'
 measured bounds. It rechecks while active, so changed text, rebuilt party rows,
 and resized panels are handled. Call `destroy()` with the page to stop its
 geometry task. The shared matte layout uses fitted containers for the party
-list and area/status indicator, so matte and exploration share that behavior.
+list and area/status indicator, so matte, camp, and exploration share that
+behavior. Those pages also share a bottom-right scrolled debug panel; Python
+computes the 1% margins, golden panel splits, and test-mode debug text.
 
 ### Scope and limitations
 

@@ -61,11 +61,15 @@ class Narrative(DirectObject):
             self.active_picture = self.picture_position
             self.active_narrative = -1
             self.narrative_position = 0
-            print(f"turning to picture {self.picture_position}, page is {self.narrative_position}")
+            self.ui.debug_log(
+                f"turning to picture {self.picture_position}, page is {self.narrative_position}"
+            )
         if self.active_narrative != self.narrative_position:
             self.label.setText(self.narrative_text[self.picture_position][self.narrative_position])
             self.active_narrative = self.narrative_position
-            print(f"picture is {self.picture_position}, turning to page {self.narrative_position}")
+            self.ui.debug_log(
+                f"picture is {self.picture_position}, turning to page {self.narrative_position}"
+            )
         if not self.page_flag:
             return Task.cont
         else:

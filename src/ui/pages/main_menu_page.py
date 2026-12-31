@@ -43,36 +43,36 @@ class MainMenu(DirectObject):
         messenger.send("main_finished")
 
     def handle_create_button(self):
-        print("create button pressed")
+        self.ui.debug_log("create button pressed")
         messenger.send("chargen_button_pressed")
 
     def handle_delete_button(self):
-        print("delete button pressed")
+        self.ui.debug_log("delete button pressed")
         messenger.send("delete_character_button_pressed")
 
     def handle_modify_button(self):
-        print("modify button pressed")
+        self.ui.debug_log("modify button pressed")
 
     def handle_view_button(self):
-        print("view button pressed")
+        self.ui.debug_log("view button pressed")
         messenger.send("view_character_button_pressed")
 
     def handle_play_button(self):
-        print("play button pressed")
+        self.ui.debug_log("play button pressed")
         if self.client.state.party:
             messenger.send("begin_adventuring_button_pressed")
         else:
             self.cover_label["text"] = "Party Members\n\nAssign at least one character before beginning an adventure."
 
     def handle_assign_party_button(self):
-        print("assign party button pressed")
+        self.ui.debug_log("assign party button pressed")
         messenger.send("party_assign_button_pressed")
 
     def handle_load_button(self):
-        print("load button pressed")
+        self.ui.debug_log("load button pressed")
 
     def handle_save_button(self):
-        print("save button pressed")
+        self.ui.debug_log("save button pressed")
 
     def handle_test_pages_button(self):
         if self.enable_test_pages:

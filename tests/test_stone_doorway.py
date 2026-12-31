@@ -1,4 +1,5 @@
 from PIL import Image
+import pytest
 
 from direct.showbase.ShowBase import ShowBase
 from panda3d.core import loadPrcFileData
@@ -67,25 +68,20 @@ def test_matte_menu_renders_entrance_art_in_standard_left_layout(tmp_path):
         page.display()
         base.graphicsEngine.renderFrame()
 
-        assert page.art_frame["frameSize"] == (
-            page.page_left, page.divider, -.22, .76,
-        )
-        assert page.party_frame["frameSize"] == (
-            page.divider + .04, page.page_right, .20, .76,
-        )
-        art_left = page.page_left + .12
-        art_right = page.divider - .10
-        assert art_left < art_right
+        assert tuple(page.art_frame["frameSize"]) == pytest.approx(page.art_bounds)
+        assert tuple(page.party_frame["frameSize"]) == pytest.approx(page.party_bounds)
+        art_left, art_right, art_bottom, art_top = page.art_bounds
+        card_bounds = page._art_card.getTightBounds()
+        assert card_bounds[0].x >= art_left - 0.001
+        assert card_bounds[1].x <= art_right + 0.001
+        assert card_bounds[0].z >= art_bottom - 0.001
+        assert card_bounds[1].z <= art_top + 0.001
         assert page._art_card is not None
         assert page._art_card.getTexture() is not None
 
         page.show_scene({"pages": [{"text": "A scene without a side hint."}]})
-        assert page.art_frame["frameSize"] == (
-            page.page_left, page.divider, -.22, .76,
-        )
-        assert page.party_frame["frameSize"] == (
-            page.divider + .04, page.page_right, .20, .76,
-        )
+        assert tuple(page.art_frame["frameSize"]) == pytest.approx(page.art_bounds)
+        assert tuple(page.party_frame["frameSize"]) == pytest.approx(page.party_bounds)
         assert page._art_card is None
     finally:
         if page is not None:

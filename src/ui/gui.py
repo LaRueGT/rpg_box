@@ -23,6 +23,38 @@ from ui import variants
 
 _ACTION_BAR_TASK_IDS = count()
 
+SCREEN_MARGIN_FRACTION = 0.01
+ACTION_BUTTON_FRAME = (-0.23, 0.23, -0.07, 0.07)
+ACTION_BUTTON_CELL_START = 0.27
+
+
+def screen_margin(aspect):
+    """Return the shared on-screen margin, using 1% of screen width."""
+    return 2.0 * float(aspect) * SCREEN_MARGIN_FRACTION
+
+
+def action_button_top(aspect, button_frame_size=ACTION_BUTTON_FRAME):
+    """World Z of the top edge of the bottom action buttons."""
+    half_height = (button_frame_size[3] - button_frame_size[2]) / 2
+    return -1.0 + screen_margin(aspect) + 2 * half_height
+
+
+def action_bar_pos(
+    aspect,
+    button_frame_size=ACTION_BUTTON_FRAME,
+    button_cell_start=ACTION_BUTTON_CELL_START,
+):
+    """Place the action bar so the first button keeps 1% corner margins."""
+    aspect = float(aspect)
+    margin = screen_margin(aspect)
+    half_width = (button_frame_size[1] - button_frame_size[0]) / 2
+    half_height = (button_frame_size[3] - button_frame_size[2]) / 2
+    return (
+        -aspect + margin - button_cell_start + half_width,
+        0,
+        -1.0 + margin + half_height,
+    )
+
 
 def asset_path(name):
     return str(
@@ -75,9 +107,11 @@ class ActionBar(DirectFrame):
         self._items = []
         self.base_window = kwargs.pop("base_window", None)
         self.button_frame_size = kwargs.pop(
-            "buttonFrameSize", (-0.23, 0.23, -0.07, 0.07),
+            "buttonFrameSize", ACTION_BUTTON_FRAME,
         )
-        self.button_cell_start = float(kwargs.pop("buttonCellStart", 0.27))
+        self.button_cell_start = float(
+            kwargs.pop("buttonCellStart", ACTION_BUTTON_CELL_START)
+        )
         self.button_cell_step = float(kwargs.pop("buttonCellStep", 0.49))
         super().__init__(*args, **kwargs)
         self._layout_task_name = None
@@ -93,7 +127,9 @@ class ActionBar(DirectFrame):
                 aspect = self.base_window.getAspectRatio()
             else:
                 aspect = 1.33
-        self.setPos(-float(aspect) + 0.05, 0, self.getZ())
+        self.setPos(
+            *action_bar_pos(aspect, self.button_frame_size, self.button_cell_start)
+        )
 
     def _layout_task(self, task):
         if self.isEmpty() or getattr(self.base_window, "win", None) is None:
@@ -245,8 +281,11 @@ class GuiRoot:
     PAPER = (0.92, 0.84, 0.65, 0.96)
     PANEL = (0.10, 0.06, 0.03, 0.82)
 
-    def __init__(self, base):
+    def __init__(self, base, test_mode=False):
         self.base_window = base
+        self.test_mode = bool(test_mode)
+        self.debug_messages = []
+        self._debug_listeners = []
         root = Path(__file__).resolve().parents[2]
         sound_dir = root / "assets" / "sfx"
         generate_sounds(sound_dir, missing_only=True)
@@ -370,6 +409,24 @@ class GuiRoot:
             extraArgs=extra_args or [],
         )
 
+    def debug_log(self, message):
+        """Append one debug line and notify listeners while test mode is on."""
+        text = "" if message is None else str(message)
+        self.debug_messages.append(text)
+        if not self.test_mode:
+            return
+        for callback in tuple(self._debug_listeners):
+            callback(text)
+
+    def add_debug_listener(self, callback):
+        if callback not in self._debug_listeners:
+            self._debug_listeners.append(callback)
+
+    def remove_debug_listener(self, callback):
+        self._debug_listeners = [
+            listener for listener in self._debug_listeners if listener is not callback
+        ]
+
     def clear_gui(self):
         self.base_frame.node().removeAllChildren()
 
@@ -400,7 +457,7 @@ class GuiRoot:
             base_window=self.base_window,
             frameColor=frame_color,
             frameSize=(0, 2.0, -0.09, 0.09),
-            pos=(-self.screen_bounds[1] + 0.05, 0, -0.86),
+            pos=action_bar_pos(self.screen_bounds[1]),
         )
 
     def make_content_frame(

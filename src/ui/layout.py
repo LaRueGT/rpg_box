@@ -12,7 +12,13 @@ from DirectGuiExtension.DirectBoxSizer import DirectBoxSizer
 from DirectGuiExtension.DirectGridSizer import DirectGridSizer
 from panda3d.core import TextNode
 
-from ui.gui import ActionBar, FittedContentFrame, HandCheckButton, HandRadioButton
+from ui.gui import (
+    ActionBar,
+    FittedContentFrame,
+    HandCheckButton,
+    HandRadioButton,
+    action_bar_pos,
+)
 from ui.viewport import Viewport3D
 
 
@@ -61,7 +67,7 @@ def ui_layout_values(ui):
         "PANEL_GRAY": (0.25, 0.25, 0.25, 1),
         "ACTION_BUTTON_COLOR": (0.78, 0.58, 0.25, 0.92),
         "ACTION_DISABLED_TEXT": (0.6, 0.6, 0.6, 1),
-        "BUTTON_ROW_POS": (-ui.screen_bounds[1] + 0.05, 0, -0.86),
+        "BUTTON_ROW_POS": action_bar_pos(ui.screen_bounds[1]),
     }
     for name in (
         "SAFE", "TITLE", "BODY", "SMALL", "BUTTON", "INK", "GOLD",

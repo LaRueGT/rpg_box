@@ -446,7 +446,7 @@ Character-creation draft steps are now tested through the server. Prime-requisit
 
 These are smaller than the structural items, and they are cheap if done during related work:
 
--   Replace debug `print()` calls in the main menu and narrative.
+-   Main-menu and narrative debug traces now append to the shared UI debug buffer instead of `print()`.
 -   Use `Party.add_member()` / `remove_member()` everywhere, or delete the methods and document list ownership.
 -   Stop pages from reading `viewport._buffer` and similar private attributes.
 -   Consider a typed scene object shared by `Encounter.scene()`, `adventure.scene_for_session()`, and the pages.
