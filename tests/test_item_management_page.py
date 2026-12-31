@@ -29,6 +29,9 @@ class Widget(dict):
     def setPos(self, *args):
         pass
 
+    def setZ(self, *args):
+        pass
+
     def clear_items(self):
         self.children.clear()
 
@@ -44,7 +47,12 @@ class FakeLayoutLoader:
         base_frame = Widget()
         self.widgets["page_frame"] = Widget(parent=base_frame)
         self.widgets["content"] = Widget(parent=base_frame)
-        self.widgets["status"] = Widget(parent=self.widgets["content"], text="")
+        content = self.widgets["content"]
+        self.widgets["title"] = Widget(parent=content, text="")
+        self.widgets["item_heading"] = Widget(parent=content, text="")
+        self.widgets["location_heading"] = Widget(parent=content, text="")
+        self.widgets["stats"] = Widget(parent=content, text="")
+        self.widgets["status"] = Widget(parent=content, text="")
         self.widgets["buttons"] = Widget(parent=base_frame)
         return self.widgets
 
@@ -56,10 +64,10 @@ class FakeLayoutLoader:
         )
         widget = Widget(
             parent=parent,
-            text=values.get("button_text", values.get("heading_text", "")),
+            text=values.get("button_text", values.get("heading_text", values.get("label_text", ""))),
             command=values.get("button_command"),
             extraArgs=values.get("button_args", []),
-            pos=values.get("button_pos", values.get("heading_pos")),
+            pos=values.get("button_pos", values.get("heading_pos", values.get("label_pos"))),
         )
         name = f"{instance_name}.button"
         self.widgets[name] = widget
@@ -103,6 +111,14 @@ def _carried(page, index=0):
 
 def _press(container, text):
     button = next(b for b in container.children if b.get("text") == text)
+    button["command"](*button["extraArgs"])
+
+
+def _press_item(container, text, item_id):
+    button = next(
+        b for b in container.children
+        if b.get("text") == text and b.get("extraArgs") == [item_id]
+    )
     button["command"](*button["extraArgs"])
 
 
@@ -184,10 +200,10 @@ def test_equip_and_drop(make_page):
     gem = character.inventory.add(Item("Gem", 1))
     page = make_page([character])
     page.display()
-    _press(page.content, "[E] quip Dagger")
+    _press_item(page.content, "[E] quip", _carried(page, 0))
     assert character.inventory.equipped[EquipmentSlot.MAIN_HAND] is dagger
-    assert "MAIN_HAND" in page.status["text"]
-    _press(page.content, "[E] quip Gem")
+    assert "MAIN_HAND" in _texts(page.content)
+    _press_item(page.content, "[E] quip", _carried(page, 1))
     assert "cannot be equipped" in page.status["text"]
     page.handle_drop(_carried(page))
     assert character.inventory.items == [gem]
@@ -203,14 +219,14 @@ def test_character_controls_distribute_items_across_party(make_page):
 
     for index, character in enumerate(characters):
         assert page.selected_character.name == character.name
-        assert character.name in page.status["text"]
+        assert character.name in page.title["text"]
         page.handle_take(_offered(page))
         if index < 2:
             _press(page.buttons, "Next character")
     assert [character.inventory.items for character in characters] == [[item] for item in items]
     _press(page.buttons, "Previous character")
     assert page.selected_character.name == "Hero 1"
-    assert "Gem 1" in page.status["text"]
+    assert "Gem 1" in _texts(page.content)
     page.select_character(-1)
     page.select_character(-1)
     assert page.selected_character.name == "Hero 2"
@@ -299,7 +315,7 @@ def test_party_pool_and_share_buttons(make_page):
     page.display()
     _press(page.buttons, "Pool gold and items")
     assert (first.gold, second.gold, party.pooled_gold) == (0, 0, 11)
-    assert "Party pool: 11" in page.status["text"]
+    assert "Party pool: 11" in page.stats["text"]
     _press(page.buttons, "Share gold")
     assert (first.gold, second.gold, party.pooled_gold) == (5, 5, 1)
 

@@ -14,6 +14,7 @@ __pycache__/
 /feedback/**/*.tiff
 /docs/references/
 /assets/ui/graph_sheet_*.png
+/assets/ui/open_chest_item_management.png
 /assets/ui/hand_box_*.png
 /assets/ui/hand_radio_*.png
 /assets/ui/hand_underline_*.png

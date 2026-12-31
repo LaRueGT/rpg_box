@@ -275,8 +275,10 @@
       <option name="items" ref="character_choices" />
       <option name="initialitem" ref="initial_character" />
       <option name="text_font" ref="label_font" />
-      <option name="scale" type="float" value="0.035" />
-      <option name="pos" type="tuple" value="0.48, 0, 0.72" />
+      <option name="text_fg" ref="INK" />
+      <option name="text_scale" type="float" value="1" />
+      <option name="scale" type="float" value="0.055" />
+      <option name="pos" type="tuple" value="0.38, 0, 0.73" />
       <option name="frameColor" type="tuple" value="0.88, 0.83, 0.72, 1" />
       <option name="command" callback="select_character_choice" />
     </widget>

@@ -98,7 +98,7 @@ def generate_character_sheet(filename="graph_sheet.png", width=1024, height=1326
     print(f"Saved {filename} ({width}x{height})")
 
 
-def ensure_paper(assets_dir=None, pages=("chargen_1", "chargen_2", "character_sheet", "item_management")):
+def ensure_paper(assets_dir=None, pages=("chargen_1", "chargen_2", "character_sheet")):
     """Create missing graph-paper assets and return their paths by page name."""
     directory = Path(assets_dir) if assets_dir is not None else Path(__file__).resolve().parents[3] / "assets" / "ui"
     pages = tuple(pages)

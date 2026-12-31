@@ -33,7 +33,7 @@ def test_generated_assets_are_preserved_and_missing_files_recreated(tmp_path):
     drawings = ensure_drawings(tmp_path)
     papers = ensure_paper(tmp_path)
     assert all(len(paths) == 5 for paths in drawings.values())
-    assert set(papers) == {"chargen_1", "chargen_2", "character_sheet", "item_management"}
+    assert set(papers) == {"chargen_1", "chargen_2", "character_sheet"}
     existing = drawings["hand_box_empty"][0]
     existing.write_bytes(b"keep")
     missing = drawings["hand_radio_checked"][0]
@@ -48,12 +48,13 @@ def test_intro_generation_runs_once_even_if_intro_is_skipped(monkeypatch):
     calls = []
     monkeypatch.setattr(ui_fsm, "ensure_drawings", lambda: calls.append("drawings"))
     monkeypatch.setattr(ui_fsm, "ensure_paper", lambda: calls.append("paper"))
+    monkeypatch.setattr(ui_fsm, "ensure_open_chest", lambda: calls.append("chest"))
     fsm = object.__new__(MasterFSM)
     fsm._sheet_assets_ready = False
     fsm.request = lambda state: calls.append(state)
     fsm.handle_intro_done()
     fsm._ensure_sheet_assets()
-    assert calls == ["drawings", "paper", "Cover"]
+    assert calls == ["drawings", "paper", "chest", "Cover"]
 
 
 def test_character_controls_and_page_textures(tmp_path, monkeypatch):

@@ -1,23 +1,26 @@
 <layout>
   <widget type="DirectFrame" name="cover_label_frame">
     <option name="parent" ref="base_frame" />
-    <option name="frameColor" ref="PANEL_GRAY" />
+    <option name="frameColor" ref="PAPER" />
     <option name="frameSize" ref="SAFE" />
     <widget type="DirectLabel" name="label">
       <option name="text" value="Select up to 6 Characters" />
-      <option name="text_font" ref="selection_font" />
-      <option name="text_scale" ref="TITLE_TEXT_SCALE" />
-      <option name="text_fg" ref="GOLD" />
+      <option name="text_font" ref="label_font" />
+      <option name="text_scale" type="tuple" value="0.08, 0.08" />
+      <option name="text_fg" ref="INK" />
       <option name="text_align" type="int" value="2" />
-      <option name="pos" type="tuple" value="0, 0, 0.72" />
+      <option name="pos" type="tuple" value="0, 0, 0.74" />
       <option name="frameColor" ref="TRANSPARENT" />
     </widget>
     <widget type="DirectGridSizer" name="list_frame">
       <option name="parent" ref="cover_label_frame" />
-      <option name="numColumns" type="int" value="3" />
+      <option name="numColumns" type="int" value="2" />
       <option name="numRows" ref="character_rows" />
+      <option name="itemMargin" type="list" value="0.04, 0.04, 0.03, 0.03" />
       <option name="frameColor" ref="TRANSPARENT" />
-      <option name="pos" type="tuple" value="0, 0, 0.6" />
+      <option name="pad" type="tuple" value="-0.38, 0" />
+      <option name="autoUpdateFrameSize" type="bool" value="false" />
+      <option name="pos" type="tuple" value="0, 0, 0.52" />
     </widget>
   </widget>
   <widget type="ActionBar" name="button_frame">
@@ -33,9 +36,12 @@
     <widget type="DirectCheckButton" name="check_button">
       <option name="parent" ref="list_frame" />
       <option name="text" ref="character_name" />
-      <option name="scale" ref="BUTTON" />
-      <option name="text_font" ref="selection_font" />
-      <option name="text_fg" ref="WHITE" />
+      <option name="scale" type="float" value="0.068" />
+      <option name="text_font" ref="label_font" />
+      <option name="text_fg" ref="INK" />
+      <option name="text_align" ref="LEFT_ALIGN" />
+      <option name="text_pos" type="tuple" value="1.35, -0.18" />
+      <option name="frameColor" ref="TRANSPARENT" />
       <option name="relief" type="none" />
       <option name="indicatorValue" ref="is_selected" />
       <option name="command" callback="handle_check" />

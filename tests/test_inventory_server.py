@@ -178,7 +178,12 @@ def test_treasure_screen_in_the_running_game():
         other.send(
             requests.TakeItem(inventory.characters[0].id, inventory.available[0].id)
         )
-        assert fsm.item_page is page and "Gem" in page.status["text"]
+        page.refresh()
+        assert fsm.item_page is page and any(
+            widget["text"] == "Gem"
+            for name, widget in page.layout_loader.widgets.items()
+            if name.endswith(".label")
+        )
         messenger.send("escape")
         assert fsm.state == "Exploration" and fsm.item_page is None
     finally:

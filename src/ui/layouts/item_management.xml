@@ -3,17 +3,55 @@
     <option name="parent" ref="base_frame" />
     <option name="frameColor" ref="WHITE" />
     <option name="frameSize" ref="SAFE" />
-    <option name="frameTexture" ref="paper_texture" />
+    <option name="frameTexture" ref="chest_texture" />
   </widget>
   <widget type="DirectFrame" name="content">
     <option name="parent" ref="base_frame" />
-    <option name="frameColor" ref="PANEL" />
+    <option name="frameColor" ref="TRANSPARENT" />
     <option name="frameSize" type="tuple" value="-1.18, 1.18, -0.70, 0.70" />
+    <widget type="DirectLabel" name="title">
+      <option name="text" value="" />
+      <option name="text_font" ref="label_font" />
+      <option name="text_scale" ref="BODY_TEXT_SCALE" />
+      <option name="text_fg" ref="INK" />
+      <option name="text_align" ref="CENTER_ALIGN" />
+      <option name="pos" type="tuple" value="0, 0, 0.59" />
+      <option name="frameColor" ref="TRANSPARENT" />
+    </widget>
+    <widget type="DirectLabel" name="item_heading">
+      <option name="text" value="" />
+      <option name="text_font" ref="label_font" />
+      <option name="text_scale" ref="SMALL_TEXT_SCALE" />
+      <option name="text_fg" ref="INK" />
+      <option name="text_align" ref="LEFT_ALIGN" />
+      <option name="pos" type="tuple" value="-0.92, 0, 0.26" />
+      <option name="frameColor" ref="TRANSPARENT" />
+    </widget>
+    <widget type="DirectLabel" name="location_heading">
+      <option name="text" value="" />
+      <option name="text_font" ref="label_font" />
+      <option name="text_scale" ref="SMALL_TEXT_SCALE" />
+      <option name="text_fg" ref="INK" />
+      <option name="text_align" ref="LEFT_ALIGN" />
+      <option name="pos" type="tuple" value="-0.28, 0, 0.26" />
+      <option name="frameColor" ref="TRANSPARENT" />
+    </widget>
+    <widget type="DirectLabel" name="stats">
+      <option name="text" value="" />
+      <option name="text_font" ref="label_font" />
+      <option name="text_scale" ref="SMALL_TEXT_SCALE" />
+      <option name="text_fg" ref="INK" />
+      <option name="text_align" ref="LEFT_ALIGN" />
+      <option name="pos" type="tuple" value="-0.92, 0, -0.18" />
+      <option name="frameColor" ref="TRANSPARENT" />
+    </widget>
     <widget type="DirectLabel" name="status">
       <option name="text" value="" />
       <option name="text_font" ref="label_font" />
-      <option name="text_scale" ref="SMALL" />
-      <option name="pos" type="tuple" value="-1.08, 0, 0.58" />
+      <option name="text_scale" ref="SMALL_TEXT_SCALE" />
+      <option name="text_fg" ref="INK" />
+      <option name="text_align" ref="CENTER_ALIGN" />
+      <option name="pos" type="tuple" value="0, 0, -0.58" />
       <option name="frameColor" ref="TRANSPARENT" />
     </widget>
   </widget>
@@ -24,8 +62,11 @@
     <widget type="DirectButton" name="button">
       <option name="parent" ref="content" />
       <option name="text" ref="button_text" />
-      <option name="scale" ref="SMALL" />
+      <option name="scale" ref="BODY" />
       <option name="text_font" ref="label_font" />
+      <option name="text_fg" ref="INK" />
+      <option name="frameColor" ref="ACTION_BUTTON_COLOR" />
+      <option name="relief" ref="FLAT" />
       <option name="frameSize" ref="button_frame_size" />
       <option name="command" ref="button_command" />
       <option name="extraArgs" ref="button_args" />
@@ -38,10 +79,25 @@
       <option name="text" ref="button_text" />
       <option name="scale" ref="SMALL" />
       <option name="text_font" ref="label_font" />
-      <option name="frameSize" type="tuple" value="-6, 6, -1, 1" />
+      <option name="text_fg" ref="INK" />
+      <option name="frameColor" ref="ACTION_BUTTON_COLOR" />
+      <option name="relief" ref="FLAT" />
+      <option name="frameSize" type="tuple" value="-3.4, 3.4, -0.8, 0.8" />
       <option name="command" ref="button_command" />
       <option name="extraArgs" ref="button_args" />
       <option name="pos" ref="button_pos" />
+    </widget>
+  </template>
+  <template name="content_label">
+    <widget type="DirectLabel" name="label">
+      <option name="parent" ref="content" />
+      <option name="text" ref="label_text" />
+      <option name="text_font" ref="label_font" />
+      <option name="text_scale" ref="SMALL_TEXT_SCALE" />
+      <option name="text_fg" ref="INK" />
+      <option name="text_align" ref="LEFT_ALIGN" />
+      <option name="pos" ref="label_pos" />
+      <option name="frameColor" ref="TRANSPARENT" />
     </widget>
   </template>
   <template name="section_heading">
@@ -49,7 +105,9 @@
       <option name="parent" ref="content" />
       <option name="text" ref="heading_text" />
       <option name="text_font" ref="label_font" />
-      <option name="text_scale" ref="SMALL" />
+      <option name="text_scale" ref="BODY_TEXT_SCALE" />
+      <option name="text_fg" ref="INK" />
+      <option name="text_align" ref="LEFT_ALIGN" />
       <option name="pos" ref="heading_pos" />
       <option name="frameColor" ref="TRANSPARENT" />
     </widget>

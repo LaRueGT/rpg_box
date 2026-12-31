@@ -21,7 +21,7 @@ class DeleteCharacter(DirectObject):
         self.selected_ids = set()
         self.check_buttons = {}
         values = ui_layout_values(ui)
-        values["character_rows"] = max(1, (len(self.available_characters) + 2) // 3)
+        values["character_rows"] = max(1, (len(self.available_characters) + 1) // 2)
         self.layout = LayoutLoader(
             self, ui, values=values,
             handlers={
@@ -45,8 +45,8 @@ class DeleteCharacter(DirectObject):
                     values={
                         "character_name": character.name,
                         "callback_args": [character.id],
-                        "row": index // 3,
-                        "column": index % 3,
+                        "row": index // 2,
+                        "column": index % 2,
                     },
                 )
             )

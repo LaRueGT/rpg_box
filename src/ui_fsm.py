@@ -10,6 +10,7 @@ from ui.pages import narrative_page
 from ui.pages import slideshow
 from ui.pages import test_pages_page
 from tools.generate_drawings import ensure_drawings
+from tools.generate_open_chest import ensure_open_chest
 from tools.generate_paper import ensure_paper
 from tools.generate_textures import ensure_textures
 
@@ -139,6 +140,7 @@ class UiFsm:
         if not self._sheet_assets_ready:
             ensure_drawings()
             ensure_paper()
+            ensure_open_chest()
             self._sheet_assets_ready = True
 
     def _generate_sheet_assets(self, task):

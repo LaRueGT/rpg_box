@@ -1,11 +1,14 @@
 """DirectGUI item manager; the server decides every item action."""
 
+from pathlib import Path
+
 from direct.showbase.DirectObject import DirectObject
 from direct.showbase.MessengerGlobal import messenger
+from panda3d.core import Filename
 
 from protocol import requests
 from protocol.views import InventoryMode
-from ui.gui import asset_path
+from tools.generate_open_chest import ensure_open_chest
 from ui.layout import LayoutLoader, ui_layout_values
 
 
@@ -14,6 +17,12 @@ HEADINGS = {
     InventoryMode.TEST_SHOP: "TEST SHOP",
     InventoryMode.TREASURE: "AVAILABLE ITEMS",
 }
+
+SELECTED_TAB = (0.62, 0.42, 0.16, 0.96)
+ITEM_X = -0.92
+LOCATION_X = -0.28
+ROW_STEP = 0.064
+TAB_COLUMNS = 4
 
 
 class ItemManagement(DirectObject):
@@ -26,19 +35,27 @@ class ItemManagement(DirectObject):
         self.selected_index = 0
         self.selected_character = self.characters[0] if self.characters else None
         self.transfer_selection = None
+        chest_path = Path(ensure_open_chest())
         self.layout_loader = LayoutLoader(
             self,
             ui,
             values={
                 **ui_layout_values(ui),
-                "paper_texture": str(asset_path("ui/graph_sheet_item_management.png")),
+                "chest_texture": str(Filename.fromOsSpecific(str(chest_path))),
             },
         )
         self.widgets = self.layout_loader.load("item_management.xml")
         self.page_frame = self.widgets["page_frame"]
         self.content = self.widgets["content"]
+        self.title = self.widgets["title"]
+        self.item_heading = self.widgets["item_heading"]
+        self.location_heading = self.widgets["location_heading"]
+        self.stats = self.widgets["stats"]
         self.status = self.widgets["status"]
         self.buttons = self.widgets["buttons"]
+        self._persistent = (
+            self.title, self.item_heading, self.location_heading, self.stats, self.status,
+        )
         self._template_instances = []
         self._refresh_number = 0
         self.accept("escape", self.handle_back)
@@ -62,7 +79,7 @@ class ItemManagement(DirectObject):
             self.layout_loader.forget_instance(instance_name)
         self._template_instances.clear()
         for child in list(self.content.getChildren()):
-            if child != self.status:
+            if child not in self._persistent:
                 child.removeNode()
         self._refresh_number += 1
         self._add_template(
@@ -104,21 +121,34 @@ class ItemManagement(DirectObject):
                 )
         char = self.selected_character
         if char is None:
+            self._clear_listing()
             self.status["text"] = "No characters available."
             return
+        tab_rows = max(1, (len(self.characters) + TAB_COLUMNS - 1) // TAB_COLUMNS)
         for index, character in enumerate(self.characters):
-            self._add_template(
+            tab = self._add_template(
                 "content_button", f"character_{index}",
                 {
                     "button_text": character.name or f"Character {index + 1}",
                     "button_command": self.select_character_index,
                     "button_args": [index],
-                    "button_pos": (-0.95 + (index % 4) * 0.62, 0, 0.66 - (index // 4) * 0.07),
-                    "button_frame_size": None,
+                    "button_pos": (
+                        -0.72 + (index % TAB_COLUMNS) * 0.48,
+                        0,
+                        0.37 - (index // TAB_COLUMNS) * 0.085,
+                    ),
+                    "button_frame_size": (-4.4, 4.4, -0.72, 0.78),
                 },
             )
+            if character is char:
+                tab["frameColor"] = SELECTED_TAB
+        list_top = 0.26 - (tab_rows - 1) * 0.085
         self.transfer_selection = self._carried(self.transfer_selection)
         if self.transfer_selection is not None:
+            self.title["text"] = f"{char.name or 'Unnamed'}  ITEM MANAGEMENT"
+            self.item_heading["text"] = ""
+            self.location_heading["text"] = ""
+            self.stats["text"] = ""
             self.status["text"] = f"Give {self.transfer_selection.name} to whom?"
             for index, character in enumerate(c for c in self.characters if c is not char):
                 self._add_template(
@@ -127,8 +157,12 @@ class ItemManagement(DirectObject):
                         "button_text": f"Give to {character.name or 'Unnamed'}",
                         "button_command": self.confirm_transfer,
                         "button_args": [character.id],
-                        "button_pos": (-0.6 + (index % 3) * 0.6, 0, 0.30 - (index // 3) * 0.08),
-                        "button_frame_size": None,
+                        "button_pos": (
+                            -0.55 + (index % 3) * 0.55,
+                            0,
+                            list_top - (index // 3) * 0.10,
+                        ),
+                        "button_frame_size": (-5.2, 5.2, -0.75, 0.8),
                     },
                 )
             self._add_template(
@@ -137,43 +171,50 @@ class ItemManagement(DirectObject):
                     "button_text": "Cancel give",
                     "button_command": self.cancel_transfer,
                     "button_args": [],
-                    "button_pos": (-0.6, 0, -0.15),
-                    "button_frame_size": None,
+                    "button_pos": (-0.55, 0, list_top - 0.22),
+                    "button_frame_size": (-5.2, 5.2, -0.75, 0.8),
                 },
             )
             return
-        lines = [
-            f"{char.name or 'Unnamed'}  ITEM MANAGEMENT",
-            "",
-            "Item                         Location",
-        ]
-        lines += [
-            f"{i.name[:27]:<27} {i.location}" for i in char.items
-        ]
-        lines += [
-            "",
-            f"Encumbrance: {char.encumbrance}/{char.carrying_capacity} coins",
-            f"Movement: {char.movement_rate}",
-            f"Gold: {char.gold}" + (f"  Party pool: {inventory.pooled_gold}" if inventory.pooled_gold is not None else ""),
-        ]
-        self.status["text"] = "\n".join(lines)
+        self.title["text"] = f"{char.name or 'Unnamed'}  ITEM MANAGEMENT"
+        self.item_heading["text"] = "Item"
+        self.location_heading["text"] = "Location"
+        self.item_heading.setZ(list_top)
+        self.location_heading.setZ(list_top)
         for index, item in enumerate(char.items):
-            y = 0.32 - index * 0.075
-            self._button(f"Equip {item.name}", self.handle_equip, item.id, (-0.62, 0, y))
-            self._button("Drop", self.handle_drop, item.id, (0.35, 0, y))
+            y = list_top - 0.08 - index * ROW_STEP
+            self._label(f"item_{index}", item.name, (ITEM_X, 0, y))
+            self._label(f"location_{index}", item.location, (LOCATION_X, 0, y))
+            actions = [("Equip", self.handle_equip), ("Drop", self.handle_drop)]
             if len(self.characters) > 1:
-                self._button("Give", self.handle_transfer, item.id, (0.62, 0, y))
+                actions.append(("Give", self.handle_transfer))
             if shopping:
-                self._button("Sell", self.handle_sell, item.id, (0.85, 0, y))
+                actions.append(("Sell", self.handle_sell))
                 if inventory.can_appraise:
-                    self._button("Appraise", self.handle_appraise, item.id, (1.05, 0, y))
+                    actions.append(("Appraise", self.handle_appraise))
+            start_x = 0.34 if len(actions) > 3 else 0.42
+            step = 0.175 if len(actions) > 3 else 0.23
+            for action_index, (label, command) in enumerate(actions):
+                self._button(label, command, item.id, (start_x + action_index * step, 0, y))
+        stats_y = list_top - 0.10 - max(len(char.items), 1) * ROW_STEP
+        pool = (
+            f"  Party pool: {inventory.pooled_gold}"
+            if inventory.pooled_gold is not None else ""
+        )
+        self.stats["text"] = (
+            f"Encumbrance: {char.encumbrance}/{char.carrying_capacity} coins"
+            f"    Movement: {char.movement_rate}    Gold: {char.gold}{pool}"
+        )
+        self.stats.setZ(stats_y)
+        self.status["text"] = ""
         if inventory.mode is InventoryMode.MANAGE:
             return
+        heading_y = stats_y - 0.10
         self._add_template(
             "section_heading", "available_items_heading",
             {
                 "heading_text": HEADINGS[inventory.mode],
-                "heading_pos": (-1.08, 0, -0.40),
+                "heading_pos": (-0.92, 0, heading_y),
             },
         )
         for index, item in enumerate(inventory.available):
@@ -182,7 +223,7 @@ class ItemManagement(DirectObject):
                 label,
                 self.handle_buy if shopping else self.handle_take,
                 item.id,
-                (-0.72 + (index % 3) * 0.55, 0, -0.50 - (index // 3) * 0.065),
+                (-0.62 + (index % 3) * 0.62, 0, heading_y - 0.09 - (index // 3) * 0.072),
             )
 
     def select_character(self, step):
@@ -192,6 +233,18 @@ class ItemManagement(DirectObject):
         self.transfer_selection = None
         self.selected_index = index
         self.refresh()
+
+    def _clear_listing(self):
+        self.title["text"] = "ITEM MANAGEMENT"
+        self.item_heading["text"] = ""
+        self.location_heading["text"] = ""
+        self.stats["text"] = ""
+
+    def _label(self, name, text, pos):
+        return self._add_template(
+            "content_label", name,
+            {"label_text": text, "label_pos": pos},
+        )
 
     def _button(self, text, command, item, pos):
         return self._add_template(

@@ -10,7 +10,7 @@ else:
     from tex.generate_paper import ensure_paper as _ensure_paper
 
 
-def ensure_paper(assets_dir=None, pages=("chargen_1", "chargen_2", "character_sheet", "item_management")):
+def ensure_paper(assets_dir=None, pages=("chargen_1", "chargen_2", "character_sheet")):
     if assets_dir is None:
         assets_dir = Path(__file__).resolve().parents[2] / "assets" / "ui"
     return _ensure_paper(assets_dir, pages)

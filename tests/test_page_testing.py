@@ -78,6 +78,10 @@ def test_asset_regeneration_actions_preserve_unrelated_files(tmp_path, monkeypat
     monkeypatch.setattr(
         page_module, "ensure_paper", regenerate("paper", "graph_sheet_chargen_1.png")
     )
+    monkeypatch.setattr(
+        page_module, "ensure_open_chest",
+        regenerate("chest", "open_chest_item_management.png"),
+    )
     page = SimpleNamespace(
         ui=SimpleNamespace(reload_sounds=lambda: calls.append("reload"))
     )
@@ -86,7 +90,7 @@ def test_asset_regeneration_actions_preserve_unrelated_files(tmp_path, monkeypat
     page_module.TestPagesPage.regenerate_textures(page)
     page_module.TestPagesPage.regenerate_ui(page)
 
-    assert calls == ["sounds", "reload", "textures", "doorway", "drawings", "paper"]
+    assert calls == ["sounds", "reload", "textures", "doorway", "drawings", "paper", "chest"]
     assert all((sound_dir / name).read_text() == "new" for name in sound_names)
     assert (sound_dir / "keep.txt").read_text() == "keep"
     for folder in ("sfx", "textures", "ui"):
@@ -113,7 +117,7 @@ def make_fsm():
 
 @pytest.mark.parametrize(
     ("enabled", "expected_state", "expected_assets"),
-    [(False, "Intro", []), (True, "Main", ["drawings", "paper"])],
+    [(False, "Intro", []), (True, "Main", ["drawings", "paper", "chest"])],
 )
 def test_startup_path_respects_test_flag_and_generates_sheet_assets(
     monkeypatch, enabled, expected_state, expected_assets
@@ -123,6 +127,7 @@ def test_startup_path_respects_test_flag_and_generates_sheet_assets(
     monkeypatch.setattr(master_fsm.gui, "GuiRoot", lambda base: object())
     monkeypatch.setattr(ui_fsm, "ensure_drawings", lambda: calls.append("drawings"))
     monkeypatch.setattr(ui_fsm, "ensure_paper", lambda: calls.append("paper"))
+    monkeypatch.setattr(ui_fsm, "ensure_open_chest", lambda: calls.append("chest"))
     monkeypatch.setattr(MasterFSM, "request", lambda self, state: calls.append(state))
 
     MasterFSM(object())

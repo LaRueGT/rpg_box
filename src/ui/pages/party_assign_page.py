@@ -24,7 +24,7 @@ class PartyAssign(DirectObject):
             self.selected_ids.discard(char_id)
         self.check_buttons = {}
         values = ui_layout_values(ui)
-        values["character_rows"] = max(1, (len(self.characters) + 2) // 3)
+        values["character_rows"] = max(1, (len(self.characters) + 1) // 2)
         self.layout = LayoutLoader(
             self, ui, values=values,
             handlers={
@@ -50,8 +50,8 @@ class PartyAssign(DirectObject):
                         "character_name": char.name,
                         "is_selected": is_in_party,
                         "callback_args": [char.id],
-                        "row": i // 3,
-                        "column": i % 3,
+                        "row": i // 2,
+                        "column": i % 2,
                     },
                 )
             )

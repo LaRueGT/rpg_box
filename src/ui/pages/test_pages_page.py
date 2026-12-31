@@ -5,6 +5,7 @@ from direct.showbase.MessengerGlobal import messenger
 from panda3d.core import TexturePool
 
 from tools.generate_drawings import ensure_drawings
+from tools.generate_open_chest import ensure_open_chest
 from tools.generate_paper import ensure_paper
 from tools.generate_sounds import generate_sounds
 from tools.generate_textures import ensure_exit_doorway, ensure_textures
@@ -113,10 +114,12 @@ class TestPagesPage(DirectObject):
                 "hand_box_*.png",
                 "hand_radio_*.png",
                 "hand_underline_*.png",
+                "open_chest_item_management.png",
             ),
         )
         ensure_drawings(directory)
         ensure_paper(directory)
+        ensure_open_chest(directory)
 
     def handle_back(self):
         messenger.send("test_pages_back")
