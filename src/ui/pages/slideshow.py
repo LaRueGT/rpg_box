@@ -28,7 +28,8 @@ class Slideshow(DirectObject):
     def display_intro_sequence(self):
         self.sequence = [asset_path(f'scenes/slide{index}.png') for index in range(1, 6)]
         cm = CardMaker("card")
-        cm.setFrame(-1.18, 1.18, -.50, .60)
+        left, right, bottom, top = self.art_frame["frameSize"]
+        cm.setFrame(left, right, bottom, top)
         self.card = self.art_frame.attachNewNode(cm.generate())
         taskMgr.add(self.display_slides, "display_slides")
 

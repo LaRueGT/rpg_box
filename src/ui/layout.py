@@ -18,6 +18,7 @@ from ui.gui import (
     HandCheckButton,
     HandRadioButton,
     action_bar_pos,
+    content_bounds,
 )
 from ui.viewport import Viewport3D
 
@@ -68,6 +69,7 @@ def ui_layout_values(ui):
         "ACTION_BUTTON_COLOR": (0.78, 0.58, 0.25, 0.92),
         "ACTION_DISABLED_TEXT": (0.6, 0.6, 0.6, 1),
         "BUTTON_ROW_POS": action_bar_pos(ui.screen_bounds[1]),
+        "CONTENT_BOUNDS": content_bounds(ui.screen_bounds[1]),
     }
     for name in (
         "SAFE", "TITLE", "BODY", "SMALL", "BUTTON", "INK", "GOLD",

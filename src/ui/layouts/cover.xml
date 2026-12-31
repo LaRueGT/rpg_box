@@ -2,7 +2,7 @@
   <widget type="DirectFrame" name="cover_label_frame">
     <option name="parent" ref="base_frame" />
     <option name="frameColor" ref="PANEL_GRAY" />
-    <option name="frameSize" ref="SAFE" />
+    <option name="frameSize" ref="CONTENT_BOUNDS" />
     <widget type="DirectLabel" name="cover_label">
       <option name="text" value="Initial Text" />
       <option name="text_font" ref="label_font" />

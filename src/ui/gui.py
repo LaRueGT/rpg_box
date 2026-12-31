@@ -39,6 +39,18 @@ def action_button_top(aspect, button_frame_size=ACTION_BUTTON_FRAME):
     return -1.0 + screen_margin(aspect) + 2 * half_height
 
 
+def content_bounds(aspect):
+    """Return the shared page panel bounds above the reserved action-bar band."""
+    aspect = float(aspect)
+    margin = screen_margin(aspect)
+    return (
+        -aspect + margin,
+        aspect - margin,
+        action_button_top(aspect) + margin,
+        1.0 - margin,
+    )
+
+
 def action_bar_pos(
     aspect,
     button_frame_size=ACTION_BUTTON_FRAME,
@@ -434,7 +446,7 @@ class GuiRoot:
         return DirectFrame(
             parent=self.base_frame,
             frameColor=self.PANEL,
-            frameSize=self.SAFE,
+            frameSize=content_bounds(self.screen_bounds[1]),
             pos=(0, 0, 0),
         )
 
