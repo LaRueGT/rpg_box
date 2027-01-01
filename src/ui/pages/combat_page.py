@@ -25,38 +25,41 @@ from ui.pages.exploration_page import RoomViewportMixin, TILE_SIZE
 from ui.pages.matte_menu_page import MatteMenu
 
 
-GRID_SIZE = 5
+SQUARES_PER_CELL = 3
+GRID_SIZE = TILE_SIZE / SQUARES_PER_CELL
 CAMERA_PITCH = -90
-GRID_SPAN = 10 * GRID_SIZE
+CAMERA_VISIBLE_TILES = 12
+GRID_SPAN = CAMERA_VISIBLE_TILES * GRID_SIZE
 CAMERA_DISTANCE = GRID_SPAN
 CAMERA_HEADING = 0
 CAMERA_ROLL = 0
 CAMERA_NEAR = -100
 CAMERA_FAR = 200
-CAMERA_PAN_STEP = TILE_SIZE / 2
+CAMERA_PAN_STEP = GRID_SIZE
 CAMERA_PAN_RANGE = GRID_SPAN / 2
 CAMERA_ZOOM_STEP = 1.1
 CAMERA_FILM_SPAN_MIN = GRID_SPAN / 4
 CAMERA_FILM_SPAN_MAX = GRID_SPAN * 2
 CAMERA_COVERAGE_TOLERANCE = .02
 CAMERA_FRAME_MARGIN = .97
-SHEAR_FACTOR = 0.6
-COMBAT_WALL_HEIGHT = 6.0
+SHEAR_X = 0.85
+SHEAR_Y = 0.95
+COMBAT_WALL_HEIGHT = 1.0 * GRID_SIZE
 COMBAT_WALL_THICKNESS = 1.0
-WALL_FACE_TOP = (1.0, 1.0, 1.0, 1)
-WALL_FACE_FRONT = (0.78, 0.76, 0.72, 1)
-WALL_FACE_SIDE = (0.58, 0.56, 0.54, 1)
-WALL_FACE_BACK = (0.70, 0.68, 0.64, 1)
-WALL_FACE_RIGHT = (0.66, 0.64, 0.60, 1)
-WALL_FACE_BOTTOM = (0.40, 0.38, 0.36, 1)
+SPRITE_SCALE = 1.5 * GRID_SIZE / 5
+WALL_FACE_TOP = (1.0, 0.97, 0.90, 1)
+WALL_FACE_FRONT = (0.70, 0.68, 0.64, 1)
+WALL_FACE_SIDE = (0.42, 0.40, 0.38, 1)
+WALL_FACE_BACK = (0.60, 0.58, 0.54, 1)
+WALL_FACE_RIGHT = (0.50, 0.48, 0.45, 1)
+WALL_FACE_BOTTOM = (0.32, 0.30, 0.28, 1)
 SPRITE_PITCH = -90
-SPRITE_THICKNESS = 0.08
-TURN_BOX_PAD = .18
+SPRITE_THICKNESS = 0.02
+TURN_BOX_Z = 0.04
 TURN_BOX_COLOR = (.95, .78, .22, 1)
 PLAYER_MODELS = frozenset(("fighter", "thief", "wizard", "cleric"))
 MODEL_DIR = Path(__file__).resolve().parents[3] / "assets" / "models"
 LAYOUT_TASK_IDS = count()
-SQUARES_PER_CELL = 2
 
 
 def tactical_square_cell(square):
@@ -75,6 +78,7 @@ class CombatPage(DirectObject, RoomViewportMixin):
 
     VIEWPORT_LAYOUT = "combat.xml"
     FLOOR_GRID_ENABLED = True
+    FLOOR_GRID_SCALE = float(SQUARES_PER_CELL)
     GOLDEN_SPLIT = (math.sqrt(5) - 1) / 2
 
     def __init__(self, base, ui, client, scene=None, texture_paths=None):
@@ -255,7 +259,7 @@ class CombatPage(DirectObject, RoomViewportMixin):
         return Mat4(
             1, 0, 0, 0,
             0, 1, 0, 0,
-            SHEAR_FACTOR, -SHEAR_FACTOR, 1, 0,
+            SHEAR_X, SHEAR_Y, 1, 0,
             0, 0, 0, 1,
         )
 
@@ -529,9 +533,10 @@ class CombatPage(DirectObject, RoomViewportMixin):
     def _tactical_square_center(self, square):
         cell_position = tactical_square_cell(square)
         center_x, center_y = self._cell_center(cell_position)
+        offset = (SQUARES_PER_CELL - 1) / 2
         return (
-            center_x + (square[0] % 2 - .5) * GRID_SIZE,
-            center_y + (square[1] % 2 - .5) * GRID_SIZE,
+            center_x + (square[0] % SQUARES_PER_CELL - offset) * GRID_SIZE,
+            center_y + (square[1] % SQUARES_PER_CELL - offset) * GRID_SIZE,
         )
 
     @staticmethod
@@ -583,8 +588,9 @@ class CombatPage(DirectObject, RoomViewportMixin):
 
     @staticmethod
     def _flatten_combat_sprite(token):
-        token.setScale(1.5, 1.5 * SPRITE_THICKNESS, 1.5)
+        token.setScale(SPRITE_SCALE, SPRITE_SCALE * SPRITE_THICKNESS, SPRITE_SCALE)
         token.setP(SPRITE_PITCH)
+        token.setR(0)
 
     def _testing_enabled(self):
         return bool(getattr(self.ui, "test_mode", False))
@@ -624,30 +630,35 @@ class CombatPage(DirectObject, RoomViewportMixin):
             self._turn_box.removeNode()
         self._turn_box = None
 
+    def _active_square(self):
+        combatant_id = getattr(self._combat, "active_combatant_id", None)
+        for combatant in getattr(self._combat, "combatants", ()) or ():
+            if combatant.id == combatant_id:
+                return combatant.square
+        return None
+
     def _draw_turn_box(self, token):
         self._clear_turn_box()
-        bounds = token.getTightBounds(token)
-        if bounds is None:
-            return
-        lower, upper = bounds
+        square = self._active_square()
+        if square is not None:
+            center_x, center_y = self._tactical_square_center(square)
+        else:
+            position = token.getPos(self.base_window.render)
+            center_x, center_y = position.x, position.y
+        half = GRID_SIZE / 2
         lines = LineSegs("combat-turn-box")
         lines.setThickness(2.5)
         lines.setColor(*TURN_BOX_COLOR)
-        xs = (lower.x - TURN_BOX_PAD, upper.x + TURN_BOX_PAD)
-        ys = (lower.y - TURN_BOX_PAD, upper.y + TURN_BOX_PAD)
-        zs = (lower.z - TURN_BOX_PAD, upper.z + TURN_BOX_PAD)
-        corners = [(x, y, z) for x in xs for y in ys for z in zs]
-        for start, end in (
-            (0, 1), (0, 2), (1, 3), (2, 3),
-            (4, 5), (4, 6), (5, 7), (6, 7),
-            (0, 4), (1, 5), (2, 6), (3, 7),
-        ):
-            lines.moveTo(*corners[start])
-            lines.drawTo(*corners[end])
-        box = token.getParent().attachNewNode(lines.create())
-        box.setPos(token.getPos())
-        box.setHpr(token.getHpr())
-        box.setScale(token.getScale())
+        corners = (
+            (center_x - half, center_y - half, TURN_BOX_Z),
+            (center_x + half, center_y - half, TURN_BOX_Z),
+            (center_x + half, center_y + half, TURN_BOX_Z),
+            (center_x - half, center_y + half, TURN_BOX_Z),
+        )
+        lines.moveTo(*corners[0])
+        for corner in corners[1:] + corners[:1]:
+            lines.drawTo(*corner)
+        box = self._room.attachNewNode(lines.create())
         box.setLightOff(1)
         box.setShaderOff(1)
         self._turn_box = box

@@ -89,7 +89,7 @@ class WorldMap:
         return next((cell for cell in self.cells if cell.position == position), None)
 
     def boundary_at(self, position: tuple[int, int], direction: str) -> Boundary | None:
-        # Tactical five-foot subcells must resolve their outer edges through this map boundary.
+        # Tactical combat subcells must resolve their outer edges through this map boundary.
         cell = self.cell_at(position)
         return cell.boundaries.get(direction) if cell is not None else None
 

@@ -12,7 +12,12 @@ from model.character import Character
 from model.game_session import GameSession
 from model.party import Party
 from rules import adventure
-from rules.combat_spawning import nearest_tactical_distance, tactical_squares
+from rules.combat_spawning import (
+    MAX_ENEMY_DISTANCE,
+    MIN_ENEMY_DISTANCE,
+    nearest_tactical_distance,
+    tactical_squares,
+)
 from tools.generate_textures import ensure_textures
 from ui import gui
 from ui.gui import DEBUG_SNAP_PAD
@@ -25,8 +30,10 @@ from ui.pages.combat_page import (
     COMBAT_WALL_HEIGHT,
     COMBAT_WALL_THICKNESS,
     CombatPage,
+    GRID_SIZE,
     GRID_SPAN,
-    SHEAR_FACTOR,
+    SHEAR_X,
+    SHEAR_Y,
 )
 from ui.pages.matte_menu_page import MatteMenu
 
@@ -140,10 +147,13 @@ def test_combat_page_builds_tactical_view_and_releases_resources(tmp_path, posit
             position_xy = token.getPos(base.render)
             assert page._camera_target == pytest.approx((position_xy.x, position_xy.y))
             assert page._turn_box is not None and not page._turn_box.isEmpty()
-            assert page._turn_box.getParent() == token.getParent()
-            assert tuple(page._turn_box.getPos()) == pytest.approx(tuple(token.getPos()))
-            assert tuple(page._turn_box.getHpr()) == pytest.approx(tuple(token.getHpr()))
-            assert tuple(page._turn_box.getScale()) == pytest.approx(tuple(token.getScale()))
+            assert page._turn_box.getParent() == page._room
+            assert tuple(page._turn_box.getHpr()) == pytest.approx((0, 0, 0))
+            assert tuple(page._turn_box.getScale()) == pytest.approx((1, 1, 1))
+            box_lower, box_upper = page._turn_box.getTightBounds(base.render)
+            assert box_upper.z - box_lower.z == pytest.approx(0, abs=1e-4)
+            assert token.getR(base.render) == pytest.approx(0)
+            assert token.getP(base.render) == pytest.approx(-90)
             if page._turn_box is not None:
                 page._turn_box.hide()
             lower, upper = token.getTightBounds(base.render)
@@ -170,14 +180,16 @@ def test_combat_page_builds_tactical_view_and_releases_resources(tmp_path, posit
         floor_proj = project_to_film(floor_origin)
         raised_proj = project_to_film(raised)
         sheared_floor = project_to_film(
-            Point3(target_x + SHEAR_FACTOR * 2, target_y - SHEAR_FACTOR * 2, 0)
+            Point3(target_x + SHEAR_X * 2, target_y + SHEAR_Y * 2, 0)
         )
         assert raised_proj.x == pytest.approx(sheared_floor.x, abs=1e-4)
         assert raised_proj.y == pytest.approx(sheared_floor.y, abs=1e-4)
         assert raised_proj.x > floor_proj.x
-        assert raised_proj.y < floor_proj.y
+        assert raised_proj.y > floor_proj.y
 
+        framed_target = page._camera_target
         tile_center = page._cell_center(position)
+        page._set_camera_target(tile_center)
         half_tile = 5
         tile_corners = [
             project_to_film(Point3(tile_center[0] + x, tile_center[1] + y, 0))
@@ -188,6 +200,7 @@ def test_combat_page_builds_tactical_view_and_releases_resources(tmp_path, posit
         assert tile_corners[2].y == pytest.approx(tile_corners[3].y, abs=1e-4)
         assert tile_corners[0].x == pytest.approx(tile_corners[3].x, abs=1e-4)
         assert tile_corners[1].x == pytest.approx(tile_corners[2].x, abs=1e-4)
+        page._set_camera_target(framed_target)
 
         near_point = Point3(target_x, target_y - 4, 0)
         far_point = Point3(target_x, target_y + 4, 0)
@@ -240,9 +253,9 @@ def test_combat_page_builds_tactical_view_and_releases_resources(tmp_path, posit
         opponent_x, opponent_y = page._tactical_square_center(opponent_square)
         assert opponent_square in tactical_squares(adventure.FIRST_ROOM_MAP)
         assert opponent_square not in page._party_spawn_squares
-        assert 5 <= nearest_tactical_distance(
+        assert MIN_ENEMY_DISTANCE <= nearest_tactical_distance(
             adventure.FIRST_ROOM_MAP, page._party_spawn_squares, opponent_square
-        ) <= 10
+        ) <= MAX_ENEMY_DISTANCE
         assert tuple(page._opponent_token.getPos(base.render)) == pytest.approx(
             (opponent_x, opponent_y, .02)
         )
@@ -314,6 +327,9 @@ def test_combat_page_builds_tactical_view_and_releases_resources(tmp_path, posit
         wall_lower, wall_upper = sample_wall.getTightBounds(base.render)
         assert wall_lower.z == pytest.approx(0, abs=1e-4)
         assert wall_upper.z == pytest.approx(COMBAT_WALL_HEIGHT, abs=1e-4)
+        assert COMBAT_WALL_HEIGHT == pytest.approx(1.0 * GRID_SIZE)
+        assert COMBAT_WALL_HEIGHT <= GRID_SIZE
+        assert 10 <= GRID_SPAN / GRID_SIZE <= 12
         wall_size = (
             wall_upper.x - wall_lower.x,
             wall_upper.y - wall_lower.y,
@@ -321,8 +337,8 @@ def test_combat_page_builds_tactical_view_and_releases_resources(tmp_path, posit
         assert min(wall_size) == pytest.approx(COMBAT_WALL_THICKNESS, abs=1e-4)
         top_face = sample_wall.find("**/*-top")
         front_face = sample_wall.find("**/*-front")
-        side_face = sample_wall.find("**/*-left")
-        assert top_face.getColor()[0] > front_face.getColor()[0] > side_face.getColor()[0]
+        west_face = sample_wall.find("**/*-left")
+        assert top_face.getColor()[0] > front_face.getColor()[0] > west_face.getColor()[0]
         assert all(not wall.hasTransparency() for wall in walls)
 
         received = []
@@ -445,8 +461,16 @@ def test_combat_camera_centers_on_the_active_combatant(tmp_path, position):
         next_token = page._active_token()
         next_pos = next_token.getPos(base.render)
         assert page._camera_target == pytest.approx((next_pos.x, next_pos.y))
-        assert page._turn_box.getParent() == next_token.getParent()
-        assert tuple(page._turn_box.getPos()) == pytest.approx(tuple(next_token.getPos()))
+        assert page._turn_box.getParent() == page._room
+        box_lower, box_upper = page._turn_box.getTightBounds(base.render)
+        assert box_upper.z - box_lower.z == pytest.approx(0, abs=1e-4)
+        next_square = next(
+            combatant.square for combatant in page._combat.combatants
+            if combatant.id == page._combat.active_combatant_id
+        )
+        next_center = page._tactical_square_center(next_square)
+        assert (box_lower.x + box_upper.x) / 2 == pytest.approx(next_center[0], abs=1e-3)
+        assert (box_lower.y + box_upper.y) / 2 == pytest.approx(next_center[1], abs=1e-3)
     finally:
         if page is not None:
             page.destroy()
@@ -669,9 +693,11 @@ def test_combat_floor_material_grid_tracks_tile_edges_and_midpoints(tmp_path):
 
         without_grid = capture_grid(False)
         with_grid = capture_grid(True)
-        line_points = ([(u, v) for u in (.004, .5, .996) for v in (.25, .75)]
-                       + [(u, v) for v in (.004, .5, .996) for u in (.25, .75)])
-        interior_points = [(u, v) for u in (.25, .75) for v in (.25, .75)]
+        tile_edges = (.004, 1 / 3, 2 / 3, .996)
+        tile_mids = (1 / 6, .5, 5 / 6)
+        line_points = ([(u, v) for u in tile_edges for v in tile_mids]
+                       + [(u, v) for v in tile_edges for u in tile_mids])
+        interior_points = [(u, v) for u in tile_mids for v in tile_mids]
 
         def pixel_delta(point):
             center_x, center_y = pixel_position(*point, with_grid)

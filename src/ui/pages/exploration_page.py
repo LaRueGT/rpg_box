@@ -76,6 +76,7 @@ uniform sampler2D p3d_Texture1;
 uniform vec2 stone_uv_scale;
 uniform float surface_alpha;
 uniform float floor_grid;
+uniform float floor_grid_scale;
 varying vec2 uv;
 varying vec3 normal, tangent, binormal, light_direction;
 void main() {
@@ -85,7 +86,7 @@ void main() {
     float diffuse = max(dot(mapped, light_direction), 0.0);
     vec3 lighting = vec3(0.42) + vec3(0.85, 0.82, 0.76) * diffuse;
     vec4 stone = texture2D(p3d_Texture0, uv * stone_uv_scale);
-    vec2 grid_distance = abs(fract(uv * 2.0 + 0.5) - 0.5);
+    vec2 grid_distance = abs(fract(uv * floor_grid_scale + 0.5) - 0.5);
     float grid_line = 1.0 - smoothstep(0.012, 0.025, min(grid_distance.x, grid_distance.y));
     stone.rgb *= 1.0 - 0.65 * grid_line * floor_grid;
     gl_FragColor = stone * vec4(lighting, surface_alpha);
@@ -98,6 +99,7 @@ class RoomViewportMixin:
     """Share the rendered room and viewport resources between adventure pages."""
 
     FLOOR_GRID_ENABLED = False
+    FLOOR_GRID_SCALE = 2.0
 
     def _init_room_viewport(
         self, base, ui, texture_paths, viewport_parent, layout_name, world_map
@@ -194,6 +196,7 @@ class RoomViewportMixin:
         surface.setShaderInput("stone_uv_scale", texture_scale)
         surface.setShaderInput("surface_alpha", 1.0)
         surface.setShaderInput("floor_grid", floor_grid)
+        surface.setShaderInput("floor_grid_scale", float(self.FLOOR_GRID_SCALE))
         surface.setTexScale(TextureStage.getDefault(), *texture_scale)
         surface.setTexScale(self._normal_stage, *texture_scale)
         return surface

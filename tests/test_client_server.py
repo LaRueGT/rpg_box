@@ -174,7 +174,12 @@ def test_begin_requires_a_party_and_maps_exist_only_indoors():
 
 
 def test_combat_view_places_the_party_and_a_test_opponent():
-    from rules.combat_spawning import nearest_tactical_distance, tactical_squares
+    from rules.combat_spawning import (
+        MAX_ENEMY_DISTANCE,
+        MIN_ENEMY_DISTANCE,
+        nearest_tactical_distance,
+        tactical_squares,
+    )
 
     session = room_session(party_of())
     client = connect(session, list(session.party.members))
@@ -187,9 +192,9 @@ def test_combat_view_places_the_party_and_a_test_opponent():
     assert set(combat.party_squares) <= tactical_squares(adventure.FIRST_ROOM_MAP)
     assert combat.opponent_square in tactical_squares(adventure.FIRST_ROOM_MAP)
     assert combat.opponent_square not in combat.party_squares
-    assert 5 <= nearest_tactical_distance(
+    assert MIN_ENEMY_DISTANCE <= nearest_tactical_distance(
         adventure.FIRST_ROOM_MAP, combat.party_squares, combat.opponent_square
-    ) <= 10
+    ) <= MAX_ENEMY_DISTANCE
     assert combat.round_number == 1
     assert combat.active_combatant_id in combat.turn_order
     assert len(combat.combatants) == 2

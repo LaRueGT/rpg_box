@@ -6,9 +6,10 @@ from model.world_map import DIRECTION_OFFSETS, OPPOSITE_DIRECTIONS
 from rules import dice
 
 
-TACTICAL_SQUARES_PER_CELL = 2
-MIN_ENEMY_DISTANCE = 5
-MAX_ENEMY_DISTANCE = 10
+# Each 10-foot exploration cell expands into a 3×3 block of combat tiles.
+TACTICAL_SQUARES_PER_CELL = 3
+MIN_ENEMY_DISTANCE = 8
+MAX_ENEMY_DISTANCE = 15
 ENEMY_SPAWN_ATTEMPTS = 3
 
 
@@ -19,7 +20,7 @@ def tactical_square_cell(square):
 
 
 def tactical_squares(world_map):
-    """Return every playable five-foot square within the map's walkable cells."""
+    """Return every playable combat square within the map's walkable cells."""
     return frozenset(
         (TACTICAL_SQUARES_PER_CELL * (cell.x - 1) + offset_x,
          TACTICAL_SQUARES_PER_CELL * (cell.y - 1) + offset_y)
@@ -93,18 +94,23 @@ def party_spawn_positions(world_map, start_position, facing, member_count):
     dx, dy = DIRECTION_OFFSETS[facing]
     forward = (dx, dy)
     right = (dy, -dx)
+    cell_span = TACTICAL_SQUARES_PER_CELL - 1
     base = (
         TACTICAL_SQUARES_PER_CELL * (start_position[0] - 1),
         TACTICAL_SQUARES_PER_CELL * (start_position[1] - 1),
     )
-    front = (base[0] + max(dx, 0), base[1] + max(dy, 0))
+    front = (
+        base[0] + (cell_span if dx > 0 else 0),
+        base[1] + (cell_span if dy > 0 else 0),
+    )
     lateral_base = (
-        base[0] + (1 if right[0] < 0 else 0),
-        base[1] + (1 if right[1] < 0 else 0),
+        base[0] + (cell_span if right[0] < 0 else 0),
+        base[1] + (cell_span if right[1] < 0 else 0),
     )
     front_row_count = (member_count + 1) // 2
     rear_row_count = member_count // 2
-    lateral_start = (2 - front_row_count) // 2
+    # Center a fitting row; a wider row may start left of the cell and overflow.
+    lateral_start = (TACTICAL_SQUARES_PER_CELL - front_row_count) // 2
     lateral_offset = (
         lateral_base[0] - base[0] + right[0] * lateral_start,
         lateral_base[1] - base[1] + right[1] * lateral_start,

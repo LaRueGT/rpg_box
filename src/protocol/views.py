@@ -276,7 +276,7 @@ class CombatantView:
 class CombatView:
     """Placement and turn order for the combat test view.
 
-    Squares are zero-based five-foot positions, two per map cell on each axis.
+    Squares are zero-based combat tiles, three per 10-foot map cell on each axis.
     """
 
     area_id: str
