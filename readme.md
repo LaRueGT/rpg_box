@@ -29,8 +29,8 @@ Run the tests from the project root with `uv run pytest`.
 `docs/references/` contains local reference material and is intentionally kept
 out of Git, including its history. Open any referenced material from the local
 folder; it is not included in repository clones. The `feedback/` folder is
-also local for image files, which are ignored by Git; non-image feedback files
-can still be tracked.
+also local: image files and the `Music/` samples are ignored by Git; other
+non-image feedback files can still be tracked.
 
 The cover shows the latest commit's date from Git, without changing files during a commit.
 Git and repository history must be available when running the game; otherwise the date is omitted.

@@ -12,6 +12,11 @@ __pycache__/
 /feedback/**/*.bmp
 /feedback/**/*.tif
 /feedback/**/*.tiff
+/feedback/Music/
+/feedback/**/*.mp3
+/feedback/**/*.ogg
+/feedback/**/*.wav
+/feedback/**/*.flac
 /docs/references/
 /assets/ui/graph_sheet_*.png
 /assets/ui/open_chest_item_management.png
