@@ -5,7 +5,8 @@ from direct.showbase.DirectObject import DirectObject
 from direct.showbase.MessengerGlobal import messenger
 import pytest
 from panda3d.core import (GeomVertexReader, OrthographicLens,
-                          PNMImage, Point2, Point3, loadPrcFileData)
+                          PNMImage, Point2, Point3, TransparencyAttrib,
+                          loadPrcFileData)
 
 from client_support import connect
 from model.character import Character
@@ -29,6 +30,7 @@ from ui.pages.combat_page import (
     CAMERA_ZOOM_STEP,
     COMBAT_WALL_HEIGHT,
     COMBAT_WALL_THICKNESS,
+    CUTAWAY_ALPHA,
     CombatPage,
     GRID_SIZE,
     GRID_SPAN,
@@ -323,8 +325,12 @@ def test_combat_page_builds_tactical_view_and_releases_resources(tmp_path, posit
         assert CombatPage.FLOOR_GRID_ENABLED
         assert page._room.find("**/combat-grid").isEmpty()
 
-        assert page._cutaway_walls == []
-        sample_wall = walls[0]
+        cutaway_names = {wall.getName() for wall in page._cutaway_walls}
+        assert cutaway_names <= {wall.getName() for wall in walls}
+        assert len(page._cutaway_walls) < len(walls)
+        sample_wall = next(
+            wall for wall in walls if wall.getName() not in cutaway_names
+        )
         wall_lower, wall_upper = sample_wall.getTightBounds(base.render)
         assert wall_lower.z == pytest.approx(0, abs=1e-4)
         assert wall_upper.z == pytest.approx(COMBAT_WALL_HEIGHT, abs=1e-4)
@@ -340,7 +346,14 @@ def test_combat_page_builds_tactical_view_and_releases_resources(tmp_path, posit
         front_face = sample_wall.find("**/*-front")
         west_face = sample_wall.find("**/*-left")
         assert top_face.getColor()[0] > front_face.getColor()[0] > west_face.getColor()[0]
-        assert all(not wall.hasTransparency() for wall in walls)
+        for wall in walls:
+            if wall.getName() in cutaway_names:
+                assert wall.hasTransparency()
+                assert wall.getTransparency() == TransparencyAttrib.MAlpha
+                assert wall.getColorScale()[3] == pytest.approx(CUTAWAY_ALPHA, abs=1e-3)
+            else:
+                assert not wall.hasTransparency()
+                assert wall.getColorScale()[3] == pytest.approx(1.0)
 
         received = []
         listener.accept("combat_done", lambda: received.append(True))
@@ -715,6 +728,92 @@ def test_combat_floor_material_grid_tracks_tile_edges_and_midpoints(tmp_path):
                         if delta <= .02]
         assert not missed_lines, missed_lines
         assert all(delta < .03 for delta in interior_deltas), interior_deltas
+    finally:
+        if page is not None:
+            page.destroy()
+        base.destroy()
+
+
+@pytest.mark.parametrize("position", [(2, 1), (2, 4), (3, 6)])
+def test_combat_fades_only_walls_that_cover_combatants(tmp_path, position):
+    textures = ensure_textures(tmp_path)
+    loadPrcFileData("", "window-type offscreen\naudio-library-name null")
+    base = ShowBase()
+    page = None
+    try:
+        page = CombatPage(
+            base, gui.GuiRoot(base), make_client(position),
+            texture_paths=textures,
+        )
+        page.display()
+        walls = [
+            node for node in page._room.getChildren()
+            if node.getName().startswith("boundary-")
+        ]
+        tokens = list(page._party_tokens) + [page._opponent_token]
+        unit_bounds = [
+            token.getTightBounds(base.render) for token in tokens
+        ]
+        faded = []
+        opaque = []
+        for wall in walls:
+            covers_unit = any(
+                page._wall_occludes_unit(wall, bounds) for bounds in unit_bounds
+            )
+            if covers_unit:
+                faded.append(wall)
+                assert wall in page._cutaway_walls
+                assert wall.hasTransparency()
+                assert wall.getColorScale()[3] == pytest.approx(CUTAWAY_ALPHA, abs=1e-3)
+                assert wall.getBinName() == "transparent"
+            else:
+                opaque.append(wall)
+                assert wall not in page._cutaway_walls
+                assert not wall.hasTransparency()
+                assert wall.getColorScale()[3] == pytest.approx(1.0)
+                wall_lower, wall_upper = wall.getTightBounds(base.render)
+                assert wall_upper.z == pytest.approx(COMBAT_WALL_HEIGHT, abs=1e-4)
+        assert opaque
+        assert len(faded) < len(walls) / 2
+        for token in tokens:
+            assert token.getBinName() == "fixed"
+        page.handle_act()
+        assert {wall.getName() for wall in page._cutaway_walls} == {
+            wall.getName() for wall in faded
+        }
+    finally:
+        if page is not None:
+            page.destroy()
+        base.destroy()
+
+
+def test_combat_fades_west_and_south_walls_that_hide_a_hallway_unit(tmp_path):
+    textures = ensure_textures(tmp_path)
+    loadPrcFileData("", "window-type offscreen\naudio-library-name null")
+    base = ShowBase()
+    page = None
+    try:
+        page = CombatPage(
+            base, gui.GuiRoot(base), make_client((2, 4)),
+            texture_paths=textures,
+        )
+        page.display()
+        square = (3, 0)
+        anchor = page._room.find("**/combat-opponent-test-guard-anchor")
+        center_x, center_y = page._tactical_square_center(square)
+        anchor.setPos(center_x, center_y, anchor.getZ())
+        page._update_wall_occlusion()
+        faded_names = {wall.getName() for wall in page._cutaway_walls}
+        assert "boundary-1-west" in faded_names
+        assert "boundary-1-south" in faded_names
+        east_wall = page._room.find("**/boundary-1-east")
+        assert not east_wall.isEmpty()
+        assert east_wall.getName() not in faded_names
+        assert not east_wall.hasTransparency()
+        west_wall = page._room.find("**/boundary-1-west")
+        assert west_wall.hasTransparency()
+        assert west_wall.getColorScale()[3] == pytest.approx(CUTAWAY_ALPHA, abs=1e-3)
+        assert page._opponent_token.getBinName() == "fixed"
     finally:
         if page is not None:
             page.destroy()

@@ -16,6 +16,7 @@ from panda3d.core import (
     Point2,
     Point3,
     TextureStage,
+    TransparencyAttrib,
 )
 
 from protocol.views import DIRECTION_OFFSETS
@@ -58,6 +59,10 @@ SPRITE_HEIGHT_SCALE = 1.2
 TOKEN_Z = 0.02
 TURN_BOX_Z = 0.04
 TURN_BOX_COLOR = (.95, .78, .22, 1)
+CUTAWAY_ALPHA = 0.30
+WALL_OCCLUSION_PAD = 0.25
+TOKEN_BIN_ORDER = 10
+CUTAWAY_WALL_BIN_ORDER = 20
 PLAYER_MODELS = frozenset(("fighter", "thief", "wizard", "cleric"))
 MODEL_DIR = Path(__file__).resolve().parents[3] / "assets" / "models"
 LAYOUT_TASK_IDS = count()
@@ -128,12 +133,13 @@ class CombatPage(DirectObject, RoomViewportMixin):
             self.end_combat_button.hide()
         elif hasattr(self.ui, "add_debug_listener"):
             self.ui.add_debug_listener(self._append_debug_message)
+        self._cutaway_walls = []
+        self._combat_walls = []
         self._init_room_viewport(base, ui, texture_paths, self.viewport_frame,
                                  self.VIEWPORT_LAYOUT, combat.map)
         self._background_floor = self._build_background_floor(self._position)
         self._party_tokens = []
         self._opponent_token = None
-        self._cutaway_walls = []
         self._build_tokens()
         self._index_combatant_tokens()
         self._configure_camera()
@@ -465,6 +471,7 @@ class CombatPage(DirectObject, RoomViewportMixin):
         for wall in list(self._room.getChildren()):
             if wall.getName().startswith("boundary-"):
                 wall.removeNode()
+        self._combat_walls = []
         half_tile = TILE_SIZE / 2
         occupied = {(cell.x, cell.y) for cell in self._world_map.cells}
         for cell in self._world_map.cells:
@@ -495,13 +502,13 @@ class CombatPage(DirectObject, RoomViewportMixin):
                     if is_doorway
                     else self._wall_textures[cell.id % len(self._wall_textures)]
                 )
-                self._make_wall_box(
+                self._combat_walls.append(self._make_wall_box(
                     f"boundary-{cell.id}-{direction}",
                     position,
                     size,
                     texture,
                     texture_scale=(0.5, 1) if is_doorway else (1, 1),
-                )
+                ))
 
     def _make_wall_box(self, name, position, size, texture, texture_scale=(1, 1)):
         length_x, length_y, height = size
@@ -530,6 +537,90 @@ class CombatPage(DirectObject, RoomViewportMixin):
             face.setShaderOff(1)
             face.setTwoSided(True)
         return wall
+
+    @staticmethod
+    def _axis_shear_overlap(wall_min, wall_max, unit_min, unit_max, shear, height):
+        if abs(shear) < 1e-8:
+            if wall_max < unit_min or wall_min > unit_max:
+                return None
+            return 0.0, height
+        if shear > 0:
+            z_lo = (unit_min - wall_max) / shear
+            z_hi = (unit_max - wall_min) / shear
+        else:
+            z_lo = (unit_max - wall_min) / shear
+            z_hi = (unit_min - wall_max) / shear
+        z_lo = max(z_lo, 0.0)
+        z_hi = min(z_hi, height)
+        if z_lo > z_hi:
+            return None
+        return z_lo, z_hi
+
+    def _wall_occludes_unit(self, wall, unit_bounds):
+        wall_lower, wall_upper = wall.getTightBounds(self.base_window.render)
+        if wall_lower is None:
+            return False
+        unit_lower, unit_upper = unit_bounds
+        height = max(wall_upper.z - wall_lower.z, COMBAT_WALL_HEIGHT)
+        pad = WALL_OCCLUSION_PAD
+        x_range = self._axis_shear_overlap(
+            wall_lower.x, wall_upper.x,
+            unit_lower.x - pad, unit_upper.x + pad,
+            SHEAR_X, height,
+        )
+        y_range = self._axis_shear_overlap(
+            wall_lower.y, wall_upper.y,
+            unit_lower.y - pad, unit_upper.y + pad,
+            SHEAR_Y, height,
+        )
+        if x_range is None or y_range is None:
+            return False
+        return max(x_range[0], y_range[0]) <= min(x_range[1], y_range[1])
+
+    @staticmethod
+    def _set_wall_cutaway(wall, faded):
+        if faded:
+            wall.setTransparency(TransparencyAttrib.MAlpha)
+            wall.setAlphaScale(CUTAWAY_ALPHA)
+            wall.setDepthWrite(False)
+            wall.setBin("transparent", CUTAWAY_WALL_BIN_ORDER)
+            return
+        wall.clearTransparency()
+        wall.setAlphaScale(1.0)
+        wall.setDepthWrite(True)
+        wall.clearBin()
+
+    def _occlusion_tokens(self):
+        tokens = [
+            token for token in self._party_tokens
+            if token is not None and not token.isEmpty()
+        ]
+        if self._opponent_token is not None and not self._opponent_token.isEmpty():
+            tokens.append(self._opponent_token)
+        return tokens
+
+    def _update_wall_occlusion(self):
+        # Cabinet shear extrudes wall tops toward +X/+Y, so west and south walls
+        # can cover units standing to their east or north.
+        if self._room is None or self._room.isEmpty():
+            self._cutaway_walls = []
+            return
+        unit_bounds = []
+        for token in self._occlusion_tokens():
+            lower, upper = token.getTightBounds(self.base_window.render)
+            if lower is not None:
+                unit_bounds.append((lower, upper))
+        faded = []
+        for wall in self._combat_walls:
+            if wall is None or wall.isEmpty():
+                continue
+            occludes = any(
+                self._wall_occludes_unit(wall, bounds) for bounds in unit_bounds
+            )
+            self._set_wall_cutaway(wall, occludes)
+            if occludes:
+                faded.append(wall)
+        self._cutaway_walls = faded
 
     @staticmethod
     def _cell_center(position):
@@ -590,6 +681,7 @@ class CombatPage(DirectObject, RoomViewportMixin):
         self._opponent_token.setTwoSided(True)
         self._opponent_token.setTag("model", "goblin_guard")
         self._opponent_token.setTag("combatant", "Test Guard")
+        self._update_wall_occlusion()
 
     def _place_combat_model(self, token, name, square, heading):
         center_x, center_y = self._tactical_square_center(square)
@@ -605,6 +697,7 @@ class CombatPage(DirectObject, RoomViewportMixin):
         self._orient_combat_model(token)
         token.setLightOff(1)
         token.setShaderOff(1)
+        token.setBin("fixed", TOKEN_BIN_ORDER)
         lower, _upper = token.getTightBounds(self._room)
         if lower is not None and lower.z < TOKEN_Z:
             anchor.setZ(anchor.getZ() + TOKEN_Z - lower.z)
@@ -692,10 +785,12 @@ class CombatPage(DirectObject, RoomViewportMixin):
         if token is None:
             self._clear_turn_box()
             self._refresh_member_details()
+            self._update_wall_occlusion()
             return
         self._center_camera_on_active_turn()
         self._draw_turn_box(token)
         self._refresh_member_details()
+        self._update_wall_occlusion()
 
     def _print_new_combat_log(self):
         log = tuple(getattr(self._combat, "log", ()) or ())
