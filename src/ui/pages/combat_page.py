@@ -53,8 +53,9 @@ WALL_FACE_SIDE = (0.42, 0.40, 0.38, 1)
 WALL_FACE_BACK = (0.60, 0.58, 0.54, 1)
 WALL_FACE_RIGHT = (0.50, 0.48, 0.45, 1)
 WALL_FACE_BOTTOM = (0.32, 0.30, 0.28, 1)
-SPRITE_PITCH = -90
-SPRITE_THICKNESS = 0.02
+SPRITE_PITCH = -60
+SPRITE_HEIGHT_SCALE = 1.2
+TOKEN_Z = 0.02
 TURN_BOX_Z = 0.04
 TURN_BOX_COLOR = (.95, .78, .22, 1)
 PLAYER_MODELS = frozenset(("fighter", "thief", "wizard", "cleric"))
@@ -262,6 +263,12 @@ class CombatPage(DirectObject, RoomViewportMixin):
             SHEAR_X, SHEAR_Y, 1, 0,
             0, 0, 0, 1,
         )
+
+    @staticmethod
+    def _inverse_shear_mat():
+        inverse = Mat4(CombatPage._cabinet_shear_mat())
+        inverse.invertInPlace()
+        return inverse
 
     def _apply_oblique_projection(self):
         if self._camera is None:
@@ -557,39 +564,56 @@ class CombatPage(DirectObject, RoomViewportMixin):
             token = self.base_window.loader.loadModel(str(Filename.fromOsSpecific(str(path))))
             if token is None or token.isEmpty():
                 raise RuntimeError(f"Unable to load model: {path}")
-            token.reparentTo(self._room)
-            token.setName(f"combat-party-{index + 1}")
             square = self._party_spawn_squares[index]
-            token.setPos(*self._tactical_square_center(square), .02)
-            token.setH(self._heading_toward(square, self._opponent_square))
-            self._flatten_combat_sprite(token)
-            token.setLightOff(1)
-            token.setShaderOff(1)
+            token = self._place_combat_model(
+                token,
+                f"combat-party-{index + 1}",
+                square,
+                self._heading_toward(square, self._opponent_square),
+            )
             token.setTag("model", model_name)
             token.setTag("combatant", name)
             self._party_tokens.append(token)
 
-        opponent_x, opponent_y = self._tactical_square_center(self._opponent_square)
         path = MODEL_DIR / "goblin_guard.egg"
         self._opponent_token = self.base_window.loader.loadModel(
             str(Filename.fromOsSpecific(str(path)))
         )
         if self._opponent_token is None or self._opponent_token.isEmpty():
             raise RuntimeError(f"Unable to load model: {path}")
-        self._opponent_token.reparentTo(self._room)
-        self._opponent_token.setName("combat-opponent-test-guard")
-        self._opponent_token.setPos(opponent_x, opponent_y, .02)
-        self._flatten_combat_sprite(self._opponent_token)
-        self._opponent_token.setLightOff(1)
-        self._opponent_token.setShaderOff(1)
+        self._opponent_token = self._place_combat_model(
+            self._opponent_token,
+            "combat-opponent-test-guard",
+            self._opponent_square,
+            0,
+        )
         self._opponent_token.setTwoSided(True)
         self._opponent_token.setTag("model", "goblin_guard")
         self._opponent_token.setTag("combatant", "Test Guard")
 
+    def _place_combat_model(self, token, name, square, heading):
+        center_x, center_y = self._tactical_square_center(square)
+        anchor = self._room.attachNewNode(f"{name}-anchor")
+        anchor.setPos(center_x, center_y, TOKEN_Z)
+        shear = anchor.attachNewNode(f"{name}-unshear")
+        shear.setMat(self._inverse_shear_mat())
+        tilt = shear.attachNewNode(f"{name}-tilt")
+        tilt.setP(SPRITE_PITCH)
+        token.reparentTo(tilt)
+        token.setName(name)
+        token.setH(heading)
+        self._orient_combat_model(token)
+        token.setLightOff(1)
+        token.setShaderOff(1)
+        lower, _upper = token.getTightBounds(self._room)
+        if lower is not None and lower.z < TOKEN_Z:
+            anchor.setZ(anchor.getZ() + TOKEN_Z - lower.z)
+        return token
+
     @staticmethod
-    def _flatten_combat_sprite(token):
-        token.setScale(SPRITE_SCALE, SPRITE_SCALE * SPRITE_THICKNESS, SPRITE_SCALE)
-        token.setP(SPRITE_PITCH)
+    def _orient_combat_model(token):
+        token.setScale(SPRITE_SCALE, SPRITE_SCALE, SPRITE_SCALE * SPRITE_HEIGHT_SCALE)
+        token.setP(0)
         token.setR(0)
 
     def _testing_enabled(self):

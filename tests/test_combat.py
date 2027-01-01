@@ -152,8 +152,9 @@ def test_combat_page_builds_tactical_view_and_releases_resources(tmp_path, posit
             assert tuple(page._turn_box.getScale()) == pytest.approx((1, 1, 1))
             box_lower, box_upper = page._turn_box.getTightBounds(base.render)
             assert box_upper.z - box_lower.z == pytest.approx(0, abs=1e-4)
-            assert token.getR(base.render) == pytest.approx(0)
-            assert token.getP(base.render) == pytest.approx(-90)
+            assert token.getR() == pytest.approx(0)
+            assert token.getP() == pytest.approx(0)
+            assert token.getParent().getP() == pytest.approx(-60)
             if page._turn_box is not None:
                 page._turn_box.hide()
             lower, upper = token.getTightBounds(base.render)
@@ -215,11 +216,9 @@ def test_combat_page_builds_tactical_view_and_releases_resources(tmp_path, posit
             assert token.getTag("model") == model
             assert not token.find("**/+GeomNode").isEmpty()
             token_lower, token_upper = token.getTightBounds(base.render)
-            assert token_upper.z - token_lower.z < .2
-            assert max(
-                token_upper.x - token_lower.x,
-                token_upper.y - token_lower.y,
-            ) > token_upper.z - token_lower.z
+            assert token_upper.z - token_lower.z > .4
+            assert token.getScale().z == pytest.approx(token.getScale().x * 1.2)
+            assert token.getParent().getP() == pytest.approx(-60)
         active_token = page._active_token()
         assert active_token is not None
         lower, upper = active_token.getTightBounds(base.render)
@@ -236,18 +235,19 @@ def test_combat_page_builds_tactical_view_and_releases_resources(tmp_path, posit
         assert len(set(page._party_spawn_squares)) == len(page._party_tokens)
         assert set(page._party_spawn_squares) <= tactical_squares(adventure.FIRST_ROOM_MAP)
         for token, square in zip(page._party_tokens, page._party_spawn_squares):
-            assert tuple(token.getPos(base.render)) == pytest.approx(
-                (*page._tactical_square_center(square), .02)
-            )
-            assert token.getH(base.render) == pytest.approx(
+            token_center = page._tactical_square_center(square)
+            assert tuple(token.getPos(base.render))[:2] == pytest.approx(token_center)
+            token_lower, _token_upper = token.getTightBounds(base.render)
+            assert token_lower.z == pytest.approx(.02, abs=1e-3)
+            assert token.getH() == pytest.approx(
                 page._heading_toward(square, page._opponent_square)
             )
         assert not page._opponent_token.isEmpty()
         assert page._opponent_token.getTag("model") == "goblin_guard"
         assert page._opponent_token.getTag("combatant") == "Test Guard"
         assert not page._opponent_token.find("**/+GeomNode").isEmpty()
-        assert page._opponent_token.getScale(base.render).x == pytest.approx(
-            page._party_tokens[0].getScale(base.render).x
+        assert tuple(page._opponent_token.getScale()) == pytest.approx(
+            tuple(page._party_tokens[0].getScale())
         )
         opponent_square = page._opponent_square
         opponent_x, opponent_y = page._tactical_square_center(opponent_square)
@@ -256,8 +256,8 @@ def test_combat_page_builds_tactical_view_and_releases_resources(tmp_path, posit
         assert MIN_ENEMY_DISTANCE <= nearest_tactical_distance(
             adventure.FIRST_ROOM_MAP, page._party_spawn_squares, opponent_square
         ) <= MAX_ENEMY_DISTANCE
-        assert tuple(page._opponent_token.getPos(base.render)) == pytest.approx(
-            (opponent_x, opponent_y, .02)
+        assert tuple(page._opponent_token.getPos(base.render))[:2] == pytest.approx(
+            (opponent_x, opponent_y)
         )
         if page._turn_box is not None:
             page._turn_box.hide()
@@ -269,7 +269,8 @@ def test_combat_page_builds_tactical_view_and_releases_resources(tmp_path, posit
         )
         if page._turn_box is not None:
             page._turn_box.show()
-        assert page._opponent_token.getZ(base.render) == pytest.approx(.02, abs=.002)
+        opponent_ground, _opponent_top = page._opponent_token.getTightBounds(base.render)
+        assert opponent_ground.z == pytest.approx(.02, abs=1e-3)
         assert (
             (opponent_upper.z - opponent_lower.z) / (fighter_upper.z - fighter_lower.z)
             == pytest.approx(.6, abs=.01)
