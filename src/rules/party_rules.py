@@ -4,7 +4,7 @@ from model.character import Character
 from model.party import Party
 
 
-MAX_PARTY_SIZE = 6
+MAX_PARTY_SIZE = 8
 
 
 def _check(roster: list[Character], chosen: list[Character]) -> None:

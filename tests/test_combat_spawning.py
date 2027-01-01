@@ -45,12 +45,12 @@ def test_one_cell_corridor_is_three_combat_squares_wide():
 
 
 @pytest.mark.parametrize(("facing", "expected"), [
-    ("north", ((3, 11), (4, 11), (3, 10), (4, 10))),
-    ("east", ((5, 11), (5, 10), (4, 11), (4, 10))),
-    ("south", ((5, 9), (4, 9), (5, 10), (4, 10))),
-    ("west", ((3, 9), (3, 10), (4, 9), (4, 10))),
+    ("north", ((3, 11), (4, 11), (5, 11), (4, 10))),
+    ("east", ((5, 11), (5, 10), (5, 9), (4, 10))),
+    ("south", ((5, 9), (4, 9), (3, 9), (4, 10))),
+    ("west", ((3, 9), (3, 10), (3, 11), (4, 10))),
 ])
-def test_party_formation_uses_two_rows_facing_the_encounter(facing, expected):
+def test_party_formation_puts_the_first_three_in_front(facing, expected):
     positions = party_spawn_positions(adventure.FIRST_ROOM_MAP, (2, 4), facing, 4)
 
     assert positions == expected
@@ -68,15 +68,40 @@ def test_wide_party_stands_three_abreast_in_a_one_cell_corridor():
     assert set(positions) <= tactical_squares(adventure.FIRST_ROOM_MAP)
 
 
-def test_party_formation_does_not_cross_a_wall_to_fit():
+def test_seventh_party_member_stands_on_the_rear_left_flank():
+    positions = party_spawn_positions(adventure.FIRST_ROOM_MAP, (2, 3), "north", 7)
+
+    assert positions[-1] == (3, 6)
+    assert (4, 6) not in positions
+
+
+def test_full_party_fills_the_rear_flanks_of_a_cell():
+    positions = party_spawn_positions(adventure.FIRST_ROOM_MAP, (2, 3), "north", 8)
+
+    assert positions == (
+        (3, 8), (4, 8), (5, 8),
+        (3, 7), (4, 7), (5, 7),
+        (3, 6), (5, 6),
+    )
+    assert set(positions) <= tactical_squares(adventure.FIRST_ROOM_MAP)
+
+
+def test_party_of_eight_fits_in_one_cell():
     walls = {direction: Boundary("wall") for direction in ("north", "east", "south", "west")}
     tiny_map = WorldMap(
         id="tiny", name="Tiny", cell_size_feet=10, start_position=(1, 1),
         start_facing="north",
         cells=(MapCell(1, 1, 1, "A tiny room", walls),),
     )
-    with pytest.raises(ValueError, match="party formation"):
-        party_spawn_positions(tiny_map, (1, 1), "east", 8)
+    positions = party_spawn_positions(tiny_map, (1, 1), "east", 8)
+
+    assert positions == (
+        (2, 2), (2, 1), (2, 0),
+        (1, 2), (1, 1), (1, 0),
+        (0, 2), (0, 0),
+    )
+    with pytest.raises(ValueError, match="at most 8"):
+        party_spawn_positions(tiny_map, (1, 1), "east", 9)
 
 
 def test_enemy_spawns_on_a_playable_square_within_spawn_distance():

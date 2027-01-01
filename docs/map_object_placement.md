@@ -7,6 +7,8 @@ Add an `objects` list to a cell in `data/maps/first_room.json`:
   {
     "id": "treasure-chest",
     "model": "treasure_chest.egg",
+    "x": 2,
+    "y": 2,
     "search_label": "Wooden chest",
     "search": {"encounter_id": "first_room_treasure", "chance": 1.0, "repeat": true}
   }
@@ -22,16 +24,22 @@ the scene is built.
 Move the entry to another cell to move the object. Cells use one-based coordinates:
 east increases `x` and north increases `y`. With 10-foot cells, the renderer
 places cell `(x, y)` at `((x - 1) * 10 - 5, (y - 1) * 10 - 5)`.
-It centers the model's horizontal bounding box there and places its lowest point
-at floor height. Model dimensions are used as exported, in world units (feet).
+
+Each 10-foot cell expands into a 3×3 grid of combat squares. Object `x` and `y`
+are that cell-local grid, with `0` on the west or south edge and `2` on the east
+or north edge. They default to the center square `(1, 1)`. The renderer centers
+the model's horizontal bounding box on the chosen square and places its lowest
+point at floor height. Model dimensions are used as exported, in world units
+(feet). The chest and market stall sit on the northeast square of their corner
+cells; the bed sits on the southwest square.
 
 Objects do not block movement, and entering a cell does not interact with them.
 To start an encounter on entry, set the cell's own `encounter_id`, as the market
 stall at `(3, 12)` does.
 
-There are currently no per-object offsets, rotation, or scale; multiple objects in
-one cell overlap at its center. The exploration page renders the map layout
-the server sends for the current area, and the combat page renders the
+There are currently no per-object rotation or scale values. Multiple objects may
+share a cell by using different 3×3 squares. The exploration page renders the map
+layout the server sends for the current area, and the combat page renders the
 combat view's map. Decorative encounter markers are configured separately; see
 `docs/encounter_signposts.md`.
 

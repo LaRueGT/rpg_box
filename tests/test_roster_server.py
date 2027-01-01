@@ -32,8 +32,8 @@ def test_assign_party_keeps_roster_order():
 
 
 def test_invalid_assignments_change_nothing():
-    roster, party, client, ids = _setup(7)
-    assert client.state.max_party_size == 6
+    roster, party, client, ids = _setup(9)
+    assert client.state.max_party_size == 8
     client.send(AssignParty((ids[0],)))
     for chosen in (ids, (ids[1], ids[1]), (ids[1], "character-999")):
         response = client.send(AssignParty(chosen))

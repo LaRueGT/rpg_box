@@ -92,7 +92,7 @@ for shop stock, and an item's value is revealed by appraisal.
 ## Combat test view
 
 `GetCombatView` returns the current map, the party's visible members, and
-the five-foot squares chosen by `src/rules/combat_spawning.py`. An empty
+the combat squares chosen by `src/rules/combat_spawning.py`. An empty
 party still receives one placeholder square so the test view can show a
 sample figure. The client renders that placement; it does not choose
 squares or import combat rules.

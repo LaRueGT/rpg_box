@@ -20,6 +20,8 @@ OPPOSITE_DIRECTIONS = {
 }
 BOUNDARY_TYPES = frozenset(("wall", "open", "doorway"))
 FIRST_ROOM_MAP_PATH = Path(__file__).resolve().parents[2] / "data" / "maps" / "first_room.json"
+TACTICAL_SQUARES_PER_CELL = 3
+OBJECT_SQUARE_CENTER = TACTICAL_SQUARES_PER_CELL // 2
 
 
 @dataclass(frozen=True)
@@ -46,10 +48,12 @@ class Boundary:
 
 @dataclass(frozen=True)
 class MapObject:
-    """A model placed at the center of a cell."""
+    """A model placed on one square of a cell's 3×3 combat grid."""
 
     id: str
     model: str
+    x: int = OBJECT_SQUARE_CENTER
+    y: int = OBJECT_SQUARE_CENTER
     search_label: str | None = None
     search: SearchDiscovery | None = None
 
@@ -253,7 +257,18 @@ def load_world_map(path=FIRST_ROOM_MAP_PATH) -> WorldMap:
             search = _parse_search(raw_object.get("search"), f"{object_field}.search")
             if search is not None and search_label is None:
                 raise ValueError(f"{object_field}.search requires search_label")
-            objects.append(MapObject(id=object_id, model=model, search_label=search_label, search=search))
+            square_x = raw_object.get("x", OBJECT_SQUARE_CENTER)
+            square_y = raw_object.get("y", OBJECT_SQUARE_CENTER)
+            square_x = _required_integer(square_x, f"{object_field}.x")
+            square_y = _required_integer(square_y, f"{object_field}.y")
+            if not 0 <= square_x < TACTICAL_SQUARES_PER_CELL or not 0 <= square_y < TACTICAL_SQUARES_PER_CELL:
+                raise ValueError(
+                    f"{object_field} coordinates must be 0, 1, or 2 on the cell's 3×3 grid"
+                )
+            objects.append(MapObject(
+                id=object_id, model=model, x=square_x, y=square_y,
+                search_label=search_label, search=search,
+            ))
 
         safe_rest = raw_cell.get("safe_rest", False)
         if type(safe_rest) is not bool:

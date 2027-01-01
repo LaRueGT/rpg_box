@@ -183,6 +183,8 @@ class AdventureState:
 class MapObjectView:
     id: str
     model: str
+    x: int = 1
+    y: int = 1
 
 
 @dataclass(frozen=True)

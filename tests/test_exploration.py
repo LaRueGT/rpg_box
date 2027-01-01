@@ -21,6 +21,7 @@ from ui import gui
 from ui.pages import exploration_page
 from ui.pages.exploration_page import (
     EYE_HEIGHT,
+    GRID_SIZE,
     SKY_BLUE,
     TILE_SIZE,
     ExplorationPage,
@@ -151,17 +152,20 @@ def test_exploration_page_renders_room_and_releases_viewport(tmp_path):
             assert 1.65 <= lower.z <= upper.z <= 2.75
         chest = page._room.find("**/treasure-chest")
         stall = page._room.find("**/market-stall")
+        stall_center = (1.5 * TILE_SIZE + GRID_SIZE, 10.5 * TILE_SIZE + GRID_SIZE)
+        chest_center = (1.5 * TILE_SIZE + GRID_SIZE, 4.5 * TILE_SIZE + GRID_SIZE)
+        bed_center = (-0.5 * TILE_SIZE - GRID_SIZE, 8.5 * TILE_SIZE - GRID_SIZE)
         assert not stall.isEmpty()
-        assert tuple(stall.getPos()) == pytest.approx((15, 105, 0))
+        assert tuple(stall.getPos()) == pytest.approx((*stall_center, 0))
         assert not chest.isEmpty()
         bed_min, bed_max = page._room.find("**/bed").getTightBounds(page._room)
         assert bed_min.z == pytest.approx(0)
-        assert (bed_min.x + bed_max.x) / 2 == pytest.approx(-0.5 * TILE_SIZE)
-        assert (bed_min.y + bed_max.y) / 2 == pytest.approx(8.5 * TILE_SIZE)
+        assert (bed_min.x + bed_max.x) / 2 == pytest.approx(bed_center[0])
+        assert (bed_min.y + bed_max.y) / 2 == pytest.approx(bed_center[1])
         chest_min, chest_max = chest.getTightBounds(page._room)
         assert chest_min.z == pytest.approx(0)
-        assert (chest_min.y + chest_max.y) / 2 == pytest.approx(4.5 * TILE_SIZE)
-        assert (chest_min.x + chest_max.x) / 2 == pytest.approx(1.5 * TILE_SIZE)
+        assert (chest_min.y + chest_max.y) / 2 == pytest.approx(chest_center[1])
+        assert (chest_min.x + chest_max.x) / 2 == pytest.approx(chest_center[0])
         floor_positions = {
             tuple(round(value) for value in surface.getPos(page._room))
             for surface in surfaces
@@ -382,8 +386,8 @@ def test_model_placement_follows_map_cell(tmp_path, monkeypatch):
         ui = gui.GuiRoot(base)
         page = ExplorationPage(base, ui, connect(room_session()), texture_paths=textures)
         lower, upper = page._room.find("**/treasure-chest").getTightBounds(page._room)
-        assert (lower.x + upper.x) / 2 == pytest.approx(TILE_SIZE / 2)
-        assert (lower.y + upper.y) / 2 == pytest.approx(-TILE_SIZE / 2)
+        assert (lower.x + upper.x) / 2 == pytest.approx(TILE_SIZE / 2 + GRID_SIZE)
+        assert (lower.y + upper.y) / 2 == pytest.approx(-TILE_SIZE / 2 + GRID_SIZE)
         assert lower.z == pytest.approx(0)
         sign = page._room.find("**/signpost-first_room_treasure")
         assert tuple(sign.getPos()) == pytest.approx((8, -5, 0))

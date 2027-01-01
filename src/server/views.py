@@ -342,7 +342,9 @@ def map_view(world_map: WorldMap) -> MapView:
                     direction: boundary.kind
                     for direction, boundary in cell.boundaries.items()
                 },
-                objects=tuple(MapObjectView(obj.id, obj.model) for obj in cell.objects),
+                objects=tuple(
+                    MapObjectView(obj.id, obj.model, obj.x, obj.y) for obj in cell.objects
+                ),
             )
             for cell in world_map.cells
         ),

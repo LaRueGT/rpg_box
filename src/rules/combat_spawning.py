@@ -2,15 +2,21 @@
 
 from collections import deque
 
-from model.world_map import DIRECTION_OFFSETS, OPPOSITE_DIRECTIONS
+from model.world_map import (
+    DIRECTION_OFFSETS,
+    OPPOSITE_DIRECTIONS,
+    TACTICAL_SQUARES_PER_CELL,
+)
 from rules import dice
+from rules.party_rules import MAX_PARTY_SIZE
 
 
 # Each 10-foot exploration cell expands into a 3×3 block of combat tiles.
-TACTICAL_SQUARES_PER_CELL = 3
 MIN_ENEMY_DISTANCE = 8
 MAX_ENEMY_DISTANCE = 15
 ENEMY_SPAWN_ATTEMPTS = 3
+FRONT_ROW_SIZE = TACTICAL_SQUARES_PER_CELL
+BACK_ROW_SIZE = TACTICAL_SQUARES_PER_CELL
 
 
 def tactical_square_cell(square):
@@ -71,8 +77,29 @@ def _formation_is_connected(positions, adjacency):
     return reached == formation
 
 
+def _party_row_offsets(member_count):
+    """Return left-to-right square offsets for each occupied formation row."""
+    if member_count > MAX_PARTY_SIZE:
+        raise ValueError(f"a party holds at most {MAX_PARTY_SIZE} characters")
+    front_count = min(member_count, FRONT_ROW_SIZE)
+    back_count = min(max(member_count - FRONT_ROW_SIZE, 0), BACK_ROW_SIZE)
+    rear_count = max(member_count - FRONT_ROW_SIZE - BACK_ROW_SIZE, 0)
+    rows = []
+    if front_count:
+        start = (TACTICAL_SQUARES_PER_CELL - front_count) // 2
+        rows.append(tuple(start + offset for offset in range(front_count)))
+    if back_count:
+        start = (TACTICAL_SQUARES_PER_CELL - back_count) // 2
+        rows.append(tuple(start + offset for offset in range(back_count)))
+    if rear_count == 1:
+        rows.append((0,))
+    elif rear_count == 2:
+        rows.append((0, TACTICAL_SQUARES_PER_CELL - 1))
+    return tuple(rows)
+
+
 def party_spawn_positions(world_map, start_position, facing, member_count):
-    """Return a two-row party formation, advancing it until every square fits."""
+    """Return a 3-wide party formation, advancing it until every square fits."""
     if member_count < 0:
         raise ValueError("party member count cannot be negative")
     if member_count == 0:
@@ -107,14 +134,7 @@ def party_spawn_positions(world_map, start_position, facing, member_count):
         base[0] + (cell_span if right[0] < 0 else 0),
         base[1] + (cell_span if right[1] < 0 else 0),
     )
-    front_row_count = (member_count + 1) // 2
-    rear_row_count = member_count // 2
-    # Center a fitting row; a wider row may start left of the cell and overflow.
-    lateral_start = (TACTICAL_SQUARES_PER_CELL - front_row_count) // 2
-    lateral_offset = (
-        lateral_base[0] - base[0] + right[0] * lateral_start,
-        lateral_base[1] - base[1] + right[1] * lateral_start,
-    )
+    row_offsets = _party_row_offsets(member_count)
 
     min_x, max_x, min_y, max_y = world_map.bounds
     max_steps = 2 * (max_x - min_x + max_y - min_y + 2)
@@ -124,17 +144,15 @@ def party_spawn_positions(world_map, start_position, facing, member_count):
             front[1] + forward[1] * forward_steps,
         )
         positions = []
-        for row_index, row_count in enumerate((front_row_count, rear_row_count)):
-            if row_count == 0:
-                continue
+        for row_index, offsets in enumerate(row_offsets):
             row_origin = (
-                front_origin[0] + lateral_offset[0] - forward[0] * row_index,
-                front_origin[1] + lateral_offset[1] - forward[1] * row_index,
+                front_origin[0] + lateral_base[0] - base[0] - forward[0] * row_index,
+                front_origin[1] + lateral_base[1] - base[1] - forward[1] * row_index,
             )
             positions.extend(
                 (row_origin[0] + right[0] * offset,
                  row_origin[1] + right[1] * offset)
-                for offset in range(row_count)
+                for offset in offsets
             )
         if (len(positions) == member_count
                 and set(positions) <= playable_squares

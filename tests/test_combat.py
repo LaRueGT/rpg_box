@@ -213,6 +213,13 @@ def test_combat_page_builds_tactical_view_and_releases_resources(tmp_path, posit
 
         floor_count = sum(node.getName().startswith("floor-") for node in page._room.getChildren())
         assert floor_count == len(adventure.FIRST_ROOM_MAP.cells)
+        chest_min, chest_max = page._room.find("**/treasure-chest").getTightBounds(page._room)
+        stall = page._room.find("**/market-stall")
+        assert (chest_min.x + chest_max.x) / 2 == pytest.approx(1.5 * GRID_SIZE * 3 + GRID_SIZE)
+        assert (chest_min.y + chest_max.y) / 2 == pytest.approx(4.5 * GRID_SIZE * 3 + GRID_SIZE)
+        assert tuple(stall.getPos())[:2] == pytest.approx(
+            (1.5 * GRID_SIZE * 3 + GRID_SIZE, 10.5 * GRID_SIZE * 3 + GRID_SIZE)
+        )
         assert len(page._party_tokens) == 4
         for token, model in zip(page._party_tokens, ("fighter", "thief", "wizard", "cleric")):
             assert token.getTag("model") == model

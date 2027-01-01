@@ -30,6 +30,8 @@ from ui.pages.matte_menu_page import MatteMenu
 
 
 TILE_SIZE = 10
+SQUARES_PER_CELL = 3
+GRID_SIZE = TILE_SIZE / SQUARES_PER_CELL
 WALL_HEIGHT = 7
 VIEW_HEIGHT = 480
 EYE_HEIGHT = 1.65
@@ -286,14 +288,27 @@ class RoomViewportMixin:
                 model.setName(item.id)
                 model.reparentTo(self._room)
                 lower, upper = model.getTightBounds()
+                center_x, center_y = self._object_square_center(cell, item)
                 model.setPos(
-                    (cell.x - 1) * TILE_SIZE - half_tile - (lower.x + upper.x) / 2,
-                    (cell.y - 1) * TILE_SIZE - half_tile - (lower.y + upper.y) / 2,
+                    center_x - (lower.x + upper.x) / 2,
+                    center_y - (lower.y + upper.y) / 2,
                     -lower.z,
                 )
 
         for signpost in world_map.signposts:
             self._place_encounter_signpost(signpost)
+
+    @staticmethod
+    def _object_square_center(cell, item):
+        cell_center_x = (cell.x - 1) * TILE_SIZE - TILE_SIZE / 2
+        cell_center_y = (cell.y - 1) * TILE_SIZE - TILE_SIZE / 2
+        square_x = getattr(item, "x", SQUARES_PER_CELL // 2)
+        square_y = getattr(item, "y", SQUARES_PER_CELL // 2)
+        offset = (SQUARES_PER_CELL - 1) / 2
+        return (
+            cell_center_x + (square_x - offset) * GRID_SIZE,
+            cell_center_y + (square_y - offset) * GRID_SIZE,
+        )
 
     def _place_encounter_signpost(self, signpost):
         x, y = signpost.position

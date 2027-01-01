@@ -22,11 +22,10 @@ from panda3d.core import (
 from protocol.views import DIRECTION_OFFSETS
 from ui.gui import ACTION_BUTTON_FRAME, action_bar_pos, action_button_top, screen_margin, snap_debug_panel
 from ui.layout import LayoutLoader, ui_layout_values
-from ui.pages.exploration_page import RoomViewportMixin, TILE_SIZE
+from ui.pages.exploration_page import RoomViewportMixin, SQUARES_PER_CELL, TILE_SIZE
 from ui.pages.matte_menu_page import MatteMenu
 
 
-SQUARES_PER_CELL = 3
 GRID_SIZE = TILE_SIZE / SQUARES_PER_CELL
 CAMERA_PITCH = -90
 CAMERA_VISIBLE_TILES = 12

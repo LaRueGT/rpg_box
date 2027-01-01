@@ -36,7 +36,9 @@ def test_first_room_map_defines_cells_boundaries_and_reserved_encounter():
     )
     assert world_map.cell_at((3, 6)).encounter_id is None
     assert world_map.cell_at((3, 6)).event_ids == ()
-    assert world_map.cell_at((3, 6)).objects[0].model == "treasure_chest.egg"
+    chest = world_map.cell_at((3, 6)).objects[0]
+    assert chest.model == "treasure_chest.egg"
+    assert (chest.x, chest.y) == (2, 2)
     assert world_map.cell_at((2, 1)).objects == ()
     assert world_map.boundary_at((2, 1), "south").target_area_id == "dungeon_entrance"
 
@@ -101,6 +103,9 @@ def test_first_room_path_layout():
     stall = world_map.cell_at((3, 12))
     assert stall.encounter_id == "market_shop"
     assert stall.objects[0].model == "market_stall.egg"
+    assert (stall.objects[0].x, stall.objects[0].y) == (2, 2)
+    bed = world_map.cell_at((1, 10)).objects[0]
+    assert (bed.x, bed.y) == (0, 0)
 
 
 def test_map_supports_irregular_walkable_shapes(tmp_path):
@@ -187,6 +192,12 @@ def test_market_room_shop_is_reachable_and_trades_all_item_types():
                 objects=[{"id": "x", "model": "../x.egg"}]
             ),
             "model must be an .egg filename",
+        ),
+        (
+            lambda data: data["cells"][0].update(
+                objects=[{"id": "x", "model": "x.egg", "x": 3, "y": 1}]
+            ),
+            "3×3 grid",
         ),
     ],
 )

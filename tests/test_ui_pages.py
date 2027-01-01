@@ -248,14 +248,14 @@ def test_xml_menu_pages_preserve_dynamic_values_and_event_flows(base_and_ui, mon
 
 def test_party_assign_refuses_more_than_the_server_limit(base_and_ui):
     base, ui = base_and_ui
-    client = connect(characters=[Character() for _ in range(7)])
+    client = connect(characters=[Character() for _ in range(9)])
     assign = PartyAssign(base, ui, client)
     assign.display_party_assign()
     ids = [member.id for member in client.state.roster]
     for char_id in ids:
         assign.handle_check(True, char_id)
-    assert assign.selected_ids == set(ids[:6])
-    assert not assign.check_buttons[ids[6]]["indicatorValue"]
+    assert assign.selected_ids == set(ids[:8])
+    assert not assign.check_buttons[ids[8]]["indicatorValue"]
     ui.clear_gui()
     assign.ignoreAll()
 
