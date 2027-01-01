@@ -8,6 +8,7 @@ from tools.generate_drawings import ensure_drawings
 from tools.generate_open_chest import ensure_open_chest
 from tools.generate_paper import ensure_paper
 from tools.generate_sounds import generate_sounds
+from tools.generate_synth import generate_synth
 from tools.generate_textures import ensure_exit_doorway, ensure_textures
 from ui.layout import LayoutLoader, ui_layout_values
 
@@ -90,6 +91,11 @@ class TestPagesPage(DirectObject):
             for index in range(1, 5):
                 (directory / f"{kind}_{index}.wav").unlink(missing_ok=True)
         generate_sounds(directory)
+        music_dir = ASSETS_DIR / "music"
+        sfx_dir = ASSETS_DIR / "sfx"
+        for path in list(music_dir.glob("*.wav")) + list(sfx_dir.glob("synth_*.wav")):
+            path.unlink(missing_ok=True)
+        generate_synth(ASSETS_DIR)
         self.ui.reload_sounds()
 
     def regenerate_textures(self):

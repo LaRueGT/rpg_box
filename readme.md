@@ -1,12 +1,12 @@
 # rpg_box
 
-A party-based fantasy RPG prototype built with Panda3D in the style of the classic Gold Box games. You can create characters, form a party, and explore one authored area with encounters, a trap, searchable treasure, a shop, and dice-roll tests. Combat is a visual test view for now, and progress lasts only while the game is running.
+A party-based fantasy RPG prototype built with Panda3D in the style of the classic Gold Box games. You can create characters, form a party, and explore one authored area with encounters, a trap, searchable treasure, a shop, and dice-roll tests. Combat is a test view with initiative and turn order for now, and progress lasts only while the game is running.
 
 `planning.md` tracks the roadmap and `codereview.md` records known structural issues.
 
 ## Running
 
-The project uses [uv](https://docs.astral.sh/uv/) and Python 3.14. Start the game from `src/`, because it loads `../config/conf.prc` relative to the working directory:
+The project uses [uv](https://docs.astral.sh/uv/) and Python 3.14. AMY is installed from the shorepine GitHub repository because the PyPI package named `amy` is a different library. Start the game from `src/`, because it loads `../config/conf.prc` relative to the working directory:
 
 ```bash
 cd src && uv run python rpg_box.py
@@ -20,8 +20,9 @@ Run the tests from the project root with `uv run pytest`.
 - `src/master_fsm.py` holds the client connection and combines three groups of screens: menus, character creation, and test pages in `src/ui_fsm.py`; party, inventory, exploration, and encounters in `src/adventure_fsm.py`; and the combat test view in `src/combat_fsm.py`.
 - `src/model/` and `src/rules/` hold server-side game state and rules without depending on Panda3D. Encounter rules live in `src/rules/encounters/`.
 - `src/ui/` holds pages, widgets, and XML layouts (see `docs/data_driven_ui.md`).
-- `src/tools/` generates textures, sounds, and other art.
-- `data/` holds the map, encounters, and reference tables.
+- `src/tools/` generates textures, sounds, synth music, and other art.
+- `assets/synpresets/` holds AMY FM instrument patches, and `assets/music/` holds MIDI cues (see `docs/audio.md` and `docs/synthesizer.md`).
+- `data/` holds the map, encounters, and reference tables. The combat test view is documented in `docs/combat.md`.
 
 ## Local-only references and feedback
 
@@ -36,13 +37,13 @@ Git and repository history must be available when running the game; otherwise th
 
 ## Page testing
 
-`ENABLE_TEST_PAGES` in `src/ui_fsm.py` is currently `True`. This enables the `[X] test pages` button on the main menu and start directly at the main menu. The test picker asks the server to fill a disposable sandbox with generic character, party, inventory, and adventure data where needed. Press `F10` from a test page to return to the picker; page-test changes are isolated from the normal game session. While this flag is on, matte, camp, and exploration screens also show a bottom-right debug panel fed by one shared message buffer. Set the flag back to `False` to hide and disable the test-page controls, keep the debug panel silent, and restore the intro and cover startup flow.
+`ENABLE_TEST_PAGES` in `src/ui_fsm.py` is currently `True`. This enables the `[X] test pages` button on the main menu and start directly at the main menu. The test picker asks the server to fill a disposable sandbox with generic character, party, inventory, and adventure data where needed. Press `F10` from a test page to return to the picker; page-test changes are isolated from the normal game session. While this flag is on, matte, camp, exploration, and the paper-page screens also show a debug panel fed by one shared message buffer. Set the flag back to `False` to hide and disable the test-page controls, keep the debug panel silent, and restore the intro and cover startup flow.
 
 ## 3D exploration controls
 
 In the first room's 3D exploration view, press `W` to move forward one 10-foot tile, `A` to turn left, `D` to turn right, and `S` to turn around. The party cannot move through the room walls; the status panel's `POS`, `FACE`, and `TIME` indicators show the current coordinates, compass direction, and time of day.
 
-The up and down arrows select a party member, and `View` opens that member's character sheet. `Search` checks the floor, the wall ahead, or an object in the current cell and takes ten minutes. `Encamp` opens the camp menu, where `Rest` passes eight hours and fully heals the party (see `docs/map_object_placement.md`). `Test Combat` opens the combat test view. `Esc` returns to the main menu, and beginning the adventure again resumes where you left off.
+The up and down arrows select a party member, and `View` opens that member's character sheet. `Search` checks the floor, the wall ahead, or an object in the current cell and takes ten minutes. `Encamp` opens the camp menu, where `Rest` passes eight hours and fully heals the party (see `docs/map_object_placement.md`). `Test Combat` opens the combat test view (see `docs/combat.md`). `Esc` returns to the main menu, and beginning the adventure again resumes where you left off.
 
 Matte, camp, and exploration share a tight frame: equal on-screen gaps of about 1% of the screen width around the edges and between panels, with golden-ratio splits between the art viewport, the side column, and the lower text row. The continue prompt sits on the story panel in the lower-right corner, inset from the scrollbar. Shared action bars sit in the bottom-left corner with the same 1% margins. The 3D view fills that wider, taller art panel. The lower-right panel is reserved for debug text in test mode and can later become a command console.
 
@@ -55,3 +56,5 @@ The first room is authored in `data/maps/first_room.json`. Its 36 cells form a s
 Encounter IDs on cells, exterior doorways, and search discoveries start the matching encounter from `data/encounters/encounters.json`. Unknown IDs are ignored. Optional `event_ids` on cells are validated but not used. See `docs/encounters.md` for encounter authoring, `docs/map_object_placement.md` for objects and searching, and `docs/dice.md` for dice.
 
 CSV and TXT reference tables are kept in `data/tables/`. The game does not load them; the rules it uses are written in code and JSON.
+
+Procedural sound effects and AMY synthesizer music are described in `docs/audio.md` and `docs/synthesizer.md`.

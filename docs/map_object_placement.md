@@ -40,8 +40,8 @@ stall at `(3, 12)` does.
 There are currently no per-object rotation or scale values. Multiple objects may
 share a cell by using different 3×3 squares. The exploration page renders the map
 layout the server sends for the current area, and the combat page renders the
-combat view's map. Decorative encounter markers are configured separately; see
-`docs/encounter_signposts.md`.
+combat view's map and combatant squares. Decorative encounter markers are
+configured separately; see `docs/encounter_signposts.md`.
 
 ## Searching
 

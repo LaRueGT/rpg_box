@@ -919,6 +919,7 @@ class CombatPage(DirectObject, RoomViewportMixin):
         if combat is None:
             return
         self._combat = combat
+        self.ui.play_cue("hit")
         self._print_new_combat_log()
         self._present_turn()
         self._refresh_member_details()

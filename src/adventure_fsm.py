@@ -217,6 +217,7 @@ class AdventureFsm:
         )
         self._camp_selected_member = 0
         self.camp_page.display()
+        self.ui.play_camp_music()
 
     def handle_camp_done(self):
         self._camp_selected_member = self.camp_page.selected_member_index
@@ -250,6 +251,8 @@ class AdventureFsm:
             scene=state.scene,
         )
         self.matte_menu_page.display()
+        if state.encounter is not None:
+            self.ui.play_encounter_music(state.encounter.subtype)
         if state.phase is Phase.DRAMA_ROLL:
             self._show_drama_roll(state.encounter)
 

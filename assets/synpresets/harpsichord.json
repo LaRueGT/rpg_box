@@ -1,0 +1,7 @@
+{
+  "id": "harpsichord",
+  "name": "Harpsichord",
+  "patch": 146,
+  "num_voices": 5,
+  "synth_level": 1.45
+}

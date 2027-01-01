@@ -168,7 +168,12 @@ def _encounter_view(session: GameSession, encounter: Encounter) -> EncounterView
                 result.die, result.value, result.success, result.roll_text
             )
     return EncounterView(
-        encounter.id, encounter.name, encounter.text, spec_view, result_view
+        encounter.id,
+        encounter.name,
+        encounter.text,
+        spec_view,
+        result_view,
+        encounter.subtype,
     )
 
 

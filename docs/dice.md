@@ -40,3 +40,6 @@ replace `dice.default_roll_die` or `dice.default_roll_chance` in a test.
 so the client can share them. Art and sound variants use their own client-side
 generator in `src/ui/variants.py` (`variant_number(count)`,
 `pick_variant(options)`), so drawing the UI never consumes gameplay rolls.
+Combat initiative is a gameplay roll and goes through `dice.py`. Synth music
+and synth effects are authored MIDI cues, not dice rolls; see `docs/audio.md`
+and `docs/synthesizer.md`.

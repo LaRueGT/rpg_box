@@ -24,6 +24,7 @@ class CombatFsm:
             self.client,
         )
         self.combat_page.display()
+        self.ui.play_combat_music()
 
     def handle_combat_done(self):
         return_state = self._combat_return_state
@@ -35,6 +36,7 @@ class CombatFsm:
 
     def exitCombat(self):
         self.ignore("combat_done")
+        self.ui.stop_music()
         if self.client is not None:
             self.client.end_combat()
         if self.combat_page is not None:

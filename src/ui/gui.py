@@ -18,6 +18,7 @@ from panda3d.core import (
 )
 
 from tools.sounds.generate_sounds import generate_sounds
+from ui.audio import GameAudio
 from ui import variants
 
 
@@ -350,6 +351,7 @@ class GuiRoot:
         sound_dir = root / "assets" / "sfx"
         generate_sounds(sound_dir, missing_only=True)
         self.reload_sounds()
+        self.audio = GameAudio(base, base.loader)
         # aspect2d's horizontal extent is aspect-dependent.  A fixed +/-1.33
         # frame leaves gray bars on widescreen windows, so the root background
         # follows the actual display while child layouts retain safe padding.
@@ -414,6 +416,9 @@ class GuiRoot:
             else None
         )
         DGG.setDefaultClickSound(click_sound)
+        audio = getattr(self, "audio", None)
+        if audio is not None:
+            audio.reload_wavs()
 
     def play_footstep(self):
         if self.footstep_sounds:
@@ -426,6 +431,31 @@ class GuiRoot:
     def play_coin_ting(self):
         if self.coin_ting_sounds:
             variants.pick_variant(self.coin_ting_sounds).play()
+
+    def play_cue(self, name):
+        audio = getattr(self, "audio", None)
+        if audio is not None:
+            audio.play_cue(name)
+
+    def play_encounter_music(self, subtype):
+        audio = getattr(self, "audio", None)
+        if audio is not None:
+            audio.play_encounter(subtype)
+
+    def play_combat_music(self):
+        audio = getattr(self, "audio", None)
+        if audio is not None:
+            audio.play_combat_start()
+
+    def play_camp_music(self):
+        audio = getattr(self, "audio", None)
+        if audio is not None:
+            audio.play_camp()
+
+    def stop_music(self):
+        audio = getattr(self, "audio", None)
+        if audio is not None:
+            audio.stop_music()
 
     def make_label(
         self,

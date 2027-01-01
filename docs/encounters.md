@@ -102,7 +102,7 @@ is at least 2 and `count` is at least 1.
 | `damage` | `target`, `amount` | No |
 | `item_reward` | `item_id`, `target`, optional `quantity` | No |
 | `recruit` | `character_id` | No |
-| `combat` | `combat_id` | No |
+| `combat` | `combat_id` | No; see `docs/combat.md` for the separate test view |
 
 Teleport `facing` is optional for compatibility; if omitted, the current facing
 is preserved. When supplied it must be `north`, `east`, `south`, or `west`.
@@ -216,10 +216,11 @@ All encounter rolls and chance checks go through `src/rules/dice.py`; see
 - `src/rules/adventure.py` triggers encounters from movement and search.
 - `src/rules/adventure_flow.py` derives the adventure phase and resumes play
   after an encounter.
-- `src/server/` validates requests and sends clients a view of the encounter
-  (see `docs/client_server.md`).
+- `src/server/` validates requests and sends clients a view of the encounter,
+  including its `subtype` (see `docs/client_server.md`).
 - `src/adventure_fsm.py` shows the screen for that phase and hosts the
-  drama-roll dialog.
+  drama-roll dialog. The client uses the encounter subtype to choose synth
+  music; see `docs/audio.md`.
 
 Each remaining effect belongs to one subtype module and runs there whichever
 subtype authored it:

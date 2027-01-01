@@ -1,0 +1,7 @@
+{
+  "id": "organ",
+  "name": "Organ",
+  "patch": 144,
+  "num_voices": 4,
+  "synth_level": 0.95
+}

@@ -66,6 +66,7 @@ def test_asset_regeneration_actions_preserve_unrelated_files(tmp_path, monkeypat
         calls.append("sounds")
 
     monkeypatch.setattr(page_module, "generate_sounds", regenerate_sounds)
+    monkeypatch.setattr(page_module, "generate_synth", lambda assets_dir: calls.append("synth"))
     monkeypatch.setattr(
         page_module, "ensure_textures", regenerate("textures", "gray_brick_1.png")
     )
@@ -90,7 +91,7 @@ def test_asset_regeneration_actions_preserve_unrelated_files(tmp_path, monkeypat
     page_module.TestPagesPage.regenerate_textures(page)
     page_module.TestPagesPage.regenerate_ui(page)
 
-    assert calls == ["sounds", "reload", "textures", "doorway", "drawings", "paper", "chest"]
+    assert calls == ["sounds", "synth", "reload", "textures", "doorway", "drawings", "paper", "chest"]
     assert all((sound_dir / name).read_text() == "new" for name in sound_names)
     assert (sound_dir / "keep.txt").read_text() == "keep"
     for folder in ("sfx", "textures", "ui"):

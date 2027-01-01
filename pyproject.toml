@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Add your description here"
 requires-python = ">=3.14"
 dependencies = [
+    "amy",
     "directguiextension>=22.9",
     "numpy>=2.5.5",
     "panda3d==1.10.15",
@@ -25,3 +26,6 @@ dev = [
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests"]
+
+[tool.uv.sources]
+amy = { git = "https://github.com/shorepine/amy.git" }

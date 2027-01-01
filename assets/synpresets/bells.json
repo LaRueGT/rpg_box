@@ -1,0 +1,7 @@
+{
+  "id": "bells",
+  "name": "Bells",
+  "patch": 153,
+  "num_voices": 4,
+  "synth_level": 1.2
+}

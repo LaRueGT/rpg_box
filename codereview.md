@@ -6,7 +6,7 @@ Recent refactors split the two largest hubs, unified dice, and put the current s
 -   **`encounters.py`** is split into definitions, a loader, a dispatcher, and one module per subtype.
 -   **`rules/dice.py`** owns all in-game randomness.
 -   **`src/protocol/`, `src/server/`, and `src/client/`** carry every current player action. `tests/test_architecture.py` fails if client code imports model, rules, or server code.
--   **`docs/`**, `planning.md`, and this review were refreshed after the paper-page layout work. `readme.md` still describes the debug panel as matte/camp/exploration only.
+-   **`docs/`**, `planning.md`, and this review were refreshed after the AMY synthesizer work. `docs/audio.md` and `docs/synthesizer.md` describe procedural effects, FM patches, MIDI cues, and client playback.
 
 The remaining spaghetti risk is concentrated in a few places:
 
@@ -22,7 +22,7 @@ A few correctness issues showed up while reading the rules against `docs/`:
 
 # RPG Box code review
 
-Review date: 2026-12-31, refreshed after the 1% remaining-page frames and the shared paper-page layout.
+Review date: 2027-01-01, refreshed after the AMY synthesizer, MIDI cues, and client audio triggers.
 
 This review covers the Python in `src/` and `tests/`. It judges the code against the goals in `planning.md` and the design notes in `docs/`: one polished short adventure, prove the play loop first, keep content definitions, runtime state, and presentation distinct, and keep rules/model free of Panda3D.
 
@@ -38,7 +38,7 @@ Assessment
 
 Elegance
 
-Mostly good. Newer modules (`world_map.py`, `layout.py`, `viewport.py`, `paper_page.py`, `combat_spawning.py`, `commerce.py`, `dice.py`, `rules/encounters/`, `protocol/`, `server/`) are careful and small. Main-menu and narrative traces now go to the shared debug buffer.
+Mostly good. Newer modules (`world_map.py`, `layout.py`, `viewport.py`, `paper_page.py`, `combat_spawning.py`, `commerce.py`, `dice.py`, `rules/encounters/`, `protocol/`, `server/`, `ui/audio.py`, `tools/sounds/amy_engine.py`) are careful and small. Main-menu and narrative traces now go to the shared debug buffer.
 
 Modularity
 
@@ -56,7 +56,7 @@ Separation of functions
 
 Largely successful. XML owns most widget trees. The server owns adventure, encounter, dice, equipment, commerce, creation, inventory, and test-page setup. Pages render views and send requests. Paper-page scale, party rows, and 1% bounds stay in Python. A few page-lifetime and first-room shortcuts remain.
 
-Ruff currently reports 6 findings (three unused `Party` imports, an unused test import, an ambiguous loop name, and one test lambda). Those are small. The architectural issues below matter more.
+Ruff currently reports 11 findings: three unused imports in `party.py`, unused imports in `client_support.py` and `test_combat.py`, an ambiguous `l` in texture generation, four late imports in `test_matte_layout.py`, and one test lambda. Those are small. The architectural issues below matter more.
 
 ## Intended architecture
 
@@ -77,8 +77,8 @@ src/client/             sign-in, request sending, latest received state
 src/model/              domain objects, encounter definitions, map loading
 src/rules/              dice, abilities, equipment, adventure, commerce, encounter loading
 src/rules/encounters/   behavior for each encounter subtype
-src/ui/                 widgets, XML loader, pages
-src/tools/              asset generators
+src/ui/                 widgets, XML loader, pages, synth cue playback
+src/tools/              asset generators, including AMY preset rendering
 src/local_game.py       in-process server plus client session
 src/master_fsm.py       client connection and startup
 src/ui_fsm.py           menus, chargen, test pages
@@ -106,7 +106,7 @@ These parts should be treated as the project's rails. New work should look like 
 
 **Dice.** `src/rules/dice.py` is the only source of in-game randomness. Gameplay rolls accept an injectable roller, and art and sound variation use a separate generator.
 
-**Tests.** Forty modules collect 477 tests. On 2026-12-31 on Windows, 476 passed and the 100,000-bracket malformed-request fixture errored during pytest setup/teardown because its node id is enormous; the other malformed-request cases passed. The previous documented full-suite pass was 460 tests on macOS. Rules tests generally construct a session, call a function, and assert state. Client/server tests send requests and inspect views. Graphics tests use offscreen ShowBase and check teardown. Layout tests exercise the XML loader, the 1% content box, and paper-page placement. Coverage is stronger for maps, encounters, commerce, search, the request boundary, and viewport lifetime than for class-table correctness or nested sheet teardown.
+**Tests.** Forty-two modules collect 502 tests. On 2027-01-01 on macOS, all 502 passed. Rules tests generally construct a session, call a function, and assert state. Client/server tests send requests and inspect views. Graphics tests use offscreen ShowBase and check teardown. Layout tests exercise the XML loader, the 1% content box, and paper-page placement. Synth tests cover presets, MIDI round-trips, audible stereo renders, and the rule that note-offs skip synths that were never created. Coverage is stronger for maps, encounters, commerce, search, the request boundary, and viewport lifetime than for class-table correctness, nested sheet teardown, or a documented listen-through.
 
 **Planning honesty.** `planning.md` already records the important unfinished work: inventory container-move correctness, first-room special cases, time-cost policy, unused encounter effects, nested sheet teardown, sheet-to-items character context, and the absence of disk saves. This review agrees with that list and adds the code-level reasons those items keep recurring.
 
@@ -227,12 +227,14 @@ Most generators now live under `src/tools/tex`, `src/tools/drawings`, and `src/t
 -   Wrappers re-export with `import *`.
 -   The FSM modules, exploration page, and Test Pages still import through the wrappers. Each wrapper repeats the default output directory of the module it wraps.
 -   `tools.generate_sounds.generate_sounds()` drops the `missing_only` argument that `tools.sounds.generate_sounds.generate_sounds()` supports. Test Pages regenerates sounds through the wrapper; `GuiRoot` imports the relocated module.
+-   `tools.generate_synth.generate_synth()` does pass `missing_only` through, which is the better wrapper contract.
+-   `generate_synth.py` authors the current scores in Python and writes MIDI from them. That is convenient for regeneration, and it also means the committed `.mid` files and the Python scores can drift if one is edited alone.
 
 Pick one public import path, keep generators in the subpackages, and give every generator the same `output_dir` / `missing_only` contract.
 
 ### 10. Treat documentation drift as a code-quality issue
 
-The drift found in the first review has been corrected:
+The drift found in earlier reviews has been corrected:
 
 Document
 
@@ -264,13 +266,27 @@ The dialog is implemented and uses the 2D images.
 
 `planning.md`
 
-Current test results, paper-page layout, 1% remaining-page frames, sheet-to-items selection, and completed roadmap work.
+Current test results, paper-page layout, 1% remaining-page frames, sheet-to-items selection, synth music, and completed roadmap work.
 
-`readme.md` still lists the test-mode debug panel only for matte, camp, and exploration. Update it when that file is in scope.
+`readme.md`
+
+Project layout, AMY install note, debug-panel screens, and links to the audio docs.
 
 `docs/client_server.md`
 
-The request boundary, sign-in, inventory IDs, creation drafts, combat placement, and test-page sandbox.
+The request boundary, sign-in, inventory IDs, creation drafts, encounter subtype on the client view, combat test requests, and test-page sandbox.
+
+`docs/combat.md`
+
+The current test fight: session state, initiative, turn advancement, and what is still unimplemented.
+
+`docs/audio.md` and `docs/synthesizer.md`
+
+Procedural WAVs, AMY FM presets, MIDI cues, live versus fallback playback, and when each cue plays.
+
+`docs/encounters.md` and `docs/dice.md`
+
+Encounter subtype on the client view, and the split between gameplay dice and authored synth cues.
 
 `docs/classes.txt` and `docs/races.txt` are design references. Where the code disagrees with them, as with XP bonuses and alignment requirements, fix the code. The race level limits and the Knight's liege alignment are not implemented.
 
@@ -299,7 +315,7 @@ Menus, chargen handoff, sign-in, and the test-page workflow. Panda FSM naming (`
 Adventure, party, and inventory screens. Handlers send requests and follow `adventure_state()`. Direct mutation of `page._modal_active` and the hard-coded `stone_doorway.png` check remain. Character sheet and item pages are stored and destroyed on exit. Party assignment and delete are still discarded after creation.
 
 **`src/combat_fsm.py`**  
-A small, clean home for the combat screen's lifetime and return path. The page receives the client and fetches `GetCombatView`. Keep combat rules out of it.
+A small home for the combat screen's lifetime and return path. The page receives the client and fetches `GetCombatView`. Leaving the view sends `EndCombat` and stops music. Keep combat rules out of it. The module docstring still says combat rules are not implemented; initiative and turn order now are.
 
 ### Model
 
@@ -319,10 +335,10 @@ The real inventory model. Container, hands, and equipment tracking belong here. 
 Small and unused imports remain. Direct list mutation by callers makes `add_member()` ceremonial.
 
 **`src/model/game_session.py`**  
-The right object, now fully typed. Time display assumes a noon start. `treasure_contents` and `pending_treasure` deliberately share one list, so a future save format must preserve that link. Add combat as one dedicated state object.
+The right object, now fully typed. Time display assumes a noon start. `treasure_contents` and `pending_treasure` deliberately share one list, so a future save format must preserve that link. `combat` now holds the test fight's `CombatState`.
 
-**`src/model/encounter.py`, `shop.py`, `saving_throw.py`**  
-Frozen, presentation-neutral definitions. `Encounter.scene()` documents its mapping, though scenes remain plain dictionaries shared with `adventure.py` and the pages.
+**`src/model/encounter.py`, `shop.py`, `saving_throw.py`, `combat.py`**  
+Encounter, shop, and saving-throw definitions are frozen and presentation-neutral. `Encounter.scene()` documents its mapping, though scenes remain plain dictionaries shared with `adventure.py` and the pages. `CombatState` is the mutable test-fight record on the session: combatants, squares, initiative, turn order, and log.
 
 **`src/model/world_map.py`**  
 Best model file in the project. `event_ids` are parsed and unused at runtime; leave them inert until a real event needs them. The module-level `FIRST_ROOM_MAP_PATH` is a prototype convenience that should become one entry in an area table.
@@ -336,7 +352,7 @@ Clear tables and aliases. Good candidate for the style other rules should follow
 A `CharacterDraft` that advances one validated step at a time. The server holds the draft; the page renders the `CreationView`. Keep display formatting on the client.
 
 **`src/rules/combat_rules.py`**  
-THAC0 and saving-throw tables are data-heavy but localized. `roll_saving_throw()` and encounter traps both use `dice.roll_save` but disagree on missing targets. Combat can reuse this file if attack resolution stays out of the page.
+THAC0 and saving-throw tables are data-heavy but localized. `roll_saving_throw()` and encounter traps both use `dice.roll_save` but disagree on missing targets. The file now also starts the test fight, rolls individual initiative, and advances turns. Keep later attack resolution here rather than in the page. `GetCombatView` currently starts a fight as a side effect of fetching the view. A dedicated start request would keep reads read-only.
 
 **`src/rules/combat_spawning.py`**  
 Focused and testable. Formation search is intricate, which is acceptable for geometry. Keep it free of tokens, cameras, and encounter IDs.
@@ -374,7 +390,10 @@ Complete and well tested. New mechanics belong here.
 ### UI infrastructure
 
 **`src/ui/gui.py`**  
-The shared theme, action bar, fitted content frame, 1% content box, debug buffer, and sound reload belong together. `screen_margin()`, `content_bounds()`, and `action_bar_pos()` are the geometry other pages should reuse. `FittedContentFrame` runs a per-frame task, which is justified for responsive text. `Gui = GuiRoot` is an alias. Sound generation at UI construction couples presentation startup to asset tools; that is acceptable if generators stay idempotent. `make_button()` and `make_button_row()` repeat styling that now lives in `action_bar_theme.xml`.
+The shared theme, action bar, fitted content frame, 1% content box, debug buffer, and sound reload belong together. `screen_margin()`, `content_bounds()`, and `action_bar_pos()` are the geometry other pages should reuse. `FittedContentFrame` runs a per-frame task, which is justified for responsive text. `Gui = GuiRoot` is an alias. Sound and synth generation at UI construction couples presentation startup to asset tools; that is acceptable if generators stay idempotent. `GameAudio` is created here and owns live AMY playback. `make_button()` and `make_button_row()` repeat styling that now lives in `action_bar_theme.xml`.
+
+**`src/ui/audio.py`**  
+Client-owned cue playback. It loads presets and `cues.json`, starts AMY when live audio is allowed, falls back to rendered WAVs, and maps encounter subtype and screen changes onto short cues. Keep AMY and MIDI scheduling here or in the synth tools, not on the server. Combat currently plays only the opening jingle.
 
 **`src/ui/layout.py`**  
 Well-scoped. Error messages are specific. Templates, radio groups, `<defaults>`, `<add>`, and `append_layout()` cover current pages, including shared paper chrome. Keep resisting expressions and loops in XML.
@@ -409,18 +428,18 @@ The shared adventure chrome: party list, status, story, art, choices, debug. It 
 Inherits `MatteMenu` and mixes in room rendering. Inheritance reuses party/status/story, and it also couples exploration to matte internals. The mixin builds the scene from the map view the server sends, including shader, lighting, objects, and signposts. Movement sends `MoveForward` and plays footsteps. Authored door encounters take priority, and a local exit prompt remains for doorways without one. Rebuilding the action bar for search leaves old template names in the loader. Keep one exit path.
 
 **`combat_page.py`**  
-A presentation prototype, as the plan says. Camera framing, cutaways, layout math, and token placement keep it among the larger pages. It renders the map and squares from `GetCombatView`. Combat rules must not grow inside this file. When combat becomes real, spawn positions and later movement should come from session-owned combat state.
+A test-view page. Camera framing, cutaways, layout math, token placement, and turn presentation keep it among the larger pages. It renders the map, combatants, and turn order from `GetCombatView`. **Act** completes the current turn and plays the `hit` synth cue. Combat rules must not grow inside this file. Movement and attacks should stay on the session's combat state.
 
 **`slideshow.py`, `narrative_page.py`**  
 Task-loop pages. Intro fills the 1% content frame. Narrative stretches art and scrollable text into that box with a 1% gap and writes load traces to the debug buffer. Commented debug loads remain. They are isolated from the adventure loop. Leave them unless intro/demo becomes a priority.
 
 **`test_pages_page.py`**  
-Useful developer surface. Asset regeneration belongs here. It currently knows output directories and filename patterns for sounds, textures, and UI art; those details should stay in the generators.
+Useful developer surface. Asset regeneration belongs here. It currently knows output directories and filename patterns for sounds, synth fallbacks, textures, and UI art; those details should stay in the generators.
 
 ### Tools
 
 **`src/tools/tex/*`, `drawings/*`, `sounds/*`**  
-The actual generators are straightforward Pillow/NumPy scripts. Texture generation depends on Panda `Filename` for normal maps. Sound generation is deterministic, which tests can rely on.
+The actual generators are straightforward Pillow/NumPy scripts, plus the AMY MIDI writer and offline renderer. Texture generation depends on Panda `Filename` for normal maps. Procedural sound generation is deterministic. Synth renders depend on AMY and should stay out of rules tests that do not need audio.
 
 **Compatibility wrappers**  
 Useful during a move, costly if they stay forever. See the tools-layout finding above.
@@ -433,7 +452,7 @@ Still at the tools root and still the implementation, unlike the relocated gener
 
 ### Tests
 
-The suite is a project asset. Forty modules cover rules, data validation, layouts, paper-page geometry, viewports, generated assets, the request boundary, and page flows. Patterns to keep:
+The suite is a project asset. Forty-two modules cover rules, data validation, layouts, paper-page geometry, viewports, generated assets, synth cues, the request boundary, and page flows. Patterns to keep:
 
 -   Deterministic dice via injected rollers or a replaced `dice.default_roll_die`
 -   Structural tests that keep randomness in `dice.py` and give every encounter subtype and effect an owner
@@ -471,13 +490,13 @@ These are smaller than the structural items, and they are cheap if done during r
 
 This follows `planning.md`: validate the current loop, then harden demonstrated failures, then add the next slice. The review adds only the structural work needed to keep later slices from thickening the hubs.
 
-Done since the first review: docs reconciled with current behavior, the FSM split by concern, encounter loading split from runtime, dice unified, adventure routing moved to rules, session map lookup introduced, the current screens converted to the client/server boundary, and chargen/sheet/items moved onto the shared paper-page layout with stored `destroy()` on the FSM.
+Done since the first review: docs reconciled with current behavior, the FSM split by concern, encounter loading split from runtime, dice unified, adventure routing moved to rules, session map lookup introduced, the current screens converted to the client/server boundary, chargen/sheet/items moved onto the shared paper-page layout with stored `destroy()` on the FSM, session combat state with initiative and turn order, and short AMY music cues added on the client.
 
-1.  **Play and test the current room**, as the plan asks. Record inventory, shop, trap, treasure, door, resume, paper-page, and nested-sheet failures before a broader UI rewrite. Close the nested matte sheet through `CharacterSheet.destroy()` if that leak shows up in the visual pass.
+1.  **Play, look, and listen through the current room**, as the plan asks. Record inventory, shop, trap, treasure, door, resume, paper-page, nested-sheet, and audio failures before a broader UI rewrite. Close the nested matte sheet through `CharacterSheet.destroy()` if that leak shows up in the visual pass. Confirm the combat jingle does not loop and that the shell stays free of AMY synth-not-defined messages.
 2.  **Fix demonstrated correctness bugs** that the plan and this review both name: container moves, class tables, and any playtest blockers.
 3.  **Keep new endings and combat handoffs on `adventure_flow.resume()`**, and keep `adventure_fsm.py` as the page switcher.
-4.  **Finish routing map use through `map_for_session()`** and collapse inventory onto one type before a second room or combat state is added.
-5.  **Add combat state to the session**, start it from `rules/encounters/combat.py`, add a combat phase and requests, then let `CombatPage` render the server's view. Do not grow rules inside the combat page.
+4.  **Finish routing map use through `map_for_session()`** and collapse inventory onto one type before a second room is added.
+5.  **Continue combat from the current test fight**: start it from `rules/encounters/combat.py`, add a combat phase, then implement movement and attacks. Do not grow rules inside the combat page.
 6.  **Load encounter data explicitly** and check cross-references when content grows or saves need it.
 7.  **Add save/load** only after session fields and inventory identity are stable enough to serialize.
 
@@ -508,7 +527,7 @@ Keep as a tool; already cohesive.
 
 `src/ui/pages/exploration_page.py`
 
-535
+553
 
 Room view + scene mixin
 
@@ -516,11 +535,11 @@ Move mixin/shader to a scene module; render the map view the server sends. Paper
 
 `src/ui/pages/combat_page.py`
 
-539
+952
 
 Combat test presentation
 
-Keep presentation-only until combat state exists.
+Keep rendering the server's combat view. The file has grown with camera, grid, cutaway, and turn-presentation work.
 
 `src/ui/pages/chargen_page.py`
 
@@ -540,11 +559,11 @@ Shared and useful; formalize sheet overlay teardown through `CharacterSheet.dest
 
 `src/ui/gui.py`
 
-486
+564
 
-Theme, 1% geometry, shared widgets, debug buffer
+Theme, 1% geometry, shared widgets, debug buffer, audio entry points
 
-Keep; drop styling duplicated from the XML theme.
+Keep; drop styling duplicated from the XML theme. Cue playback belongs in `ui/audio.py`.
 
 `src/ui_fsm.py`
 
@@ -572,7 +591,7 @@ Keep as a view over `InventoryView`; party selection is on the paper page.
 
 `src/ui/layout.py`
 
-417
+416
 
 XML DirectGUI loader
 
@@ -580,7 +599,7 @@ Keep as the UI authoring boundary, including `append_layout()`.
 
 `src/adventure_fsm.py`
 
-347
+350
 
 Adventure and party screens
 
@@ -588,7 +607,7 @@ Follow the phase the server reports. Sheet and items are stored and destroyed.
 
 `src/model/world_map.py`
 
-300
+314
 
 Map model and loader
 
@@ -596,7 +615,7 @@ Keep; generalize path lookup later.
 
 `src/model/pcclass.py`
 
-253
+252
 
 Class tables and requirements
 
@@ -604,7 +623,7 @@ Data-heavy; fix XP/alignment/prime-req checks.
 
 `src/rules/combat_spawning.py`
 
-248
+271
 
 Tactical placement
 
@@ -660,7 +679,7 @@ Fine as a modal; keep roll rules outside.
 
 `src/ui/viewport.py`
 
-191
+190
 
 3D UI viewport
 
@@ -684,15 +703,15 @@ Keep as the rules style guide.
 
 `src/rules/combat_rules.py`
 
-155
+329
 
-THAC0 and saves
+THAC0, saves, initiative, and test-fight turns
 
 Reuse for combat; align missing-save policy.
 
 `src/rules/commerce.py`
 
-134
+133
 
 Gold and shops
 
@@ -716,11 +735,11 @@ Keep small; do not restore live-state accessors.
 
 `src/combat_fsm.py`
 
-41
+45
 
 Combat screen lifetime
 
-Keep rules out.
+Keep rules out. Entry plays the combat jingle; exit ends combat and stops music.
 
 `src/rules/encounters/` (9 files)
 
@@ -729,6 +748,30 @@ Keep rules out.
 Subtype behavior and effects
 
 Keep; fill in subtypes as content needs them.
+
+`src/ui/audio.py`
+
+227
+
+Client synth cue playback
+
+Keep as the only live AMY player.
+
+`src/tools/sounds/generate_synth.py`
+
+378
+
+MIDI scores and WAV fallbacks
+
+Keep as a tool. Prefer one source of truth for scores versus committed MIDI.
+
+`src/tools/sounds/amy_engine.py`
+
+254
+
+AMY start, presets, offline render
+
+Keep process-global AMY state confined here.
 
 Remaining pages, model, rules, tools, tests
 
@@ -740,6 +783,6 @@ Mostly sized well; finish migrations and lifetime contracts.
 
 ## Closing judgment
 
-The project has a workable architecture, and the recent refactors show it can be kept that way. The XML loader, map validator, commerce rules, dice module, encounter modules, combat placement, client/server boundary, and Panda-free rules layer give new features clear places to go. Inventory dual-representation and first-room hardcoding are the places where new work currently takes the shortest path and leaves a longer path for the next change.
+The project has a workable architecture, and the recent refactors show it can be kept that way. The XML loader, map validator, commerce rules, dice module, encounter modules, combat placement and initiative, synth playback, client/server boundary, and Panda-free rules layer give new features clear places to go. Inventory dual-representation and first-room hardcoding are the places where new work currently takes the shortest path and leaves a longer path for the next change.
 
-Keep new features on the existing rails: data in JSON, state on the session, decisions in rules, requests across the client/server boundary, widgets in XML/pages, and navigation in the FSM modules. When a change needs another `if area_id == FIRST_ROOM_ID`, that is the signal to extend the shared lookup instead of adding another special case.
+Keep new features on the existing rails: data in JSON, state on the session, decisions in rules, requests across the client/server boundary, widgets in XML/pages, navigation in the FSM modules, and music on the client. When a change needs another `if area_id == FIRST_ROOM_ID`, that is the signal to extend the shared lookup instead of adding another special case. When a change wants the server to play a sound, send a view field the client can interpret instead.

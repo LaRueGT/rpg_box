@@ -27,3 +27,5 @@ __pycache__/
 /assets/sfx/button_click_*.wav
 /assets/sfx/dice_roll_*.wav
 /assets/sfx/coin_ting_*.wav
+/assets/sfx/synth_*.wav
+/assets/music/*.wav

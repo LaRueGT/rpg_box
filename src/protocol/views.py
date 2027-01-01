@@ -114,6 +114,7 @@ class EncounterView:
     text: str
     drama_roll: DramaRollSpecView | None = None
     drama_result: DramaRollResultView | None = None
+    subtype: str = "generic"
 
 
 @dataclass(frozen=True)

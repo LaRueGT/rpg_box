@@ -74,7 +74,8 @@ Supported dice are `coinflip`, `d4`, `d6`, `d8`, `d10`, `d12`, `d20`, and
 `reveal_target` to `false` to conceal both the target and comparison direction.
 Percentile rolls use the tens die plus the ones die, with `00` and a ones face
 of `10` representing 100. Coin values are heads = 1 and tails = 2.
-`src/rules/dice.py` defines these dice and performs the rolls.
+`src/rules/dice.py` defines these dice and performs the rolls. The dialog
+does not start a synth music cue; see `docs/audio.md`.
 
 All four fields are required, and targets may be fractional. The dialog shows
 the encounter's `name` and `text`; its `art` appears only when the dialog opens

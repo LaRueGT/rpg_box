@@ -1,0 +1,7 @@
+{
+  "id": "timpani",
+  "name": "Timpani",
+  "patch": 155,
+  "num_voices": 3,
+  "synth_level": 2.0
+}

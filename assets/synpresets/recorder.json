@@ -1,0 +1,7 @@
+{
+  "id": "recorder",
+  "name": "Recorder",
+  "patch": 208,
+  "num_voices": 3,
+  "synth_level": 1.2
+}

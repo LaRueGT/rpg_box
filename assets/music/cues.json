@@ -1,0 +1,98 @@
+{
+  "cues": {
+    "combat_start": {
+      "midi": "combat_start.mid",
+      "kind": "music",
+      "loop": false,
+      "parts": {
+        "1": "pipes",
+        "2": "choir",
+        "3": "drone",
+        "4": "strings",
+        "10": "skin_drum"
+      }
+    },
+    "treasure": {
+      "midi": "treasure.mid",
+      "kind": "music",
+      "loop": false,
+      "parts": {
+        "1": "harp",
+        "2": "recorder",
+        "3": "choir",
+        "4": "bells"
+      }
+    },
+    "danger": {
+      "midi": "danger.mid",
+      "kind": "music",
+      "loop": false,
+      "parts": {
+        "1": "pipes",
+        "2": "drone",
+        "3": "choir",
+        "4": "timpani",
+        "10": "skin_drum"
+      }
+    },
+    "encounter": {
+      "midi": "encounter.mid",
+      "kind": "music",
+      "loop": false,
+      "parts": {
+        "1": "recorder",
+        "2": "harpsichord",
+        "3": "strings",
+        "4": "drone"
+      }
+    },
+    "camp": {
+      "midi": "camp.mid",
+      "kind": "music",
+      "loop": false,
+      "parts": {
+        "1": "recorder",
+        "2": "harp",
+        "3": "choir",
+        "4": "drone"
+      }
+    },
+    "shop": {
+      "midi": "shop.mid",
+      "kind": "music",
+      "loop": false,
+      "parts": {
+        "1": "harpsichord",
+        "2": "recorder",
+        "3": "organ",
+        "4": "harp"
+      }
+    },
+    "hit": {
+      "midi": "hit.mid",
+      "kind": "sfx",
+      "loop": false,
+      "parts": {
+        "11": "bells",
+        "12": "skin_drum"
+      }
+    },
+    "chest": {
+      "midi": "chest.mid",
+      "kind": "sfx",
+      "loop": false,
+      "parts": {
+        "11": "harpsichord",
+        "12": "chimes"
+      }
+    }
+  },
+  "encounter_cues": {
+    "treasure": "treasure",
+    "trap": "danger",
+    "combat": "combat_start",
+    "shop": "shop",
+    "generic": "encounter",
+    "character": "encounter"
+  }
+}

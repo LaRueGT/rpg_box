@@ -89,13 +89,23 @@ for shop stock, and an item's value is revealed by appraisal.
 `GameServer(test_shop=True)` enables the unlimited free test shop.
 `src/local_game.py` turns it on for local play; it is off by default.
 
+## Encounters and presentation cues
+
+An encounter view carries `id`, `name`, `text`, optional drama-roll fields,
+and `subtype`. The client uses `subtype` only for presentation, such as
+choosing a synth music cue. Hidden discoveries and unrevealed encounters stay
+on the server. See `docs/encounters.md` and `docs/audio.md`.
+
 ## Combat test view
 
-`GetCombatView` returns the current map, the party's visible members, and
-the combat squares chosen by `src/rules/combat_spawning.py`. An empty
-party still receives one placeholder square so the test view can show a
-sample figure. The client renders that placement; it does not choose
-squares or import combat rules.
+`GetCombatView` starts a fight if none is active, then returns the current
+map, party, combatants, initiative order, round number, and log. Placement
+comes from `src/rules/combat_spawning.py`. An empty party still receives one
+placeholder figure and a Test Guard opponent. `CompleteCombatTurn` finishes
+the active combatant's turn and, after the last turn, starts the next round
+with a new initiative roll. `EndCombat` clears `session.combat`. The client
+renders that view; it does not roll initiative or import combat rules. See
+`docs/combat.md`.
 
 ## Test pages
 
@@ -139,5 +149,5 @@ All connections currently share one roster and party. Per-player ownership, netw
 and asynchronous calls are not implemented.
 
 Screens talk to the game only through the client. The current screens,
-including combat placement and the test-page sandbox, have all moved onto
+including the combat test view and the test-page sandbox, have all moved onto
 that boundary.
